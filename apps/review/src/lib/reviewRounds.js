@@ -130,21 +130,27 @@ export function normalizeMaterialScope(scope) {
   return scopeFromMaterials(materialsFromScope(scope))
 }
 
-/** Ordered script style groups offered by Quick Review's style multiselect filter. */
-export const QUIZ_STYLES = ['cursive', 'unassessed', 'formal']
+/** Ordered fine script styles offered by Quick Review's style multiselect filter. */
+export const QUIZ_STYLES = ['regular', 'ming', 'gothic', 'running', 'cursive', 'clerical', 'seal', 'unassessed']
+const QUIZ_STYLE_ALIASES = {
+  formal: ['regular', 'ming', 'gothic', 'clerical', 'seal'],
+  printed: ['ming', 'gothic'],
+  mixed: ['unassessed'],
+}
+const expandQuizStyleTerm = term => QUIZ_STYLE_ALIASES[term] ?? (QUIZ_STYLES.includes(term) ? [term] : [])
 
-/** Parse a `style` scope string into selected `QUIZ_STYLES` keys. */
+/** Parse a `style` scope string into selected `QUIZ_STYLES` keys (expanding legacy group aliases like `formal`). */
 export function stylesFromScope(scope) {
   if (!scope || scope === 'all') return [...QUIZ_STYLES]
   const terms = String(scope).split(',').map(s => s.trim()).filter(Boolean)
   if (!terms.length) return [...QUIZ_STYLES]
-  const positives = terms.filter(t => !t.startsWith('not:'))
-  const negatives = new Set(terms.filter(t => t.startsWith('not:')).map(t => t.slice(4)))
-  const matched = QUIZ_STYLES.filter(key => !negatives.has(key) && (!positives.length || positives.includes(key)))
+  const positives = new Set(terms.filter(t => !t.startsWith('not:')).flatMap(expandQuizStyleTerm))
+  const negatives = new Set(terms.filter(t => t.startsWith('not:')).flatMap(t => expandQuizStyleTerm(t.slice(4))))
+  const matched = QUIZ_STYLES.filter(key => !negatives.has(key) && (!positives.size || positives.has(key)))
   return matched.length ? matched : [...QUIZ_STYLES]
 }
 
-/** Serialize selected `QUIZ_STYLES` keys into a canonical `style` scope string (`''` for all, `not:<group>` for 1 excluded, or `<group>`). */
+/** Serialize selected `QUIZ_STYLES` keys into a canonical `style` scope string (`''` for all, `not:<style>` for 1 excluded, or comma-separated styles). */
 export function scopeFromStyles(selected) {
   const picked = new Set(selected)
   const ordered = QUIZ_STYLES.filter(s => picked.has(s))

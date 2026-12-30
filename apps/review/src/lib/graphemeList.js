@@ -2,6 +2,32 @@ import { categoryOf } from '../../../cloudflare/src/category.ts'
 import { byCodePoint, gatherGraphemes } from './graphemeGroups.js'
 
 export const SCRIPT_GROUPS = ['all', 'kanji', 'kana', 'seal', 'tangut', 'hangul', 'gugyeol']
+const SCRIPT_GROUP_ITEMS = SCRIPT_GROUPS.filter(g => g !== 'all')
+const SCRIPT_GROUP_SET = new Set(SCRIPT_GROUP_ITEMS)
+
+/** Normalize a single or comma-separated `group` param into `'all'` or canonical comma-separated script groups. */
+export function parseScriptGroupParam(value) {
+  if (!value || value === 'all') return 'all'
+  const picked = new Set()
+  for (const raw of String(value).split(',')) {
+    const term = raw.trim()
+    if (term === 'all') return 'all'
+    if (SCRIPT_GROUP_SET.has(term)) picked.add(term)
+  }
+  const ordered = SCRIPT_GROUP_ITEMS.filter(g => picked.has(g))
+  return !ordered.length || ordered.length === SCRIPT_GROUP_ITEMS.length ? 'all' : ordered.join(',')
+}
+
+/** Toggle one script group in a multi-select `group` param; picking `'all'` or all groups resets to `'all'`. */
+export function toggleScriptGroupParam(current, group) {
+  if (!group || group === 'all' || !SCRIPT_GROUP_SET.has(group)) return 'all'
+  const cur = parseScriptGroupParam(current)
+  const picked = new Set(cur === 'all' ? [] : cur.split(','))
+  if (picked.has(group)) picked.delete(group)
+  else picked.add(group)
+  const ordered = SCRIPT_GROUP_ITEMS.filter(g => picked.has(g))
+  return !ordered.length || ordered.length === SCRIPT_GROUP_ITEMS.length ? 'all' : ordered.join(',')
+}
 export const LENGTH_PRESETS = ['all', '2-', '10-', '5-9', '4', '3', '2', '1']
 export const SORTS = ['crops', 'forms', 'code']
 export const ORDERS = ['desc', 'asc']
@@ -63,7 +89,7 @@ export function matchesLength(memberCount, length) {
 export function parseGraphemeListParams(searchParams) {
   const get = name => (searchParams?.get?.(name) ?? '').trim()
   const rawGroup = get('group')
-  const group = SCRIPT_GROUPS.includes(rawGroup) ? rawGroup : 'all'
+  const group = parseScriptGroupParam(rawGroup)
   const rawLength = get('length')
   const length = isValidLength(rawLength) ? rawLength : 'all'
   const rawSort = get('sort')
@@ -82,7 +108,8 @@ export function graphemeListHref(basePath, { group = 'all', length = 'all', sort
   const query = new URLSearchParams()
   const normalizedSort = SORTS.includes(sort) ? sort : DEFAULT_SORT
   const normalizedOrder = normalizedSort === 'code' ? 'asc' : ORDERS.includes(order) ? order : 'desc'
-  if (group && group !== 'all' && SCRIPT_GROUPS.includes(group)) query.set('group', group)
+  const normalizedGroup = parseScriptGroupParam(group)
+  if (normalizedGroup && normalizedGroup !== 'all') query.set('group', normalizedGroup)
   if (length && length !== 'all' && isValidLength(length)) query.set('length', length)
   if (normalizedSort !== DEFAULT_SORT) query.set('sort', normalizedSort)
   if (normalizedSort !== 'code' && normalizedOrder !== 'desc') query.set('order', normalizedOrder)
@@ -104,7 +131,8 @@ export function sortOrderAfterChange(from, to, order) {
  * (forms), or Unicode code point, and returns the requested page slice.
  */
 export function buildGraphemePage(counts, params = {}) {
-  const group = SCRIPT_GROUPS.includes(params.group) ? params.group : 'all'
+  const group = parseScriptGroupParam(params.group)
+  const selectedGroupSet = group === 'all' ? null : new Set(group.split(','))
   const length = isValidLength(params.length ?? 'all') ? (params.length ?? 'all') : 'all'
   const sort = SORTS.includes(params.sort) ? params.sort : DEFAULT_SORT
   const order = sort === 'code' ? 'asc' : ORDERS.includes(params.order) ? params.order : 'desc'
@@ -113,7 +141,7 @@ export function buildGraphemePage(counts, params = {}) {
 
   const allGroups = gatherGraphemes({
     counts: counts ?? [],
-    ...(group === 'all' ? {} : { inScript: text => categoryOf(text) === group }),
+    ...(selectedGroupSet ? { inScript: text => selectedGroupSet.has(categoryOf(text)) } : {}),
   }).map(item => ({
     ...item,
     // `gatherGraphemes` inserts a zero-count placeholder when only unlabelled crops exist;

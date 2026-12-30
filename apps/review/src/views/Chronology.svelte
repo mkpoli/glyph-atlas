@@ -15,7 +15,7 @@
   import { ogCardPath } from '../lib/seo.js'
   import { rememberLastBrowse } from '../lib/cropReturn.js'
   import { rewriteAddress } from '../lib/listAddress.js'
-  import { chronology, chronologyAddress, chronologyName, PRODUCTIONS } from '../lib/chronology.js'
+  import { chronology, chronologyAddress, chronologyName, PRODUCTIONS, toggleListParam } from '../lib/chronology.js'
   import { compareAddress } from '../lib/compare.js'
   import { galleryAddress } from '../lib/addresses.js'
   import { FINE_STYLES, parseStyleParam, toggleStyleParam } from '../lib/style.js'
@@ -62,7 +62,8 @@
   // The crops the inspector steps through, oldest first and the undated last, as they are shown.
   const queue = $derived([...buckets.flatMap(b => b.items), ...axis.undated.items])
   const scripts = $derived([...new Set((card.characters ?? []).map(c => c.script).filter(Boolean))])
-  const chars = $derived(chosen.scope === 'grapheme' && chosen.script ? (card.characters ?? []).filter(c => c.script === chosen.script).map(c => c.char) : [])
+  const chosenScripts = $derived(new Set(String(chosen.script || '').split(',').filter(Boolean)))
+  const chars = $derived(chosen.scope === 'grapheme' && chosenScripts.size ? (card.characters ?? []).filter(c => chosenScripts.has(c.script)).map(c => c.char) : [])
   const chosenStyles = $derived(new Set(parseStyleParam(chosen.style)))
 
   async function set(change) {
@@ -104,10 +105,11 @@
 </script>
 
 {#snippet chips(label, values, value, name, key)}
+  {@const activeSet = new Set(String(value || '').split(',').filter(Boolean))}
   <div class="choice" role="group" aria-label={label}>
     <span class="choice-label">{label}</span>
-    <button class:active={!value} aria-pressed={!value} onclick={() => set({ [key]: '' })}>{t('chronology.all')}</button>
-    {#each values as option (option)}<button class:active={value === option} aria-pressed={value === option} onclick={() => set({ [key]: option })}>{name(option)}</button>{/each}
+    <button class:active={!activeSet.size} aria-pressed={!activeSet.size} onclick={() => set({ [key]: '' })}>{t('chronology.all')}</button>
+    {#each values as option (option)}<button class:active={activeSet.has(option)} aria-pressed={activeSet.has(option)} onclick={() => set({ [key]: toggleListParam(value, option, values) })}>{name(option)}</button>{/each}
   </div>
 {/snippet}
 

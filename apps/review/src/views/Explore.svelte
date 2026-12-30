@@ -17,7 +17,7 @@
   import MatchedCharacters from '../components/MatchedCharacters.svelte'
   import { idsPattern, isOpenPattern } from '$worker/idsPattern.ts'
   import PeriodFilter from '../components/PeriodFilter.svelte'
-  import { FINE_STYLES, fineStyleOf, matchesStyleFilter, parseStyleParam, styleGroupsOf, styleRank, styleWholeGroups } from '../lib/style.js'
+  import { FINE_STYLES, fineStyleOf, matchesStyleFilter, parseStyleParam, styleRank } from '../lib/style.js'
   import { REVIEWED_COOKIE, sendReviewedChoice } from '../lib/reviewedFilter.js'
   import { isUnassigned, selectionChars, writtenLabel, visualGroup, matchesVisualGroup, graphemeChar, claimedGrapheme, kanaFolded, UNRESOLVED } from '../lib/identity.js'
   import { UNKNOWN_LAYERS, unknownLayerLabel, isUnknownLayer, matchesLayerFilter } from '../lib/unknownStates.js'
@@ -65,7 +65,7 @@
   import { t, around, withText, localName, locale, localize, delocalize, formatNumber, formatCompactNumber } from '../lib/i18n.svelte.js'
   import { rememberLastBrowse } from '../lib/cropReturn.js'
   import { SearchGroups, groupOf } from '../lib/searchGroups.svelte.js'
-  import { CHARACTER_ORDERS, LISTING_ORDERS, collectionAddress, expandFor, formAddress, galleryAddress, galleryPage, graphemeAddress, graphemeOf, readCollectionParams, readDisplayParams, structureAddress, workMatchesDocument } from '../lib/addresses.js'
+  import { CHARACTER_ORDERS, LISTING_ORDERS, collectionAddress, expandFor, formAddress, galleryAddress, galleryPage, graphemeAddress, graphemeOf, readCollectionParams, readDisplayParams, selectedGroups, structureAddress, toggleGroupParam, workMatchesDocument } from '../lib/addresses.js'
   import { compareAddress } from '../lib/compare.js'
   import { structureDetail } from '../lib/layers.js'
   import { formGlyphs } from '../lib/forms.js'
@@ -393,7 +393,33 @@
       return countB - countA
     }),
   ])
-  const activeGroup = $derived(groupMap.get(filter) ?? null)
+  const activeGroups = $derived(selectedGroups(filter))
+  const activeGroup = $derived.by(() => {
+    if (!activeGroups.length) return groupMap.get('all') ?? null
+    if (activeGroups.length === 1) return groupMap.get(activeGroups[0]) ?? null
+    const entries = activeGroups.map(g => groupMap.get(g)).filter(Boolean)
+    if (!entries.length) return null
+    const sumCounts = key => {
+      const out = Object.fromEntries(FINE_STYLES.map(s => [s, 0]))
+      let any = false
+      for (const e of entries) {
+        if (!e[key]) continue
+        any = true
+        for (const s of FINE_STYLES) out[s] += e[key][s] ?? 0
+      }
+      return any ? out : null
+    }
+    return {
+      group: filter,
+      total: entries.reduce((sum, e) => sum + (e.total ?? 0), 0),
+      checked: entries.reduce((sum, e) => sum + (e.checked ?? 0), 0),
+      reviewed: entries.reduce((sum, e) => sum + (e.reviewed ?? 0), 0),
+      need_fixing: entries.reduce((sum, e) => sum + (e.need_fixing ?? 0), 0),
+      styles: sumCounts('styles'),
+      styles_reviewed: sumCounts('styles_reviewed'),
+      styles_flagged: sumCounts('styles_flagged'),
+    }
+  })
   const browseStyles = $derived(!flagged && !query.trim() && !grapheme && !work ? (activeGroup?.styles ?? data?.styles ?? null) : (data?.styles ?? null))
   const browseStylesReviewed = $derived(!flagged && !query.trim() && !grapheme && !work ? (activeGroup?.styles_reviewed ?? data?.styles_reviewed ?? null) : (data?.styles_reviewed ?? null))
   const browseStylesFlagged = $derived(!flagged && !query.trim() && !grapheme && !work ? (activeGroup?.styles_flagged ?? data?.styles_flagged ?? null) : (data?.styles_flagged ?? null))
@@ -440,7 +466,7 @@
   let unknownCountsScope = ''
   function unknownFilterParams() {
     const q = choosing ? '' : query.trim()
-    const st = styleGroupsOf(style) || ''
+    const st = style || ''
     const grp = filter && filter !== 'all' ? filter : ''
     const scoped = Boolean(work || q || grapheme || grp || st || showWithheld)
     if (!scoped) return {}
@@ -577,7 +603,7 @@
   // work the graphemes the collection holds crops of.
   const graphemes = $derived.by(() => {
     const groups = gatherGraphemes({ categories, counts: cropCounts, flagged, collected: Boolean(work),
-      ...(filter === 'all' ? {} : { inScript: text => categoryOf(text) === filter }) })
+      ...(activeGroups.length ? { inScript: text => activeGroups.includes(categoryOf(text)) } : {}) })
     return sortGraphemes(groups, order)
   })
   // Read only with a grapheme chosen: gathering the graphemes sorts thousands of them, and every page of
@@ -951,8 +977,6 @@
     // A further page goes before the corpus glyphs shown after the collection's own crops, so the tiles
     // from the end of those crops on are drawn again, a slice at a time.
     if (!append) {
-      // The collection is listed by style group: a fine style the address names reads as its whole group.
-      if (!picked) style = styleWholeGroups(style)
       roleLoads = 0
       if (previewing && (!bare || showWithheld)) { items = []; sample = []; previewing = false }
       const effectiveHistory = suppressNextHistory ? 'none' : history
@@ -1039,12 +1063,12 @@
       const asState = append ? data?.listed_state ?? 'all' : listState()
       if (!append && !flagged) loadUnknownCounts()
       const result = unknown && !ordered
-        ? await unknownListing({ layer: unknown, document: work, q: query, grapheme, group: filter, style: styleGroupsOf(style) || null, state: asState, withheld: withheldParam(), cursor: append ? data?.next : null, limit: firstFold ? HOME_FIRST_LIMIT : 60 },
+        ? await unknownListing({ layer: unknown, document: work, q: query, grapheme, group: filter, style: style || null, state: asState, withheld: withheldParam(), cursor: append ? data?.next : null, limit: firstFold ? HOME_FIRST_LIMIT : 60 },
           { signal: catalogueRequest.signal, priority: data ? 'low' : 'high' })
         : hasLayerFilter
-        ? await layerFilterListing({ g: layerG, st: layerSt, fm: layerFm, document: work, q: query, grapheme, group: filter, style: styleGroupsOf(style) || null, state: asState, withheld: flagged ? 'show' : withheldParam(), order: asOrder, seed, cursor: append ? data?.next : null, limit: firstFold ? HOME_FIRST_LIMIT : 60 },
+        ? await layerFilterListing({ g: layerG, st: layerSt, fm: layerFm, document: work, q: query, grapheme, group: filter, style: style || null, state: asState, withheld: flagged ? 'show' : withheldParam(), order: asOrder, seed, cursor: append ? data?.next : null, limit: firstFold ? HOME_FIRST_LIMIT : 60 },
           { signal: catalogueRequest.signal, priority: data ? 'low' : 'high' })
-        : await catalogue({ grapheme, ids, document: work, q: query, group: filter, style: styleGroupsOf(style) || null, state: asState,
+        : await catalogue({ grapheme, ids, document: work, q: query, group: filter, style: style || null, state: asState,
         reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), cursor: append ? data?.next : null, seed, order: asOrder, limit: firstFold ? HOME_FIRST_LIMIT : 60,
         facets: light ? 'counts' : null },
         // The rows of a page the server rendered without them are its first screen.
@@ -1185,7 +1209,7 @@
   function requestSample(limit = 60) {
     // A listing in code-point order is the collection's crops alone.
     const sampled = !query && !picked && !grapheme && !work && !ordered
-    const pending = flagged ? request('/atlas/corpus/reviews?state=flagged') : sampled ? layerGallery(limit, seed, filter, styleGroupsOf(style)) : null
+    const pending = flagged ? request('/atlas/corpus/reviews?state=flagged') : sampled ? layerGallery(limit, seed, filter, style) : null
     // Settled here, so a failure waits for `showSample` instead of surfacing as unhandled.
     return pending?.then(page => ({ page }), error => ({ error })) ?? null
   }
@@ -1631,7 +1655,7 @@
       readGroupStats()
       if (!flagged) loadUnknownCounts(true)
       if (updated.origin !== 'corpus' && !structure && !form && !hasLayerFilter) {
-        const summary = await catalogue({ grapheme, ids, document: work, q: query, group: filter, style: styleGroupsOf(style) || null, state: data?.listed_state ?? listState(),
+        const summary = await catalogue({ grapheme, ids, document: work, q: query, group: filter, style: style || null, state: data?.listed_state ?? listState(),
           reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), order: orderedRows, limit: 1 })
         if (!closed) data = withSummary(data, summary, picked)
       }
@@ -1859,7 +1883,7 @@
     const target = [...items, ...local, ...dealtRuns.flatMap(run => run.crops ?? [])].find(crop => crop.id === id)
     if (target?.origin !== 'corpus') {
       runsChanged()
-      const summary = await catalogue({ grapheme, ids, document: work, q: query, group: filter, style: styleGroupsOf(style) || null, state: data?.listed_state ?? listState(),
+      const summary = await catalogue({ grapheme, ids, document: work, q: query, group: filter, style: style || null, state: data?.listed_state ?? listState(),
         reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), order: orderedRows, limit: 1 }).catch(() => null)
       if (summary && !closed) data = withSummary(data, summary, picked)
     }
@@ -2899,15 +2923,16 @@
           <button class="shuffle" onclick={shuffle} disabled={loading && !growing || Boolean(ids && !flagged)} aria-pressed={orderable || pageOrderable ? deal === 'random' || unordered : undefined} aria-label={t('explore.shuffle.aria')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h3c4 0 8 12 12 12h3M17 14l4 4-4 4M3 18h3c1.7 0 3.5-2.3 5-5M14 8c1.5-1.4 2.6-2 4-2h3M17 2l4 4-4 4"/></svg>{t('explore.shuffle')}</button>
           {#if orderable}{#each CHARACTER_ORDERS as value}<button type="button" class="shuffle list-order" aria-pressed={deal === value && !unordered} title={t(`explore.${value}Order.about`)} onclick={() => deal !== value && listIn(value)}>{#if value === 'code'}<span class="code-mark" aria-hidden="true">U+</span>{:else if value === 'strokes'}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 6h14M12 6v12.5c0 1-.8 1.6-2.4.6"/></svg>{:else}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d={value === 'most' ? 'M4 6h16M4 12h11M4 18h6' : 'M4 6h6M4 12h11M4 18h16'}/></svg>{/if}{t(`explore.order.${value}`)}</button>{/each}{/if}
         </div>
-        <div class="filter-tabs" aria-label={t('explore.filter.label')}>
+        <div class="filter-tabs" role="group" aria-label={t('explore.filter.label')}>
           {#each filterGroups as value (value)}
             {@const text = t(`explore.filter.${value}`)}
             {@const entry = groupMap.get(value)}
             {@const tabCount = entry ? (flagged ? entry.need_fixing : entry.total) : null}
-            <button type="button" class:active={filter === value} aria-pressed={filter === value} data-group={value}
+            {@const tabActive = value === 'all' ? filter === 'all' : activeGroups.includes(value)}
+            <button type="button" class:active={tabActive} aria-pressed={tabActive} data-group={value}
                     aria-label={tabCount != null ? `${text}, ${formatNumber(tabCount)}` : undefined}
                     title={entry ? t('explore.filter.summary', { label: text, crops: t('explore.meta.crops', { count: entry.total }), reviewed: t('explore.meta.reviewedCrops', { count: entry.reviewed }), fixing: t('explore.bottom.flagged', { count: entry.need_fixing }) }) : undefined}
-                    onclick={() => { filter = value; load() }}><span class="filter-label">{text}</span>{#if tabCount != null}<small class="filter-count" aria-hidden="true">{formatCompactNumber(tabCount)}</small>{/if}</button>
+                    onclick={() => { filter = toggleGroupParam(filter, value); load() }}><span class="filter-label">{text}</span>{#if tabCount != null}<small class="filter-count" aria-hidden="true">{formatCompactNumber(tabCount)}</small>{/if}</button>
           {/each}
         </div>
       </div>
@@ -2916,7 +2941,7 @@
   {#if !picked}
     <div id={mobileFilterStripId} class="filter-strip" class:mobile-folded={!mobileFiltersOpen}>
       <div class="filter-strip-row">
-        <StyleFilter inline grouped counts={browseStyles} reviewed={browseStylesReviewed} flagged={browseStylesFlagged} value={style} onchange={value => { style = value; load() }} />
+        <StyleFilter inline counts={browseStyles} reviewed={browseStylesReviewed} flagged={browseStylesFlagged} value={style} onchange={value => { style = value; load() }} />
         <button type="button" class="flagged-filter" class:active={flagged} aria-pressed={flagged} onclick={toggleFlagged}><span>{t('nav.flagged')}</span>{#if bottomFlagged != null}<small>{formatNumber(bottomFlagged)}</small>{/if}</button>
         <a class="flagged-filter compare-shortcut" href={localize(compareAddress(null, null, { style }))}><span aria-hidden="true">⇄</span><span>{t('nav.compare')}</span></a>
       </div>
