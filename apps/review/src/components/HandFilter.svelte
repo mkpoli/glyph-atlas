@@ -2,9 +2,10 @@
   // A run's occurrences by how their letterforms were made (`lib/hand.js`): every group with its count, and
   // the productions each holds on hover.
   import { t, formatNumber } from '../lib/i18n.svelte.js'
-  import { HAND_GROUPS, PRODUCTIONS_IN } from '../lib/hand.js'
+  import { HAND_GROUPS, PRODUCTIONS_IN, parseHandParam, toggleHandParam } from '../lib/hand.js'
   let { counts = null, value = '', onchange = () => {} } = $props()
   const total = $derived(counts ? HAND_GROUPS.reduce((sum, group) => sum + (counts[group] ?? 0), 0) : null)
+  const selected = $derived(new Set(parseHandParam(value)))
   // A production's label key spells its path with underscores (`printed/type` is `printed_type`).
   const kindKey = kind => kind.split('/').join('_')
   const members = group => [...PRODUCTIONS_IN[group].map(kind => t(`production.kind.${kindKey(kind)}`)),
@@ -12,11 +13,11 @@
 </script>
 
 <nav class="hand-filter" aria-label={t('handFilter.label')}>
-  <button class:active={!value} aria-pressed={!value} onclick={() => onchange('')}>
+  <button class:active={!selected.size} aria-pressed={!selected.size} onclick={() => onchange('')}>
     <span>{t('handFilter.all')}</span>{#if total != null}<small>{formatNumber(total)}</small>{/if}
   </button>
   {#each HAND_GROUPS as group (group)}
-    <button class:active={value === group} aria-pressed={value === group} data-hand={group} title={members(group)} onclick={() => onchange(group)}>
+    <button class:active={selected.has(group)} aria-pressed={selected.has(group)} data-hand={group} title={members(group)} onclick={() => onchange(toggleHandParam(value, group))}>
       <span>{t(`handFilter.${group}`)}</span>{#if counts}<small>{formatNumber(counts[group] ?? 0)}</small>{/if}
     </button>
   {/each}

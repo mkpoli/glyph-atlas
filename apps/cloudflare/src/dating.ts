@@ -30,17 +30,52 @@ export async function bookDating(env: Env, books: (number | null | undefined)[])
 // A gallery placed or narrowed by date: `order=year` lists its crops oldest first, undated last;
 // `years=1600-1699` keeps those whose book's date begins in the range, as the decades count them and a
 // time axis places them, and `years=undated` those whose has none. `axis` picks the date: the copy's (`witness`, the default) or its text's (`composed`).
-export type YearOptions = { axis: 'witness' | 'composed'; order: 'style' | 'year'; years: { from: number; to: number } | 'undated' | null };
+export type YearRange = { from: number; to: number };
+export type YearsFilter = YearRange | 'undated' | { ranges: YearRange[]; undated: boolean } | null;
+export type YearOptions = { axis: 'witness' | 'composed'; order: 'style' | 'year'; years: YearsFilter };
 const YEARS = /^(-?\d{1,4})-(-?\d{1,4})$/;
+
+/** Normalize any `YearsFilter` into `{ ranges, undated }`, or `null` when unfiltered. */
+export function yearSpec(years: YearsFilter | undefined): { ranges: YearRange[]; undated: boolean } | null {
+  if (!years) return null;
+  if (years === 'undated') return { ranges: [], undated: true };
+  if ('ranges' in years) return years;
+  return { ranges: [years], undated: false };
+}
+
+/** Whether a nullable year satisfies a `YearsFilter`. */
+export function matchesYear(year: number | null | undefined, years: YearsFilter | undefined): boolean {
+  const spec = yearSpec(years);
+  if (!spec) return true;
+  if (year === null || year === undefined) return spec.undated;
+  return spec.ranges.some(r => year >= r.from && year <= r.to);
+}
+
 export function yearOptions(q: URLSearchParams, fail: (status: number, message: string) => never): YearOptions | null {
   const order = q.get('order') === 'year' ? 'year' : 'style', raw = q.get('years');
   const axis = q.get('axis') === 'composed' ? 'composed' : 'witness';
   let years: YearOptions['years'] = null;
-  if (raw === 'undated') years = 'undated';
-  else if (raw) {
-    const found = YEARS.exec(raw);
-    if (!found || Number(found[1]) > Number(found[2])) fail(422, 'A year range is two years, the earlier first: 1600-1699.');
-    years = { from: Number(found![1]), to: Number(found![2]) };
+  if (raw) {
+    const tokens = raw.split(',').map(s => s.trim()).filter(Boolean);
+    if (!tokens.length) fail(422, 'A year range is two years, the earlier first: 1600-1699.');
+    let undated = false;
+    const parsedRanges: YearRange[] = [];
+    for (const token of tokens) {
+      if (token === 'undated') { undated = true; continue; }
+      const found = YEARS.exec(token);
+      if (!found || Number(found[1]) > Number(found[2])) fail(422, 'A year range is two years, the earlier first: 1600-1699.');
+      parsedRanges.push({ from: Number(found![1]), to: Number(found![2]) });
+    }
+    parsedRanges.sort((a, b) => a.from - b.from || a.to - b.to);
+    const merged: YearRange[] = [];
+    for (const r of parsedRanges) {
+      const prev = merged[merged.length - 1];
+      if (prev && r.from <= prev.to + 1) prev.to = Math.max(prev.to, r.to);
+      else merged.push({ ...r });
+    }
+    if (!merged.length && undated) years = 'undated';
+    else if (merged.length === 1 && !undated) years = merged[0];
+    else years = { ranges: merged, undated };
   }
   return order === 'year' || years || axis === 'composed' ? { axis, order, years } : null;
 }

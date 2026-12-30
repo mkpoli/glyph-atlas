@@ -18,7 +18,7 @@ import { Problem } from '../busy';
 import { idsCharacter, isExtJ, isHan, isSeal } from '../category';
 import { CITE_TTL, CITE_TYPES, FORMATS, bibtex, characterEntry, csl, hayagriva, type Day, type Format } from '../citation';
 import { normaliseParts } from '../customParts';
-import { yearOptions, type YearOptions } from '../dating';
+import { matchesYear, yearOptions, yearSpec, type YearOptions } from '../dating';
 import { WIDENED_CAP, addCrops, fileClaims, soleForms, type Rows } from '../graphemeTotals';
 import { figureForms, partsOf } from '../partFigures';
 import { compatibility, drawnForm, drawnFormsOf } from '../representation';
@@ -807,32 +807,43 @@ async function allCells(env: Env, g: Gallery): Promise<Cell[]> {
  *  axis), else counted over the range's own index. */
 async function datedCounts(env: Env, g: Gallery, q: GalleryQuery, cells: Cell[], lookup: StyleLookup, states: StateSets): Promise<StyleTally> {
   const fromCells = (more: (cell: Cell) => boolean = () => true) => counted(cells, cell => (q.state == null || cell.state === q.state) && more(cell), lookup, states);
-  if (!q.years) return fromCells();
-  if (q.years === 'undated' && q.axis !== 'composed') return fromCells(cell => cell.decade === null);
-  // The crops of no composed date are those outside every dated book.
-  const ranged = q.years === 'undated' ? { ...q, years: null } : q, phase: Phase = q.axis === 'composed' ? 'K' : 'R';
-  const statements = g.sources.flat().flatMap(source => {
-    const range = rangeCountQuery(ranged, phase, source);
-    return range ? [env.ATLAS.prepare(range.sql).bind(...range.values)] : [];
-  });
-  const found = emptyTally();
-  if (statements.length) for (const result of await env.ATLAS.batch(statements) as D1Result<{ style: number; quiz: number; state: number | null; n: number }>[])
-    for (const row of result.results) {
-      const name = lookup.nameOf(row.style);
-      (row.quiz === 0 ? found.withheld : found.styles)[name] += row.n;
-      if (row.state !== null && states.reviewed.has(row.state)) (row.quiz === 0 ? found.withheldReviewed : found.reviewed)[name] += row.n;
-      if (row.state !== null && states.flagged.has(row.state)) (row.quiz === 0 ? found.withheldFlagged : found.flagged)[name] += row.n;
-    }
-  if (q.years !== 'undated') return found;
-  const all = fromCells();
-  return {
-    styles: plus(all.styles, found.styles, -1),
-    withheld: plus(all.withheld, found.withheld, -1),
-    reviewed: plus(all.reviewed, found.reviewed, -1),
-    withheldReviewed: plus(all.withheldReviewed, found.withheldReviewed, -1),
-    flagged: plus(all.flagged, found.flagged, -1),
-    withheldFlagged: plus(all.withheldFlagged, found.withheldFlagged, -1),
+  const spec = yearSpec(q.years);
+  if (!spec) return fromCells();
+  if (!spec.ranges.length && spec.undated && q.axis !== 'composed') return fromCells(cell => cell.decade === null);
+  const phase: Phase = q.axis === 'composed' ? 'K' : 'R';
+  const countRange = async (ranged: GalleryQuery): Promise<StyleTally> => {
+    const statements = g.sources.flat().flatMap(source => {
+      const range = rangeCountQuery(ranged, phase, source);
+      return range ? [env.ATLAS.prepare(range.sql).bind(...range.values)] : [];
+    });
+    const found = emptyTally();
+    if (statements.length) for (const result of await env.ATLAS.batch(statements) as D1Result<{ style: number; quiz: number; state: number | null; n: number }>[])
+      for (const row of result.results) {
+        const name = lookup.nameOf(row.style);
+        (row.quiz === 0 ? found.withheld : found.styles)[name] += row.n;
+        if (row.state !== null && states.reviewed.has(row.state)) (row.quiz === 0 ? found.withheldReviewed : found.reviewed)[name] += row.n;
+        if (row.state !== null && states.flagged.has(row.state)) (row.quiz === 0 ? found.withheldFlagged : found.flagged)[name] += row.n;
+      }
+    return found;
   };
+  const combine = (a: StyleTally, b: StyleTally, sign = 1): StyleTally => ({
+    styles: plus(a.styles, b.styles, sign),
+    withheld: plus(a.withheld, b.withheld, sign),
+    reviewed: plus(a.reviewed, b.reviewed, sign),
+    withheldReviewed: plus(a.withheldReviewed, b.withheldReviewed, sign),
+    flagged: plus(a.flagged, b.flagged, sign),
+    withheldFlagged: plus(a.withheldFlagged, b.withheldFlagged, sign),
+  });
+  if (!spec.ranges.length && spec.undated) {
+    // The crops of no composed date are those outside every dated book.
+    return combine(fromCells(), await countRange({ ...q, years: null }), -1);
+  }
+  const ranged = await countRange(q);
+  if (!spec.undated) return ranged;
+  const undated = q.axis !== 'composed'
+    ? fromCells(cell => cell.decade === null)
+    : combine(fromCells(), await countRange({ ...q, years: null }), -1);
+  return combine(ranged, undated, 1);
 }
 const datedFields = (dated: YearOptions | null) => dated ? { order: dated.order, axis: dated.axis, years: dated.years } : {};
 function galleryQuery(kind: 0 | 1, g: Gallery, dated: YearOptions | null, composed: Map<number, number> | undefined,
@@ -880,10 +891,10 @@ type VisualRow = { id: number; char: number | null; family: number | null; style
 async function visualPage(env: Env, g: Gallery, q: GalleryQuery, code: number, lookup: StyleLookup, states: StateSets) {
   const rows = (await env.ATLAS.prepare(visualQuery()).bind(code).all<VisualRow>()).results;
   const chars = new Set(g.chars), filed = new Set(g.filed), away = new Set(g.away.map(r => r.id)), here = new Set(g.here.map(r => r.id)), phases = phasesOf(q);
-  const years = q.years && q.years !== 'undated' ? q.years : null, books = new Map(composedBooks(q));
+  const ranges = yearSpec(q.years)?.ranges ?? [], books = new Map(composedBooks(q));
   const placed = rows.filter(r => here.has(r.id) || !away.has(r.id) && (r.char !== null ? chars.has(r.char) : r.family !== null && filed.has(r.family))).flatMap(r => {
     const y = q.axis === 'composed' ? (q.composed?.get(r.book) ?? null) : r.year;
-    const inRange = q.axis === 'composed' ? books.has(r.book) : y !== null && (!years || (y >= years.from && y <= years.to));
+    const inRange = q.axis === 'composed' ? books.has(r.book) : y !== null && (!ranges.length || ranges.some(rg => y >= rg.from && y <= rg.to));
     const phase = phases.find(p => p === 'S' || (p === 'U' || p === 'N' ? y === null : inRange));
     return phase ? [{ ...r, phase, rank: phases.indexOf(phase), lead: phase === 'Y' || phase === 'C' ? y! : r.style }] : [];
   });
@@ -1121,9 +1132,7 @@ export async function bookGallery(env: Env, ctx: ExecutionContext, url: URL, too
   const [g, names] = await Promise.all([galleryOf(env, card, scope), codeNames(env)]);
   const lookup = styleLookup(names), states = stateSets(names);
   const styleCodes = selected ? lookup.codesOf(selected) : null;
-  const datedRecords = (await bookRecords(env, ctx, url.origin, g, data.code_point, scope, lookup, states)).filter(record =>
-    !years || (years === 'undated' ? record.year === null : record.year !== null && record.year >= years.from && record.year <= years.to),
-  );
+  const datedRecords = (await bookRecords(env, ctx, url.origin, g, data.code_point, scope, lookup, states)).filter(record => matchesYear(record.year, years));
   // Group dated records by copy before document filtering so a document key matching any record of a copy selects the whole copy.
   const allCopies = new Map<string, typeof datedRecords>();
   for (const record of datedRecords) allCopies.set(copyOf(record), [...allCopies.get(copyOf(record)) ?? [], record]);
@@ -1237,13 +1246,20 @@ export async function bookGallery(env: Env, ctx: ExecutionContext, url: URL, too
 // the crops it counts and answers the few it shows; a production on the witness axis, or a crop outside
 // the composed axis's books, reads its crop's row as well. The edge keeps the answer an hour.
 const CHRONOLOGY_MAX = 240;
-export type ChronologyFilter = { styles: FineStyle[] | null; production: string | null; chars: string[] };
+export type ChronologyFilter = { styles: FineStyle[] | null; productions: string[] | null; chars: string[] };
 function chronologyFilter(q: URLSearchParams): ChronologyFilter {
-  const production = q.get('production');
-  if (production && !/^[a-z_]+(\/[a-z_]+)*$/.test(production)) throw new Problem(422, 'Unknown production.');
+  const rawProduction = q.get('production');
+  let productions: string[] | null = null;
+  if (rawProduction && rawProduction !== 'all') {
+    const parts = [...new Set(rawProduction.split(',').map(s => s.trim()).filter(Boolean))];
+    for (const part of parts) {
+      if (!/^[a-z_]+(\/[a-z_]+)*$/.test(part)) throw new Problem(422, 'Unknown production.');
+    }
+    if (parts.length) productions = parts;
+  }
   const chars = (q.get('chars') ?? '').split(',').filter(Boolean);
   if (chars.length > FAMILY_MAX || chars.some(c => [...c].length > 4)) throw new Problem(422, `Name at most ${FAMILY_MAX} characters.`);
-  return { styles: parseStyleFilter(q), production, chars };
+  return { styles: parseStyleFilter(q), productions, chars };
 }
 // A production and every node under it: `printed` takes `printed/woodblock`, compared as text. The
 // table holds a few dozen rows.
@@ -1301,7 +1317,7 @@ export async function chronology(env: Env, ctx: ExecutionContext, url: URL, tool
     + `&f=${encodeURIComponent(JSON.stringify(filter))}&w=${withheld}`);
   return edge(ctx, key, async () => {
     const [productions, composed, g, wanted, lookup] = await Promise.all([
-      filter.production ? productionIds(env, filter.production) : null,
+      filter.productions ? Promise.all(filter.productions.map(key => productionIds(env, key))).then(lists => [...new Set(lists.flat())]) : null,
       axis === 'composed' ? composedYears(env).then(years => [...years].sort((a, b) => a[0] - b[0])) : [],
       galleryOf(env, card, grapheme ? 'grapheme' : 'character'),
       // Some of the family's characters: their ranges only, and no crop of no character.
