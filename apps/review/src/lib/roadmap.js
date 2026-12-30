@@ -131,7 +131,7 @@ export const STAGES = [
       { edition: '宋高宗時浙江刻本（六冊，故善001281–001286）', year: '1127/1162', holder: NPM, source: 'longkan-npm', credit: 'allen', sources: ['#2052 (玄晖allen)', '#2150 (玄晖allen)'], status: 'published' },
       { edition: '増廣龍龕手鑑八卷（元和年間古活字印本，八冊，27.8×20.1cm，WA7-110）', year: '1615/1624', holder: NDL, href: ndl(2605561), iiif: ndlIiif(2544303), links: Array.from({ length: 8 }, (_, i) => ({ label: `冊${i + 1}`, href: ndl(2544303 + i) })), aliases: [ndlIiif(2544304), ndlIiif(2544305), ndlIiif(2544306), ndlIiif(2544307), ndlIiif(2544308), ndlIiif(2544309), ndlIiif(2544310)], credit: 'allen', sources: ['#2233'], status: 'planned' },
       { edition: '宋本（日本古典全集刊行會影印，1934）', year: '960/1279', holder: NDL, href: ndl(1126592), source: 'longkan-koten', status: 'published' },
-      { edition: '(新修)龍龕手鑑（三冊，CNTS-00047969657）', year: '960/1279', holder: NLK, href: commons('CNTS-00047969657_1_(新修)龍龕手鑑.pdf'), volumes: '3冊', source: 'longkan-nlk', sources: ['#2230 (玄晖allen, 2026-12-15)', '牌記（掃描第3頁）: 上海涵芬樓景印江安傅氏雙鑑樓藏宋刊本，原書板高二十六公分寬十九公分'], status: 'published' },
+      { edition: '(新修)龍龕手鑑（三冊，CNTS-00047969657）', year: '960/1279', holder: NLK, href: commons('CNTS-00047969657_1_(新修)龍龕手鑑.pdf'), volumes: '3冊', source: 'longkan-cnts', sources: ['#2230 (玄晖allen, 2026-12-15)', '牌記（掃描第3頁）: 上海涵芬樓景印江安傅氏雙鑑樓藏宋刊本，原書板高二十六公分寬十九公分'], status: 'published' },
       { edition: '彩繪舊抄本（四卷）', holder: '上海圖書館', href: commons('Shanghai_龍龕手鑑四卷.pdf'), source: 'longkan-shanghai', status: 'published' }] },
     { title: '改併五音類聚四聲篇海', by: '韓孝彥、韓道昭', volumes: '15卷', desc: '金代編纂的大型部首字書，分444部，以三十六字母統攝部首，收字逾五萬。', credit: '千千结', editions: [
       { edition: '泰和五音新改併類聚四聲篇 金崇慶間刊元修補本（故善004077-004086）', year: '1212/1213', holder: NPM, source: 'pianhai-npm-jin', credit: 'allen', brief: '金崇慶間刊本經元代修補，為現存早期善本。', status: 'published' },
@@ -159,7 +159,7 @@ export const STAGES = [
       { edition: '宋刊本（殘本）', year: '960/1279', holder: NAJ, href: naj(3003219), iiif: 'https://www.digital.archives.go.jp/api/iiif/3218419/manifest.json', aliases: ['https://www.digital.archives.go.jp/api/iiif/3218801/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/3218802/manifest.json'], pageCount: 176, credit: '千千结', brief: '內閣文庫藏宋刊殘本，缺卷缺頁且版面蟲蝕較重。', sources: ['玄晖allen (2026-12-15)', naj(3003219)], status: 'planned' },
       { edition: '欽定四庫全書薈要本（清乾隆間摛藻堂寫本影印，三十卷，七冊）', year: '1736/1795', holder: '', href: commons('玉篇卷一~卷三.pdf'), source: 'yupian-songben', sources: ['#1640 (玄晖allen)'], status: 'published' },
       { edition: '清康熙四十三年（1704）序張氏澤存堂刊本', year: '1704?', holder: '東京大學東洋文化研究所', href: commons('IOC.UTokyo-000112_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷首.pdf'), source: 'yupian-zecuntang', credit: 'allen', brief: '張士俊澤存堂據宋本精刻，為清代以來最通行之定本。', status: 'published' },
-      { edition: '元延祐二年（1315）圓沙書院刻本（中華再造善本影印）', year: '1315', holder: ZHSY, href: commons('ZHSY000524 大廣益會玉篇 六冊 南朝·梁顧野生撰 唐孫強增字 宋陳彭年等重修 元延祐二年圓沙書院刻本.pdf'), source: 'yupian-yuan', totalVolumes: 30, brief: '元建陽圓沙書院刻本，目前三十卷均已試切部分頁面，正補齊全卷裁切。', sources: ['#2288 (玄晖allen, 2026-12-14)', 'Reference ID: e25fb6c1-60d8-4999-be5d-a472c7489994-大广益会玉篇 三十卷 玉篇广韵指南 一卷 元延祐二至三年 圆沙书院 07319.zip'], status: 'underway' },
+      { edition: '元延祐二年（1315）圓沙書院刻本（索書號07319）', year: '1315', holder: NLC, href: commons('ZHSY000524 大廣益會玉篇 六冊 南朝·梁顧野生撰 唐孫強增字 宋陳彭年等重修 元延祐二年圓沙書院刻本.pdf'), source: 'yupian-yuan', totalVolumes: 30, brief: '元建陽圓沙書院刻本，三十卷俱用國圖彩色掃描；部分字頭尚待釋讀。', sources: ['#2288 (玄晖allen, 2026-12-14)', 'Reference ID: e25fb6c1-60d8-4999-be5d-a472c7489994-大广益会玉篇 三十卷 玉篇广韵指南 一卷 元延祐二至三年 圆沙书院 07319.zip'], status: 'underway' },
       { edition: '明宣德六年（1431）清江書堂刊本', year: '1431', holder: NDL, href: ndl(2592019), source: 'yupian-ming', status: 'published' },
       { edition: '明宣德十年（1435）圓沙書院覆元泰定二年刊本（三十卷，八冊）', year: '1435', holder: NCL, href: commons('NCL-00969 大廣益會玉篇.pdf'), source: 'yupian-ncl-yuansha', status: 'published' },
       { edition: '元詹氏進德書堂刻本（三十卷，附玉篇廣韻指南一卷，有抄配，索書號10506）', year: '1271/1368', holder: NLC, href: 'https://guji.nlc.cn/resource/resourceDetail?id=1011118&type=ziyuan', volumes: '4冊', credit: 'allen', brief: '國家珍貴古籍名錄號07009；12行20字，小字雙行28字，黑口，四周雙邊；17.6×30.3cm；清袁芳瑛跋，董文渙、於騰題款。', sources: ['#2652 (allen, 2026-12-17)', '#2701 (allen, 2026-12-18)', 'Reference ID: 84b5f40e-6fd5-487c-8bac-ed5bfba9fcb3-大广益会玉篇 三十卷 玉篇广韵指南 一卷 元 詹氏进德书堂 10506.zip'], status: 'planned' },
@@ -187,12 +187,12 @@ export const STAGES = [
     { title: '四声音訓明治字林玉篇大成', by: '飯沼守一', lang: 'ja', desc: '明治期に飯沼守一が編纂した四声・音訓併載の漢和字典。', sources: ['#2004 (千千结)'], credit: '千千结', editions: [
       { edition: '明治間刊本', year: '1868/1912', holder: NAJ, href: naj(1236682), iiif: 'https://www.digital.archives.go.jp/api/iiif/1236682/manifest.json', pageCount: 520, credit: '千千结', sources: ['#2004 (千千结)', '玄晖allen (2026-12-15)'], status: 'planned' }] },
     { title: '類篇', by: '司馬光等', volumes: '45卷（目錄1卷）', desc: '北宋治平三年（1066）成書的官修字書，與《集韻》相表裏，依《說文》540部編排，收字三萬餘。', credit: '千千结', editions: [
-      { edition: '明鈔本（故善014139-014145）', year: '1368/1644', holder: NPM, volumes: '7冊', pageCount: 1127, source: 'leipian-npm', credit: 'Syzygy', brief: '明景抄宋刊大字本，存宋本版式與字形面貌。', sources: ['#3162 (玄晖allen, 2026-12-06)'], status: 'published' },
-      { edition: '清初毛氏汲古閣影宋抄本（中華再造善本影印）', year: '1644/1911', holder: NLC, source: 'leipian-zhsy', brief: '清初毛氏汲古閣影宋抄本，中國國家圖書館藏。', status: 'published' },
-      { edition: '清康熙四十五年（1706）揚州詩局刻本', year: '1706', holder: '天津圖書館', href: commons('NLC892-GBZX0301012293-286461 類篇四十五卷 十卷 第1冊.pdf'), source: 'leipian-qing', credit: 'allen', brief: '曹寅揚州詩局刻本，清代通行本之祖。', status: 'published' },
+      { edition: '明鈔本（故善014139-014145）', year: '1368/1644', holder: NPM, volumes: '7冊', pageCount: 1127, source: 'leipian-npm', credit: 'Syzygy', brief: '明影鈔本，有三百餘處剜改；馮先思（2021）認為剜改出自清人，底本是明代宮廷所藏金刻本。', sources: ['#3162 (玄晖allen, 2026-12-06)', '馮先思《臺北故宮藏明鈔本〈類篇〉考略》，《文獻語言學》第十二輯（中華書局，2021），https://mp.weixin.qq.com/s/-5iTFATfbPCh1nwEfEZgtg'], status: 'published' },
+      { edition: '清初毛氏汲古閣影宋抄本（中華再造善本影印）', year: '1644/1911', holder: '上海圖書館', source: 'leipian-zhsy', brief: '上海圖書館藏本的影印，首葉徐乃昌題記與藏印相同。', sources: ['首葉題記與藏印比對（ZHSY100362、Commons Shanghai 類篇十五卷.pdf，2026-12-29）', '馮先思《臺北故宮藏明鈔本〈類篇〉考略》，《文獻語言學》第十二輯（中華書局，2021），https://mp.weixin.qq.com/s/-5iTFATfbPCh1nwEfEZgtg'], status: 'published' },
+      { edition: '清康熙四十五年（1706）揚州詩局刻本', year: '1706', holder: '天津圖書館', href: commons('NLC892-GBZX0301012293-286461 類篇四十五卷 十卷 第1冊.pdf'), source: 'leipian-qing', credit: 'allen', brief: '曹寅揚州詩局刻本，清代通行本之祖；馮先思（2021）認為底本是明鈔本。', sources: ['馮先思《臺北故宮藏明鈔本〈類篇〉考略》，《文獻語言學》第十二輯（中華書局，2021），https://mp.weixin.qq.com/s/-5iTFATfbPCh1nwEfEZgtg'], status: 'published' },
       { edition: '清康熙四十五年（1706）揚州詩局刻本（二十四冊）', year: '1706', holder: NAJ, href: commons('NAJDA-278-0093_類篇1.pdf'), source: 'leipian-naj', status: 'published' },
       { edition: '清光緒二年（1876）歸安姚覲元川東官舍刻本', year: '1876', holder: NLC, href: archive('nlc-892-312002104694-328181'), source: 'leipian-guangxu', status: 'published' },
-      { edition: '清初毛氏汲古閣影宋抄本（十五卷，上海圖書館藏）', year: '1644/1911', holder: '上海圖書館', href: commons('Shanghai 類篇十五卷.pdf'), source: 'leipian-shanghai', brief: '首葉徐乃昌題記稱「汲古閣毛氏精景寫宋本」。', sources: ['#zh (千千结, 2026-12-19)', '#zh (玄晖allen, 2026-12-19)', 'Reference ID: 47787c6a-d8de-41d5-b9e1-f9fd61846993-类篇十五卷 清抄本 汲古阁影宋抄本 829142-63.zip'], status: 'published' }] },
+      { edition: '清初毛氏汲古閣影宋抄本（十五卷，上海圖書館藏）', year: '1644/1911', holder: '上海圖書館', href: commons('Shanghai 類篇十五卷.pdf'), source: 'leipian-shanghai', brief: '首葉徐乃昌題記稱「汲古閣毛氏精景寫宋本」「怡府藏書」。', sources: ['#zh (千千结, 2026-12-19)', '#zh (玄晖allen, 2026-12-19)', '馮先思《臺北故宮藏明鈔本〈類篇〉考略》，《文獻語言學》第十二輯（中華書局，2021），https://mp.weixin.qq.com/s/-5iTFATfbPCh1nwEfEZgtg', 'Reference ID: 47787c6a-d8de-41d5-b9e1-f9fd61846993-类篇十五卷 清抄本 汲古阁影宋抄本 829142-63.zip'], status: 'published' }] },
     { title: '切韻', by: '陸法言', volumes: '5卷', desc: '隋仁壽元年（601）成書的中古音韻書，原書已佚，今存敦煌唐寫本殘卷。', credit: 'mkpoli', editions: [
       { edition: 'S.2071（切三）', holder: BL, href: 'https://idp.bl.uk/collection/7F4760132FFA4017ABBD62A5572DBDAF/', iiif: 'https://data.idp.bl.uk/iiif/3/manifest/7F4760132FFA4017ABBD62A5572DBDAF', sources: ['#2332 (玄晖allen, 2026-12-15)'], status: 'planned' },
       { edition: 'S.2055（切二）', holder: BL, status: 'planned' },
@@ -561,7 +561,7 @@ export const STAGES = [
       { edition: '明刻本（明王文璧增註，二卷）', year: '1368/1644', holder: '南京圖書館', href: commons('NJlib-0117745-0001_中原音韻二卷.pdf'), source: 'zhongyuan-yinyun-njlib', status: 'published' }] },
     { title: '蒙古字韻', by: '朱宗文校訂', volumes: '2卷', desc: '元代朱宗文校訂的八思巴字對音韻書，分15韻部；大英圖書館藏清抄本為唯一存世底本，壺井義正（1956，續修四庫覆印）、羅常培・蔡美彪及韓國學中央研究院諸影印本皆源出此本。', sources: ['#1825 (Syzygy)'], credit: 'mkpoli', editions: [] },
     { title: '字彙補', by: '吳任臣', volumes: '12集', desc: '清康熙五年（1666）吳任臣撰，補收《字彙》未載之僻字、俗字與古文萬餘字。', editions: [
-      { edition: '清康熙五年（1666）刊本（十二冊）', year: '1666', holder: PKU, href: archive('02076801.cn'), source: 'zihuibu-hyl', status: 'published' }] },
+      { edition: '清康熙五年（1666）刊本（十二冊）', year: '1666', holder: PKU, href: archive('02076801.cn'), source: 'zihuibu-hyl', brief: '現用掃描僅切出部分字頭，多未識讀，待以較清晰之掃描重切。', sources: ['#3436'], status: 'underway' }] },
     { title: '增補字彙', by: '梅膺祚原輯、張自烈增補', volumes: '12集（首1卷）', desc: '明張自烈增補梅膺祚《字彙》，清湯學紳等訂正，康熙二十九年（1690）繡谷振鄴堂刊行；卷首題名或作《字彙補》。', sources: ['#2753 (玄晖allen, 2026-12-18)'], credit: 'allen', editions: [
       { edition: '清康熙二十九年（1690）振鄴堂刊本（卷首一冊、十二集十二冊，奎中4420）', year: '1690', holder: '首爾大學奎章閣', href: 'https://kyudb.snu.ac.kr/book/view.do?book_cd=GC04420_00', volumes: '13冊', credit: 'allen', brief: '8行13字，小字雙行26字，四周雙邊，花口，上下向黑魚尾；湯學紳序署康熙乙卯（1675）。', sources: ['#2753 (玄晖allen, 2026-12-18)', 'Reference ID: f5daa4e2-c659-4145-9bf2-d62056623022-增补字汇 康熙29 奎中4420-v.1-13.zip'], status: 'planned' }] },
     { title: '字彙數求聲', sources: ['#2201 (千千结, 2026-12-11)'], credit: '千千结', desc: '清康熙間撰韻字書，依筆畫與聲部編排。', editions: [] },
@@ -1006,8 +1006,8 @@ export const STAGES = [
       { edition: '敦煌寫本 P.5043（三紙，四十六行）', holder: BNF, credit: 'Syzygy', sources: ['#2726 (Syzygy, 2026-12-18)'], status: 'planned' }] },
     { title: '王勃集巻第二十九残巻', by: '王勃', lang: 'ja', volumes: '1巻', credit: 'Syzygy', desc: '唐代書寫之《王勃集》卷二十九古寫本殘卷，保存初唐寫本楷行書字形與俗字。', editions: [
       { edition: '唐時代・7～8世紀 紙本墨書（重要文化財，TB-1571）', year: '618/800', holder: TNM, href: 'https://emuseum.nich.go.jp/detail?langId=ja&content_base_id=100857&content_part_id=001', iiif: 'https://emuseum.nich.go.jp/iiifapi/100857001/manifest.json', pageCount: 1, credit: 'Syzygy', brief: 'e国宝；與卷二十八（個人藏）、卷二十九・三十（東京国立博物館）為同卷僚卷。', status: 'planned' }] },
-    { title: 'AncientDoc 子部・藝術類（哈佛藏刻本）', volumes: '9種', desc: '哈佛燕京圖書館藏《書譜》《定本正續書譜》《墨池編》《歷代名畫記》《畫禪室隨筆》《芥子圖畫傳》等書畫論著明清刻本。', credit: 'mkpoli', editions: [
-      { edition: 'AncientDoc 哈佛藏刻本（9種）', holder: HYL, source: 'ancientdoc-yishu', status: 'published' }] },
+    { title: 'AncientDoc 子部・藝術類（刻本）', volumes: '9種', desc: '《書譜》《定本正續書譜》《墨池編》《歷代名畫記》《畫禪室隨筆》《芥子圖畫傳》等書畫論著明清刻本。', credit: 'mkpoli', editions: [
+      { edition: 'AncientDoc 刻本（9種）', holder: 'ByteDance AncientDoc', source: 'ancientdoc-yishu', status: 'published' }] },
   ] },
   { key: 'collections', works: [
     { title: '朱文公校昌黎先生集', by: '韓愈撰、朱熹考異、王伯大音釋', volumes: '40卷、外集10卷、遺文1卷', desc: '唐韓愈文集，宋朱熹據諸本作考異，王伯大散入正文並附音釋。', credit: 'Syzygy', sources: ['#zh (Syzygy, 2026-12-19)'], editions: [
@@ -1050,8 +1050,8 @@ export const STAGES = [
       { edition: '四部叢刊影南海潘氏藏宋刊本（十冊）', year: '960/1279', holder: '', href: commons('Sibu Congkan0634-杜甫-分門集註杜工部詩-10-01.djvu'), aliases: Array.from({ length: 9 }, (_, i) => commons(`Sibu Congkan${String(635 + i).padStart(4, '0')}-杜甫-分門集註杜工部詩-10-${String(i + 2).padStart(2, '0')}.djvu`)), volumes: '10冊', credit: '千千结', sources: ['#2788 (千千结, 2026-12-19)'], status: 'planned' }] },
     { title: '蘇文定公文集', by: '蘇轍', volumes: '存2卷', credit: '宇宙微光', sources: ['#2909 (宇宙微光, 2026-12-20)'], desc: '北宋蘇轍別集；宋孝宗時眉山刊大字本為現存珍貴蜀刻大字別集樣本。', editions: [
       { edition: '宋孝宗時（1163–1189）眉山刊大字本（存二卷，一冊，NCL-10234）', year: '1163/1189', holder: NCL, href: commons('NCL-10234 蘇文定公文集.pdf'), volumes: '1冊', pageCount: 86, credit: '宇宙微光', brief: '索書號402.52 10234；9行15字，左右雙欄，白口單魚尾；沈曾植舊藏。', sources: ['#2909 (宇宙微光, 2026-12-20)'], status: 'planned' }] },
-    { title: 'AncientDoc 集部・別集類（哈佛藏刻本）', volumes: '10種', desc: '哈佛燕京圖書館藏《昌黎先生集》《東坡全集》《安陽集》《高適集》等歷代別集明清刻本。', credit: 'mkpoli', editions: [
-      { edition: 'AncientDoc 哈佛藏刻本（10種）', holder: HYL, source: 'ancientdoc-bieji', status: 'published' }] },
+    { title: 'AncientDoc 集部・別集類（刻本）', volumes: '10種', desc: '《昌黎先生集》《東坡全集》《安陽集》《高適集》等歷代別集明清刻本。', credit: 'mkpoli', editions: [
+      { edition: 'AncientDoc 刻本（10種）', holder: 'ByteDance AncientDoc', source: 'ancientdoc-bieji', status: 'published' }] },
   ] },
   { key: 'anthologies', works: [
     { title: '皇霸文紀', by: '梅鼎祚', volumes: '13卷', desc: '明梅鼎祚輯《文紀》（《歷代文紀》）之《皇霸文紀》。', credit: '千千结', sources: ['#3121 (千千结, 2026-12-22)', '法式善《陶廬雜錄》卷四，維基文庫轉錄（2026-12-22查閱）: https://zh.wikisource.org/wiki/陶廬雜錄/卷4', '候選本（#3121）：CADAL06070502–06070506分卷DjVu，刊本及藏所待核；Wikimedia Commons文件目錄（2026-12-22查閱）: https://commons.wikimedia.org/wiki/Commons:Library_back_up_project/file_list/CADAL/15', '候選本（#3121）：國圖NLC892-411999011166分冊PDF；天一閣藏崇禎本；書目及影像完整性待核。國圖第3冊線索（IRG WS2024 03534，2026-12-22查閱）: https://hc.jsecs.org/irg/ws2024/app/?id=03534'], editions: [
@@ -1123,12 +1123,15 @@ export const STAGES = [
       { edition: '民國二十五年（1936）上海中華書局本（文選李善注六十卷，附考異十卷）', year: '1936', holder: NCL, href: commons('NCL-9900010424 文選李善注 六十卷, 附考異十卷 v.1.pdf'), aliases: [...Array.from({ length: 21 }, (_, i) => commons(`NCL-${9900010425 + i} 文選李善注 六十卷, 附考異十卷 v.${i + 2}.pdf`))], volumes: '22冊', pageCount: 2856, brief: '胡克家撰考異。', status: 'planned' }] },
     { title: '文選音', credit: 'Syzygy', desc: '摘《文選》字詞注音之書，敦煌寫本僅存殘卷。', sources: ['#3528 (Syzygy, 2026-12-20)'], editions: [
       { edition: '敦煌寫本 P.2833', holder: BNF, href: cave17('FRA.BNF.Pel@2833'), credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)'], status: 'planned' }] },
-    { title: '楚辭章句', by: '王逸注', volumes: '17卷（存卷1–2）', credit: 'Syzygy', desc: '東漢王逸為《楚辭》作注，清乾隆間文津閣四庫寫本存錄清代館閣楷書樣本。', editions: [
+    { title: '楚辭章句', by: '王逸注', volumes: '17卷', credit: 'Syzygy', desc: '東漢王逸為《楚辭》作注，為現存最早之《楚辭》全注本。', editions: [
+      { edition: '明刻本（1465–1620，吳門白玉堂梓，扉頁題《楚辭朱註》，4冊，T 5240 1133）', year: '1465/1620', holder: HYL, href: harvard(13696146), source: 'ancientdoc-chuci:chuci-zhuzhu', volumes: '4冊', brief: 'ByteDance/AncientDoc 著錄作「楚辭朱註」，扉頁題「楚辭朱註，合訂七十二家評林，吳門白玉堂梓」，附明正德戊寅（1518）王鏊序。', sources: ['#3620 (Syzygy, 2026-12-30)', 'Harvard Library HOLLIS 990077790690203941 (https://id.lib.harvard.edu/alma/990077790690203941/catalog)'], status: 'published' },
       { edition: '清乾隆間寫文津閣四庫全書本（卷一至二）', year: '1736/1795', holder: NLC, href: commons('WDL3020-4 楚辞章句卷一至二 清乾隆間寫文津閣四庫全書本.pdf'), credit: 'Syzygy', status: 'planned' }] },
-    { title: 'AncientDoc 集部・楚辭類（哈佛藏刻本）', volumes: '3種', desc: '哈佛燕京圖書館藏《楚辭集註》《楚辭新註》《楚辭朱註》等楚辭類明清刻本。', credit: 'mkpoli', editions: [
-      { edition: 'AncientDoc 哈佛藏刻本（3種）', holder: HYL, source: 'ancientdoc-chuci', status: 'published' }] },
-    { title: 'AncientDoc 集部・總集類（哈佛藏刻本）', volumes: '10種', desc: '哈佛燕京圖書館藏《唐詩紀事》《古樂府》《河嶽英靈集》《真文忠公續文章正宗》等詩文總集明清刻本。', credit: 'mkpoli', editions: [
-      { edition: 'AncientDoc 哈佛藏刻本（10種）', holder: HYL, source: 'ancientdoc-zongji', status: 'published' }] },
+    { title: '楚辭集註', by: '朱熹撰', volumes: '8卷', credit: 'mkpoli', desc: '南宋朱熹據王逸、洪興祖舊注刪定重注之《楚辭》注本。', editions: [
+      { edition: '明刻本（1465–1620，張肇林校讐，2冊，朱筆句讀，T 5240 2943）', year: '1465/1620', holder: HYL, href: harvard(13610983), source: 'ancientdoc-chuci:chuci-jizhu', volumes: '2冊', sources: ['#3620 (Syzygy, 2026-12-30)', 'Harvard Library HOLLIS 990077794380203941 (https://id.lib.harvard.edu/alma/990077794380203941/catalog)'], status: 'published' }] },
+    { title: '楚辭新註', by: '屈復評註', volumes: '8卷', credit: 'mkpoli', desc: '清蒲城屈復評註《楚辭》，參酌王逸、洪興祖、朱熹、林西仲諸家之說。', editions: [
+      { edition: '清乾隆三年（1738）居易堂刻本（4冊，T 5240 7724）', year: '1738', holder: HYL, href: harvard(13694276), source: 'ancientdoc-chuci:chuci-xinzhu', volumes: '4冊', sources: ['#3620 (Syzygy, 2026-12-30)', 'Harvard Library HOLLIS 990080703310203941 (https://id.lib.harvard.edu/alma/990080703310203941/catalog)'], status: 'published' }] },
+    { title: 'AncientDoc 集部・總集類（刻本）', volumes: '10種', desc: '《唐詩紀事》《古樂府》《河嶽英靈集》《真文忠公續文章正宗》等詩文總集明清刻本。', credit: 'mkpoli', editions: [
+      { edition: 'AncientDoc 刻本（10種）', holder: 'ByteDance AncientDoc', source: 'ancientdoc-zongji', status: 'published' }] },
   ] },
   { key: 'criticism', works: [
     { title: '觀林詩話', by: '吳聿', volumes: '1卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '宋吳聿撰詩話，一卷，評品唐宋詩句用字與聲律。', editions: [
@@ -1286,14 +1289,20 @@ export const STAGES = [
       { edition: '應安五年（1372）西京龍翔禪寺刊（五山版，谷村文庫藏）', year: '1372', holder: '京都大学附属図書館', source: 'daio-kokushi-goroku', status: 'published' }] },
     { title: 'AncientDoc 子部・儒家類（哈佛藏刻本）', volumes: '11種', desc: '哈佛燕京圖書館藏《孔子家語》《鹽鐵論》《二程全書》《揚子法言》《近思錄集解》《菜根譚》等儒家明清刻本。', credit: 'mkpoli', editions: [
       { edition: 'AncientDoc 哈佛藏刻本（11種）', holder: HYL, source: 'ancientdoc-rujia', status: 'published' }] },
-    { title: 'AncientDoc 子部・兵家類（哈佛藏刻本）', volumes: '10種', desc: '哈佛燕京圖書館藏《武經七書講義全彙合參》《武經開宗》《兵鏡》《戰守全書》等兵家明清刻本。', credit: 'mkpoli', editions: [
-      { edition: 'AncientDoc 哈佛藏刻本（10種）', holder: HYL, source: 'ancientdoc-bingjia', status: 'published' }] },
-    { title: 'AncientDoc 子部・雜家類（哈佛藏刻本）', volumes: '10種', desc: '哈佛燕京圖書館藏《淮南子》《輟耕錄》《清異錄》《徐氏筆精》等雜家明清刻本。', credit: 'mkpoli', editions: [
-      { edition: 'AncientDoc 哈佛藏刻本（10種）', holder: HYL, source: 'ancientdoc-zajia', status: 'published' }] },
-    { title: 'AncientDoc 子部・類書類（哈佛藏刻本）', volumes: '4種', desc: '哈佛燕京圖書館藏《藝文類聚》《冊府元龜》《玉海纂》《博雅備考》等類書明清刻本。', credit: 'mkpoli', editions: [
-      { edition: 'AncientDoc 哈佛藏刻本（4種）', holder: HYL, source: 'ancientdoc-leishu', status: 'published' }] },
-    { title: 'AncientDoc 子部・譜錄類（哈佛藏刻本）', volumes: '10種', desc: '哈佛燕京圖書館藏《方氏墨譜》《香乘》《硯譜》《茶具圖贊》《食譜》等譜錄明清刻本。', credit: 'mkpoli', editions: [
-      { edition: 'AncientDoc 哈佛藏刻本（10種）', holder: HYL, source: 'ancientdoc-pulu', status: 'published' }] },
+    { title: 'AncientDoc 子部・兵家類（刻本、鈔本）', volumes: '10種', desc: '《武經七書講義全彙合參》《武經開宗》《兵鏡》《戰守全書》等兵家明清刻本與鈔本。', credit: 'mkpoli', editions: [
+      { edition: 'AncientDoc 刻本6種、鈔本4種', holder: 'ByteDance AncientDoc', source: 'ancientdoc-bingjia', status: 'published' }] },
+    { title: 'AncientDoc 子部・雜家類（刻本）', volumes: '10種', desc: '《淮南子》《輟耕錄》《清異錄》《徐氏筆精》等雜家明清刻本。', credit: 'mkpoli', editions: [
+      { edition: 'AncientDoc 刻本（10種）', holder: 'ByteDance AncientDoc', source: 'ancientdoc-zajia', status: 'published' }] },
+    { title: '藝文類聚', by: '歐陽詢等撰', volumes: '100卷', credit: 'mkpoli', desc: '唐武德七年（624）歐陽詢等奉敕編纂之官修類書，凡一百卷，分四十六部，輯錄唐以前典籍詩文。', editions: [
+      { edition: '明嘉靖六至七年（1527–1528）胡纘宗・陸采刻本（100卷，20冊，T 9296 7870）', year: '1527/1528', holder: HYL, href: harvard(27853494), source: 'ancientdoc-leishu:yiwenleiju', volumes: '20冊', sources: ['#3620 (Syzygy, 2026-12-30)', 'Harvard Library HOLLIS 990079059000203941 (https://id.lib.harvard.edu/alma/990079059000203941/catalog)'], status: 'published' }] },
+    { title: '冊府元龜', by: '王欽若等修', volumes: '1000卷', credit: 'mkpoli', desc: '北宋景德至大中祥符間王欽若、楊億等奉敕編纂之大型政史類書，凡一千卷。', editions: [
+      { edition: '清乾隆十九年（1754）金陵丁序賢重校刻本（黃國琦較釋，1000卷，201冊合200冊，T 9297 1184）', year: '1754', holder: HYL, href: harvard(27893059), source: 'ancientdoc-leishu:cefuyuangui', volumes: '201冊合200冊', sources: ['#3620 (Syzygy, 2026-12-30)', 'Harvard Library HOLLIS 990080842120203941 (https://id.lib.harvard.edu/alma/990080842120203941/catalog)'], status: 'published' }] },
+    { title: '玉海纂', by: '劉鴻訓纂', volumes: '22卷', credit: 'mkpoli', desc: '明劉鴻訓節錄宋王應麟《玉海》要語編成，凡二十二卷，四素山房纂定。', editions: [
+      { edition: '清順治四年（1647？）刻本（22卷，16冊，T 9297 1100.7）', year: '1647?', holder: HYL, href: harvard(27868221), source: 'ancientdoc-leishu:yuhaizuan', volumes: '16冊', sources: ['#3620 (Syzygy, 2026-12-30)', 'Harvard Library HOLLIS 990080845150203941 (https://id.lib.harvard.edu/alma/990080845150203941/catalog)'], status: 'published' }] },
+    { title: '博雅備考', by: '張彥琦纂述', volumes: '2冊', credit: 'mkpoli', desc: '清彭城張彥琦纂述、門人杭文鳳校訂之經史類考。', editions: [
+      { edition: '清雍正四年（1726？）刻本（2冊，T 9155 1301）', year: '1726?', holder: HYL, href: harvard(27829415), source: 'ancientdoc-leishu:boyabeikao', volumes: '2冊', sources: ['#3620 (Syzygy, 2026-12-30)', 'Harvard Library HOLLIS 990080818550203941 (https://id.lib.harvard.edu/alma/990080818550203941/catalog)'], status: 'published' }] },
+    { title: 'AncientDoc 子部・譜錄類（刻本）', volumes: '10種', desc: '《方氏墨譜》《香乘》《硯譜》《茶具圖贊》《食譜》等譜錄明清刻本。', credit: 'mkpoli', editions: [
+      { edition: 'AncientDoc 刻本（10種）', holder: 'ByteDance AncientDoc', source: 'ancientdoc-pulu', status: 'published' }] },
     { title: 'AncientDoc 子部・小說家類（哈佛藏刻本）', volumes: '7種', desc: '哈佛燕京圖書館藏《山海經廣註》《笑林廣記》《西青散記》《明朝小史》等小說筆記明清刻本。', credit: 'mkpoli', editions: [
       { edition: 'AncientDoc 哈佛藏刻本（7種）', holder: HYL, source: 'ancientdoc-xiaoshuo', status: 'published' }] },
     { title: '耶蘇降世伝', by: '慕維廉（William Muirhead）', volumes: '1冊', desc: '基督教福音書的淺文理譯本，述耶穌生平，同治九年（1870）上海美華書館鉛印。', credit: 'mkpoli', sources: ['#zh (mkpoli, 你家胡妹, 2026-12-23)'], editions: [
@@ -1314,6 +1323,8 @@ export const STAGES = [
       { edition: '《傷寒論注解》元刊本（存七卷）', year: '1271/1368', holder: '静嘉堂文庫', href: commons('SBL195 傷寒論注解.pdf'), volumes: '1冊', pageCount: 78, credit: '千千结', brief: '金成無己注解；缺卷一至三。', status: 'planned' }] },
     { title: '難經', by: '秦越人（扁鵲）', volumes: '1卷', credit: '千千结', sources: ['#2897 (千千结, 2026-12-20)'], desc: '中醫經典，以問難形式論脈法、經絡、臟腑與針灸。', editions: [
       { edition: '明初刊大字本（一卷，NCL-06244）', year: '1368/1644', holder: NCL, href: commons('NCL-06244-0001 難經.pdf'), volumes: '1卷', pageCount: 41, status: 'planned' }] },
+    { title: '圖註八十一難經', by: '秦越人述，張世賢圖註', volumes: '8卷', credit: '宇宙微光', sources: ['#3603 (宇宙微光, 2026-12-29)'], desc: '明張世賢註《難經》，每難附圖；書名亦作《圖注八十一難經》。', editions: [
+      { edition: '明正德五年（1510）揚州呂邦佑刊本（Asian Rare-4 no.92）', year: '1510', holder: '不列顛哥倫比亞大學圖書館', href: 'https://open.library.ubc.ca/collections/chineserare/items/1.0368541', links: [{ label: '卷一至二', href: 'https://open.library.ubc.ca/collections/chineserare/items/1.0368541' }, { label: '卷三至四', href: 'https://open.library.ubc.ca/collections/chineserare/items/1.0368542' }, { label: '卷五至六', href: 'https://open.library.ubc.ca/collections/chineserare/items/1.0368522' }, { label: '卷七至八', href: 'https://open.library.ubc.ca/collections/chineserare/items/1.0368536' }], volumes: '4冊', pageCount: 344, brief: '龐鏡塘舊藏。首冊有序及目錄。', status: 'planned' }] },
     { title: '神農本草經', by: '舊題神農撰', volumes: '3卷', credit: '千千结', sources: ['#2897 (千千结, 2026-12-20)'], desc: '中國現存最早藥物學著作，分上中下三品，後世有多家輯本。', editions: [
       { edition: '清乾隆六十年（1795）孫星衍抄校本（三卷，二冊）', year: '1795', holder: '馮平山圖書館', href: commons('FPSLRBO B17766692 神農本草經.三卷 册0001.pdf'), aliases: [commons('FPSLRBO B17766692 神農本草經.三卷 册0002.pdf')], volumes: '2冊', pageCount: 360, status: 'planned' },
       { edition: '清孫星衍、孫馮翼輯江戶寫本（三卷）', year: '1603/1868', holder: NDL, href: commons('NDL2535673 神農本草經3卷.pdf'), pageCount: 142, sources: ['国立国会図書館書誌: 江戸寫'], status: 'planned' }] },
@@ -1352,8 +1363,8 @@ export const STAGES = [
       { edition: '明萬曆二十九年（1601）刊本（九冊，CADAL02093067–02093075）', year: '1601', holder: '北京大學圖書館', href: commons('CADAL02093067 針灸大成（一）.djvu'), aliases: [commons('CADAL02093068 針灸大成（二）.djvu'), commons('CADAL02093069 針灸大成（三）.djvu'), commons('CADAL02093070 針灸大成（四）.djvu'), commons('CADAL02093071 針灸大成（五）.djvu'), commons('CADAL02093072 針灸大成（六）.djvu'), commons('CADAL02093073 針灸大成（七）.djvu'), commons('CADAL02093074 針灸大成（八）.djvu'), commons('CADAL02093075 針灸大成（九）.djvu')], volumes: '9冊', pageCount: 1308, status: 'planned' }] },
     { title: '遵生八牋', by: '高濂', volumes: '19卷', credit: '千千结', sources: ['#2908 (千千结, 2026-12-20)'], desc: '明高濂撰，十九卷，養生雜著。', editions: [
       { edition: '《四庫全書》本（CADAL 分冊，十六冊）', year: '1781', holder: '浙江大學圖書館', href: commons('CADAL06063330 遵生八牋·卷一.djvu'), links: [{ label: '各冊掃描', href: 'https://commons.wikimedia.org/wiki/Category:遵生八牋' }], volumes: '16冊', pageCount: 2309, sources: ['書前提要（掃描第5頁）: 乾隆四十六年十月恭校上'], status: 'planned' }] },
-    { title: 'AncientDoc 子部・醫家類（哈佛藏刻本）', volumes: '10種', desc: '哈佛燕京圖書館藏《醫門法律》《太醫院校註婦人良方大全》《新刻保生心鑑》《溫疫方論》等醫家明清刻本。', credit: 'mkpoli', editions: [
-      { edition: 'AncientDoc 哈佛藏刻本（10種）', holder: HYL, source: 'ancientdoc-yijia', status: 'published' }] },
+    { title: 'AncientDoc 子部・醫家類（刻本）', volumes: '10種', desc: '《醫門法律》《太醫院校註婦人良方大全》《新刻保生心鑑》《溫疫方論》等醫家明清刻本。', credit: 'mkpoli', editions: [
+      { edition: 'AncientDoc 刻本（10種）', holder: 'ByteDance AncientDoc', source: 'ancientdoc-yijia', status: 'published' }] },
   ] },
   { key: 'agriculture', works: [
     { title: '農政全書', by: '徐光啟', volumes: '60卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '明徐光啟撰、陳子龍等編定，六十卷，集古代農學、水利、田制與草木物產之大成。', editions: [
@@ -1390,8 +1401,8 @@ export const STAGES = [
     { title: '周髀算經', by: '趙爽注', volumes: '2卷', desc: '古代天文曆算典籍，述蓋天說與勾股測量；漢趙爽注，北周甄鸞重述，唐李淳風等注釋。', sources: ['#2813 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '明趙開美刊本（二卷附音義一卷，NCL-06250）', year: '1368/1644', holder: NCL, href: commons('NCL-06250 周髀算經.pdf'), pageCount: 145, credit: '千千结', status: 'planned' },
       { edition: '四部叢刊初編景南陵徐氏積學齋藏明刊本（二冊）', year: '1368/1644', holder: '', href: commons('Sibu Congkan0388-趙爽-周髀算經-2-1.djvu'), aliases: [commons('Sibu Congkan0389-趙爽-周髀算經-2-2.djvu')], volumes: '2冊', pageCount: 286, credit: '千千结', status: 'planned' }] },
-    { title: 'AncientDoc 子部・天文算法類（哈佛藏刻本）', volumes: '8種', desc: '哈佛燕京圖書館藏《靈臺儀象志》《御製律呂正義》《天文圖說》《高弧日景表細草》等天文曆算明清刻本。', credit: 'mkpoli', editions: [
-      { edition: 'AncientDoc 哈佛藏刻本（8種）', holder: HYL, source: 'ancientdoc-tianwen', status: 'published' }] },
+    { title: 'AncientDoc 子部・天文算法類（刻本、活字本、鈔本）', volumes: '8種', desc: '《靈臺儀象志》《御製律呂正義》《天文圖說》《高弧日景表細草》等天文曆算明清刻本、活字本與鈔本。', credit: 'mkpoli', editions: [
+      { edition: 'AncientDoc 刻本5種、活字本1種、鈔本2種', holder: 'ByteDance AncientDoc', source: 'ancientdoc-tianwen', status: 'published' }] },
   ] },
   { key: 'mathematics', works: [
     { title: '九章算術', by: '劉徽注', volumes: '9卷', desc: '漢代成書之算學經典，分方田、粟米至勾股九章；魏劉徽注，唐李淳風等注釋。', sources: ['#2813 (千千结, 2026-12-19)'], credit: '千千结', editions: [
@@ -1467,6 +1478,7 @@ export const STAGES = [
     { title: '禮記', by: '戴聖編、鄭玄注', volumes: '49篇', desc: '西漢戴聖編秦漢以前儒家禮論，四十九篇；漢鄭玄注。', sources: ['#2812 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '《纂圖互註禮記》（鄭玄注，陸德明音義，四部叢刊初編景上海涵芬樓藏宋刊本，五冊）', year: '960/1279', holder: '', href: commons('Sibu Congkan0020-鄭玄-纂圖互註禮記-5-1.djvu'), aliases: [commons('Sibu Congkan0021-鄭玄-纂圖互註禮記-5-2.djvu'), commons('Sibu Congkan0022-鄭玄-纂圖互註禮記-5-3.djvu'), commons('Sibu Congkan0023-鄭玄-纂圖互註禮記-5-4.djvu'), commons('Sibu Congkan0024-鄭玄-纂圖互註禮記-5-5.djvu')], volumes: '5冊', pageCount: 647, credit: '千千结', status: 'planned' }] },
     { title: '春秋左傳', by: '杜預集解', volumes: '30卷', desc: '《春秋》經與左氏傳合編，晉杜預集解，附唐陸德明釋文。', credit: 'Syzygy', sources: ['#zh (Syzygy, 2026-12-19)'], editions: [
+      { edition: '宋刻本（三十卷，附《春秋總要》一卷，三十冊，索書號08641）', year: '960/1279', holder: NLC, href: 'https://guji.nlc.cn/resource/resourceDetail?id=1011115&type=ziyuan', aliases: [commons('ZHSY000042 春秋經傳集解三十卷 (晉)杜預 撰(唐)陸德明 釋文 宋刻本.pdf')], volumes: '30冊', credit: '千千结', brief: '國家珍貴古籍名錄號09926；開本18.7×31.4cm，8行15～16字，小字雙行21字，白口或細黑口，四周雙邊。', sources: ['#3622 (allen, 2026-12-30)', '中國國家圖書館古籍資源庫 id=1011115（國家珍貴古籍名錄09926，索書號08641）'], status: 'planned' },
       { edition: '元相臺岳氏荊谿家塾刻本（三十卷，中華再造善本影印，ZHSY000496）', year: '1271/1368', holder: ZHSY, href: commons('ZHSY000496 春秋經傳集解 三十二冊 晉杜預注 唐陸德明釋文 元相台嶽氏荊溪家塾刻本.pdf'), volumes: '32冊', pageCount: 1315, credit: 'Syzygy', status: 'planned' },
       { edition: '元岳氏荊谿家塾刊本（存卷十六至三十，配明覆岳氏刊本）', year: '1271/1368', holder: '静嘉堂文庫', href: commons('SBL140 春秋經傳集解.pdf'), volumes: '8冊', pageCount: 596, credit: 'Syzygy', status: 'planned' },
       { edition: '明覆刊元相臺岳氏本（三十卷，NCL-00586）', year: '1368/1644', holder: NCL, href: commons('NCL-00586 1 春秋經傳集解.pdf'), aliases: [commons('NCL-00586 2 春秋經傳集解.pdf')], pageCount: 1170, credit: 'Syzygy', status: 'planned' }] },
@@ -1545,7 +1557,11 @@ export const STAGES = [
     { title: '舊五代史', by: '薛居正等', volumes: '150卷（存卷1–2）', credit: 'Syzygy', desc: '北宋薛居正等奉敕撰五代紀傳體正史，清乾隆間自《永樂大典》輯佚成書，文津閣四庫寫本存錄清代館閣楷書樣本。', editions: [
       { edition: '清乾隆間寫文津閣四庫全書本（卷一至二）', year: '1736/1795', holder: NLC, href: commons('WDL3020-2 舊五代史卷一至二 清乾隆間寫文津閣四庫全書本.pdf'), credit: 'Syzygy', status: 'planned' }] },
     { title: '宋史', by: '脫脫等', volumes: '496卷', desc: '元脫脫等奉敕修紀傳體正史，記宋代史事，為二十四史中卷帙最多者。', sources: ['#2799 (千千结, 2026-12-19)'], credit: '千千结', editions: [
-      { edition: '中華再造善本金元編影印本（六十三冊，ZHSY000547）', year: '1346', holder: ZHSY, href: commons('ZHSY000547 宋史 六十三冊 元脫脫等撰1.pdf'), aliases: [commons('ZHSY000547 宋史 六十三冊 元脫脫等撰2.pdf')], volumes: '63冊', pageCount: 2841, credit: '千千结', sources: ['牌記（掃描第4頁）: 據中國國家圖書館藏元至正六年江浙等處行中書省刻本影印'], status: 'planned' }] },
+      { edition: '中華再造善本金元編影印本（六十三冊，ZHSY000547）', year: '1346', holder: ZHSY, href: commons('ZHSY000547 宋史 六十三冊 元脫脫等撰1.pdf'), aliases: [commons('ZHSY000547 宋史 六十三冊 元脫脫等撰2.pdf')], volumes: '63冊', pageCount: 2841, credit: '千千结', sources: ['牌記（掃描第4頁）: 據中國國家圖書館藏元至正六年江浙等處行中書省刻本影印'], status: 'planned' },
+      { edition: '元至正六年（1346）江浙等處行中書省刻本（存十六卷，A01172）', part: '宗室世系表（卷234）', year: '1346', holder: NLC, href: commons('NLC892-412004000420-216067 宋史 第7冊.pdf'), volumes: '全11冊', pageCount: 27, credit: '黄俊亮', brief: '宗室世系表二十（表卷第二十五）在第7冊。10行22字，小字雙行同，細黑口，四周雙邊。', sources: ['#zh (黄俊亮, 2026-12-29)'], status: 'planned' },
+      { edition: '朝鮮刊本（請求番号 史017-0001）', part: '宗室世系表', year: '1392/1897', holder: NAJ, href: commons('NAJDA-史017-0001 宋史 表第4-6.pdf'), links: [{ label: '卷213–215', href: commons('NAJDA-史017-0001 宋史 表第4-6.pdf') }, { label: '卷216–219', href: commons('NAJDA-史017-0001 宋史 表第7-10.pdf') }, { label: '卷220–223', href: commons('NAJDA-史017-0001 宋史 表第11-14.pdf') }, { label: '卷224–226', href: commons('NAJDA-史017-0001 宋史 表第15-17.pdf') }, { label: '卷230–232', href: commons('NAJDA-史017-0001 宋史 表第21-23.pdf') }, { label: '卷233–235', href: commons('NAJDA-史017-0001 宋史 表第24-26.pdf') }, { label: '卷236–238', href: commons('NAJDA-史017-0001 宋史 表第27-29.pdf') }, { label: '卷239–241', href: commons('NAJDA-史017-0001 宋史 表第30-32.pdf') }], volumes: '全136冊', pageCount: 912, credit: '黄俊亮', brief: '內閣文庫著錄「刊本，朝鮮」，豊後佐伯藩主毛利高標獻上本。宗室世系表為表第六至三十二（卷二百十五至二百四十一），首冊併收宰輔表四、五。卷二百二十七至二百二十九為抄配，不收。', sources: ['#zh (黄俊亮, 2026-12-25)', '#zh (黄俊亮, 2026-12-29)'], status: 'planned' },
+      { edition: '《永樂大典》卷13017–13020引《宋史》（明嘉靖重錄本）', part: '宗室', year: '1522/1566', holder: `${NLC}、${NPM}、東洋文庫`, href: commons('永樂大典13017.pdf'), links: [{ label: '卷13017', href: commons('永樂大典13017.pdf') }, { label: '卷13018', href: commons('永樂大典13018.pdf') }, { label: '卷13019', href: commons('永樂大典13019.pdf') }, { label: '卷13020', href: commons('永樂大典 13020.pdf') }], volumes: '4卷', pageCount: 159, credit: '黄俊亮', brief: '一送韻「宋」字宗室十八至二十一。卷13017–13019為影印本黑白掃描，卷13020為故宮藏原件彩色掃描；卷13019分藏中國國家圖書館與東洋文庫。', sources: ['#zh (黄俊亮, 2026-12-25)', 'zh.wikipedia.org 永樂大典存目列表'], status: 'planned' },
+      { edition: '明成化十六年（1480）兩廣巡撫朱英刊嘉靖間南監修補本（01592）', part: '宗室世系表（卷227–228）', year: '1480', holder: NCL, href: commons('NCL-01592 34 宋史.pdf'), volumes: '全120冊', pageCount: 288, credit: '黄俊亮', brief: '宗室世系表十三、十四在第34檔，自第154頁起；檔內另有前後諸卷，並雜嘉靖補刊葉。', sources: ['#zh (黄俊亮, 2026-12-25)'], status: 'planned' }] },
     { title: '金史', by: '脫脫等', volumes: '135卷', desc: '元脫脫等奉敕修紀傳體正史，記金朝史事。', sources: ['#zh (千千结, 2026-12-18)', '#2759'], credit: '千千结', editions: [
       { edition: '元至正五年（1345）江浙等處行中書省刻本（中華再造善本影印，ZHSY000548）', year: '1345', holder: ZHSY, href: commons('ZHSY000548 金史 元至正五年江浙等處行中書省刻本.pdf'), pageCount: 1143, credit: '千千结', status: 'planned' }] },
     { title: '元史', by: '宋濂等', volumes: '210卷（目錄2卷）', credit: '千千结', sources: ['#zh (千千结, 2026-12-20)'], desc: '明宋濂等奉敕撰，二百一十卷，紀傳體斷代史，記元代史事，二十四史之一。', editions: [
@@ -1599,8 +1615,8 @@ export const STAGES = [
       { edition: '清乾隆武英殿聚珍版活字印本（十卷）', year: '1736/1795', holder: '哈佛大學圖書館', href: commons('蛮书.十卷.唐.樊绰撰.清乾隆时期武英殿活字印本.哈佛大学图书馆藏.pdf'), pageCount: 85, credit: '千千结', sources: ['#zh (千千结, 2026-12-19)'], status: 'planned' }] },
     { title: '御製大誥', by: '明太祖敕撰', volumes: '續編・三編各1卷', desc: '明洪武間明太祖頒行之律令訓誡，洪武內府刊本為明代京式本早期代表。', sources: ['#2034 (Syzygy)'], credit: 'Syzygy', editions: [
       { edition: '明洪武時期內府刊本（續編・三編各一卷，有鈔補）', year: '1368/1398', holder: '', credit: 'Syzygy', brief: '明代京式本（內府刊本）代表樣本。', sources: ['#2034 (Syzygy)'], status: 'planned' }] },
-    { title: 'AncientDoc 史部・傳記類（哈佛藏刻本）', volumes: '10種', desc: '哈佛燕京圖書館藏《晏子春秋》《歷代小史》《諸葛忠武侯全書》《諸史將略》等史部傳記及合集明清刻本。', credit: 'mkpoli', editions: [
-      { edition: 'AncientDoc 哈佛藏刻本（10種）', holder: HYL, source: 'ancientdoc-zhuanji', status: 'published' }] },
+    { title: 'AncientDoc 史部・傳記類（刻本）', volumes: '10種', desc: '《晏子春秋》《歷代小史》《諸葛忠武侯全書》《諸史將略》等史部傳記及合集明清刻本。', credit: 'mkpoli', editions: [
+      { edition: 'AncientDoc 刻本（10種）', holder: 'ByteDance AncientDoc', source: 'ancientdoc-zhuanji', status: 'published' }] },
   ] },
   { key: 'geography', works: [
     { title: '法顯傳', by: '法顯', volumes: '1卷', credit: '千千结', sources: ['#2880 (千千结, 2026-12-20)'], desc: '東晉法顯撰，記自長安經西域至天竺、由師子國泛海東歸的行程，又稱《佛國記》《高僧法顯傳》。', editions: [
@@ -1697,6 +1713,8 @@ export const STAGES = [
       { edition: '明嘉靖三年（1524）司禮監刻本（三百四十八卷，一百冊，善本書號08868）', year: '1524', holder: NLC, href: commons('NLC892-411999015552-1551 文獻通考 第1冊.pdf'), links: [{ label: '各冊掃描（100冊）', href: 'https://commons.wikimedia.org/wiki/Category:%E6%96%87%E7%8D%BB%E9%80%9A%E8%80%83' }], volumes: '100冊', credit: 'Syzygy', brief: '10行20字，小字雙行同，黑口，四周雙邊；維基共享收全套100冊PDF（NLC892-411999015552）。', sources: ['#zh (Syzygy, 2026-12-20)', 'Wikimedia Commons NLC書目（2026-12-22查閱）: https://commons.wikimedia.org/wiki/File:NLC892-411999015552-1551_%E6%96%87%E7%8D%BB%E9%80%9A%E8%80%83_%E7%AC%AC1%E5%86%8A.pdf'], status: 'planned' }] },
     { title: '經世大典', volumes: '880卷', desc: '元文宗朝敕修之政書，仿唐宋會要體記元代典章制度；原書已佚，今存輯本。', sources: ['#zh (千千结, 2026-12-18)', '#2759'], credit: '千千结', editions: [
       { edition: '清文廷式抄本《經世大典集本》（不分卷）', year: '1644/1911', holder: '上海圖書館', href: commons('Shanghai 經世大典集本不分卷.pdf'), pageCount: 163, credit: '千千结', status: 'planned' }] },
+    { title: '皇明經世實用編', aliases: ['皇明経世実用編'], by: '馮應京輯、戴任校', volumes: '28卷續集2卷', credit: '小隹', sources: ['#3463 (小隹, 2026-12-04)', 'https://www.digital.archives.go.jp/file/1068379'], desc: '明馮應京輯經世致用之文，戴任校。卷二十四論書學，錄草、篆、隸三體字樣。', editions: [
+      { edition: '明萬曆三十二年（1604）序刊本（子014-0011，第2冊）', part: '卷二十四書學', pages: '2-59', year: '1604', holder: NAJ, href: 'https://www.digital.archives.go.jp/img/4406867', iiif: 'https://www.digital.archives.go.jp/api/iiif/4406867/manifest.json', credit: '小隹', brief: '草訣、篆法、隸書字樣。卷末戴任識語署萬曆三十一年（1603）。', status: 'planned' }] },
   ] },
 ]
 
@@ -1714,8 +1732,19 @@ function normalizeUrl(raw) {
       const m = u.pathname.match(/\/(?:api\/iiif|info:ndljp\/pid|pid)\/(\d+)/)
       if (m) return `https://dl.ndl.go.jp/pid/${m[1]}`
     }
+    if (host === 'commons.wikimedia.org' && u.pathname.startsWith('/wiki/File:')) {
+      try {
+        return `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(decodeURIComponent(u.pathname.slice('/wiki/File:'.length)).replaceAll(' ', '_'))}`
+      } catch {
+        // fall through on malformed percent-encoding
+      }
+    }
     if (host === 'commons.wikimedia.org' && u.pathname.startsWith('/wiki/Special:FilePath/')) {
-      return `https://commons.wikimedia.org/wiki/File:${u.pathname.slice('/wiki/Special:FilePath/'.length)}`
+      try {
+        return `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(decodeURIComponent(u.pathname.slice('/wiki/Special:FilePath/'.length)).replaceAll(' ', '_'))}`
+      } catch {
+        return `https://commons.wikimedia.org/wiki/File:${u.pathname.slice('/wiki/Special:FilePath/'.length)}`
+      }
     }
     return u.origin.toLowerCase() + u.pathname.replace(/\/+$/, '') + u.search + hashRoute
   } catch {
@@ -1990,18 +2019,7 @@ export function applyRoadmapOverrides(stages, overrides = []) {
       if (ov.op === 'delete') {
         found.work.editions.splice(edIdx, 1)
       } else if (ov.op === 'patch') {
-        const ed = found.work.editions[edIdx]
-        const wasWhole = !isPartOfBook(ed)
-        for (const key of ['edition', 'holder', 'href', 'iiif', 'brief', 'volumes', 'part', 'pages', 'credit', 'status']) {
-          if (Object.hasOwn(patch, key)) {
-            if (patch[key] || key === 'holder') ed[key] = patch[key]
-            else delete ed[key]
-          }
-        }
-        if (wasWhole && isPartOfBook(ed)) ed.narrowed = true
-        // An emptied year marks the edition undated; a relabelled edition follows the date its new label states.
-        if (Object.hasOwn(patch, 'year')) ed.year = patch.year || null
-        else if (patch.edition && ed.year !== null) ed.year = statedEditionYear(patch.edition) ?? ed.year
+        applyEditionPatch(found.work.editions[edIdx], patch)
       }
     }
   }
@@ -2037,6 +2055,20 @@ export function editionYearTargets(stages) {
     }
   }
   return targets
+}
+
+function applyEditionPatch(ed, patch) {
+  const wasWhole = !isPartOfBook(ed)
+  for (const key of ['edition', 'holder', 'href', 'iiif', 'brief', 'volumes', 'part', 'pages', 'credit', 'status']) {
+    if (Object.hasOwn(patch, key)) {
+      if (patch[key] || key === 'holder') ed[key] = patch[key]
+      else delete ed[key]
+    }
+  }
+  if (wasWhole && isPartOfBook(ed)) ed.narrowed = true
+  // An emptied year marks the edition undated; a relabelled edition follows the date its new label states.
+  if (Object.hasOwn(patch, 'year')) ed.year = patch.year || null
+  else if (patch.edition && ed.year !== null) ed.year = statedEditionYear(patch.edition) ?? ed.year
 }
 
 export function editionManifests(edition) {
@@ -2165,9 +2197,33 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
       submissionId: item.id || undefined,
       status: item.status === 'published' || item.status === 'underway' ? item.status : 'planned',
     }
+    const existingWork = stage.works.find(w => w.title === item.title) ?? byWorkTitle.get(item.title)
+    // Apply edition-level patch/delete overrides recorded after this live submission so edits stick,
+    // matching against the full work's editions to preserve exact-match precedence over substring matches.
+    if (Array.isArray(overrides) && overrides.length) {
+      let removed = false
+      let patched = false
+      const pool = existingWork ? [...existingWork.editions, newEdition] : [newEdition]
+      for (const ov of overrides) {
+        if (!ov || ov.target_type !== 'edition' || (ov.op !== 'patch' && ov.op !== 'delete')) continue
+        if (ov.work_title !== item.title) continue
+        if (ov.updated_at && item.created_at && ov.updated_at < item.created_at) continue
+        if (!matchingEditions(pool, ov.edition_match).includes(newEdition)) continue
+        if (ov.op === 'delete') {
+          removed = true
+          break
+        }
+        applyEditionPatch(newEdition, ov.patch && typeof ov.patch === 'object' ? ov.patch : {})
+        patched = true
+      }
+      if (removed) continue
+      if (patched && (byUrl.has(normalizeUrl(newEdition.href))
+        || (newEdition.edition && byTitleEdition.has(`${item.stage}\0${item.title}\0${newEdition.edition}`)))) {
+        continue
+      }
+    }
     hydrateAccount(newEdition, accounts)
 
-    const existingWork = stage.works.find(w => w.title === item.title) ?? byWorkTitle.get(item.title)
     if (existingWork) {
       existingWork.editions.push(newEdition)
       if (submittedAt && (!existingWork.submittedAt || submittedAt > existingWork.submittedAt)) {

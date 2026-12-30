@@ -1,7 +1,7 @@
 import { describe, expect, it, jest, mock } from 'bun:test'
 
 mock.module('../src/lib/i18n.svelte.js', () => ({ t: (key, values = {}) => `${key} ${values.count ?? ''}`.trim() }))
-mock.module('../src/lib/busy.svelte.js', () => ({ isReload: () => false }))
+mock.module('../src/lib/busy.svelte.js', () => ({ isBusy: () => false, isReload: () => false, waitOut: async (answer, first) => first }))
 mock.module('../src/lib/client.js', () => ({ afterWrite: () => {} }))
 const { afterBurst, countsMoved, latest, listDone, owed, savedTile, withSummary } = await import('../src/lib/galleryCounts.js')
 const { matchesLabel } = await import('../src/lib/layers.js')

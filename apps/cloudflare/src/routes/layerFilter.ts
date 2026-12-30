@@ -10,7 +10,7 @@
 //   `crop_flagged`, `crop_listing_style`) in `(shuffle, id)` keyset order, with each range's inner
 //   candidate scan hard-bounded (`TOTAL_SCAN_BUDGET`) so no combination can ever scan the full table.
 import { codeNames, publicId } from '../atlas3';
-import { STYLE_NAMES } from '../atlas3Gallery';
+import { FINE_STYLE_NAMES } from '../atlas3Gallery';
 import { listingItems } from '../atlas3Listing';
 import { cropFormsFromSlots, cropGraphemesFromSlots, cropSlots, cropStructuresFromSlots } from '../cropPanels';
 import { Problem } from '../busy';
@@ -197,9 +197,21 @@ function outerScopeWhere(filter: QueryFilter, handled: { book?: boolean; categor
     if (filter.books.size === 1) { clauses.push('k.book=?'); values.push([...filter.books][0]); }
     else { clauses.push('k.book IN (SELECT value FROM json_each(?))'); values.push(JSON.stringify([...filter.books])); }
   }
-  if (!handled.category && filter.category != null) { clauses.push('k.category=?'); values.push(filter.category); }
+  if (!handled.category && filter.categories?.length) {
+    const hasNull = filter.categories.includes(-1);
+    const nonNull = filter.categories.filter(c => c !== -1);
+    if (hasNull && nonNull.length) { clauses.push(`(k.category IS NULL OR k.category IN (${nonNull.map(() => '?').join(',')}))`); values.push(...nonNull); }
+    else if (hasNull) clauses.push('k.category IS NULL');
+    else { clauses.push(`k.category IN (${nonNull.map(() => '?').join(',')})`); values.push(...nonNull); }
+  } else if (!handled.category && filter.category != null) {
+    if (filter.category === -1) clauses.push('k.category IS NULL');
+    else { clauses.push('k.category=?'); values.push(filter.category); }
+  }
   if (!handled.category && filter.excludeCategory != null) { clauses.push('(k.category IS NULL OR k.category!=?)'); values.push(filter.excludeCategory); }
-  if (!handled.style && filter.styleIndices?.length) {
+  if (filter.styleCodes?.length) {
+    if (filter.styleCodes.length === 1) { clauses.push('k.style=?'); values.push(filter.styleCodes[0]); }
+    else { clauses.push(`k.style IN (${filter.styleCodes.map(() => '?').join(',')})`); values.push(...filter.styleCodes); }
+  } else if (!handled.style && filter.styleIndices?.length) {
     const expr = `CASE WHEN k.style BETWEEN 0 AND 1 THEN 0 WHEN k.style BETWEEN 2 AND 3 THEN 1 ELSE 2 END`;
     if (filter.styleIndices.length === 1) { clauses.push(`(${expr})=?`); values.push(filter.styleIndices[0]); }
     else { clauses.push(`(${expr}) IN (${filter.styleIndices.map(() => '?').join(',')})`); values.push(...filter.styleIndices); }
@@ -257,7 +269,9 @@ export function cropRanges(
       outerExtra: outerScopeWhere(filter, {}),
     };
   }
-  const cats = filter.category != null
+  const cats = filter.categories?.length
+    ? filter.categories
+    : filter.category != null
     ? [filter.category]
     : [...categories, -1].filter(code => code !== filter.excludeCategory);
   const ranges: CropRange[] = [];
@@ -904,7 +918,7 @@ export async function layerFilterListing(env: Env, ctx: ExecutionContext, url: U
     counts: {}, purpose: 'browse', production: 'all', review_limit: ROUND_MAX,
     review_epoch: await siteValue(env, 'review_epoch') || 0, query: null, categories: [], documents: [],
     reported_count: 0, withheld_count: null,
-    style_groups: STYLE_NAMES, styles: null, styles_reviewed: null, styles_flagged: null,
+    style_groups: FINE_STYLE_NAMES, styles: null, styles_reviewed: null, styles_flagged: null,
     items, listed_state: stateMode, layers,
     ...(order !== 'random' ? { order } : {}),
     ...(heads ? { heads } : {}),
