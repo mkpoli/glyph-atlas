@@ -126,10 +126,35 @@ def read_corpus_pages(index: Path) -> dict[str, int]:
         found = json.loads(gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw)
     except (OSError, EOFError, ValueError, zlib.error):
         return {}
-    return found if isinstance(found, dict) and all(isinstance(n, int) for n in found.values()) else {}
+    if not isinstance(found, dict) or not found:
+        return {}
+    if not all(isinstance(k, str) and type(n) is int and n > 0 for k, n in found.items()):
+        return {}
+    return found
 
 
-def _published_status(root: Path) -> dict | None:
+def corpus_only_books(root: Path) -> list[str]:
+    """Book keys in the published atlas that have only `corpus:` shelf rows (no scanned page rows)."""
+    db = root / "atlas-v3" / "out" / "atlas.sqlite"
+    if not db.is_file():
+        return []
+    connection = sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=2)
+    try:
+        rows = connection.execute("""
+            SELECT b.key
+            FROM books b
+            WHERE EXISTS (SELECT 1 FROM pages p WHERE p.book = b.id AND substr(p.key, 1, 7) = 'corpus:')
+              AND NOT EXISTS (SELECT 1 FROM pages p WHERE p.book = b.id AND substr(p.key, 1, 7) != 'corpus:')
+            ORDER BY b.key
+        """).fetchall()
+        return [key for (key,) in rows]
+    except sqlite3.Error:
+        return []
+    finally:
+        connection.close()
+
+
+def _published_status(root: Path, corpus_pages: dict[str, int] | None = None) -> dict | None:
     """Summarize the live published atlas SQLite database (books, pages, crops, graphemes, prefixes).
 
     A `corpus:` row of `pages` is a shelf that stores up to a few hundred crops of a book, not a page of it. A book with
@@ -159,7 +184,11 @@ def _published_status(root: Path) -> dict | None:
     finally:
         connection.close()
 
-    corpus = read_corpus_pages(root / "atlas-v3" / "out" / "corpus-pages" / "index.json.gz")
+    if corpus_pages is not None:
+        corpus = corpus_pages
+    else:
+        corpus_dir = root / "atlas-v3" / "out" / "corpus-pages"
+        corpus = {**read_corpus_pages(corpus_dir / "index.json.gz"), **read_corpus_pages(corpus_dir / "live-index.json.gz")}
     by_prefix: dict[str, dict] = {}
     by_book: dict[str, dict] = {}
     for key, pages, crops in books:
@@ -198,12 +227,12 @@ def _published_status(root: Path) -> dict | None:
     }
 
 
-def status(root: Path) -> dict:
+def status(root: Path, corpus_pages: dict[str, int] | None = None) -> dict:
     """Read saved progress only; expensive archive counts are built by the publisher."""
     honkoku = _honkoku_status(root)
     wikisource = _wikisource_status(root)
     archive = _json(root / "corpus-index" / "archive.json")
-    published = _published_status(root)
+    published = _published_status(root, corpus_pages=corpus_pages)
     result = {**honkoku, "sources": [honkoku, wikisource]}
     extraction = _json(root / "character-extraction" / "status.json")
     if extraction:
