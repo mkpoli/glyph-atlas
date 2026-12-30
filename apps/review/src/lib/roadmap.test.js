@@ -703,6 +703,15 @@ describe('roadmap stats', () => {
     expect(editionStats(edition, { by_prefix: { 'zihuibu-hyl': counts } })).toEqual(counts)
   })
 
+  test('the seven Yupian Commons scans retain their Siku Huiyao edition identity (#3618)', () => {
+    const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '大廣益會玉篇')
+    const editions = work.editions.filter(edition => edition.source === 'yupian-songben')
+    expect(editions).toHaveLength(1)
+    expect(editions[0].edition).toBe('欽定四庫全書薈要本（清乾隆間摛藻堂寫本影印，三十卷，七冊）')
+    expect(decodeURIComponent(editions[0].href)).toBe('https://commons.wikimedia.org/wiki/File:玉篇卷一~卷三.pdf')
+    expect(editions[0].status).toBe('published')
+  })
+
   test('新修累音引證群籍玉篇 lists the NLC 11540 Jin print alongside the published ZHSY edition (#2273)', () => {
     const works = STAGES.find(stage => stage.key === 'dictionaries').works
       .filter(work => work.title === '新修累音引證群籍玉篇')
