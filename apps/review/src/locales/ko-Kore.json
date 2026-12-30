@@ -834,6 +834,8 @@
   "feedback.title": "意見 보내기",
   "footer.code": "코드: {license}",
   "footer.data": "公開 資料: 記錄과 註釋은 {license}",
+  "footer.friend.openGuji": "開源古籍 (Open Guji)",
+  "footer.friends": "關聯 사이트",
   "footer.images": "이미지와 本文은 各 出處의 條件을 따릅니다(크롭마다 表示)",
   "footer.privacy": "個人情報 處理方針",
   "form.add": "字形 追加",

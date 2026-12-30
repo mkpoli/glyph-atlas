@@ -835,6 +835,8 @@
   "feedback.title": "上書獻言",
   "footer.code": "碼：{license}",
   "footer.data": "公用：錄與注從{license}",
+  "footer.friend.openGuji": "開源古籍",
+  "footer.friends": "友站",
   "footer.images": "圖文各從其源之約，見於每截",
   "footer.privacy": "私隱",
   "form.add": "增形",
