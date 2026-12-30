@@ -48,7 +48,8 @@
   // `naming` is the character chosen for the crop in place of its own. `unformed` tells whether the crop is read as a
   // grapheme none of whose forms is its own, null until that is known. `drafted` is the sequence edited in the composer
   // and not used yet (IdsComposer's `onedit`), which `useDraft` chooses as the composer's own button does.
-  let { crop, chosen = null, naming = null, onchoose, disabled = false, others = false, unformed = $bindable(false), drafted = $bindable(null) } = $props()
+  // `outgrown` says the crop's box was redrawn onto something else than its published image, which the look-alikes are of.
+  let { crop, chosen = null, naming = null, onchoose, disabled = false, others = false, outgrown = false, unformed = $bindable(false), drafted = $bindable(null) } = $props()
   let offered = $state({ key: null, ...NO_FORMS }), added = $state([]), attempt = $state(0)
   let picking = $state(false), query = $state(''), root = $state(null), failed = $state(false), addButton = $state(null), idsButton = $state(null)
   let pickerDerived = $state({ char: '', items: [] }), pickerGrid = $state({ char: '', grid: null })
@@ -179,11 +180,11 @@
   const confirmed = $derived(!subject && !others && hasSelectedForm(crop) && Boolean(current || built.length))
   // Visually similar neighbours point to likely forms when the crop has no specific form of its grapheme yet.
   const graphemeHead = $derived(listed.head ?? listed.of ?? graphemeChar(crop))
-  const hinted = $derived(Boolean(cropId && ready && bar.length > 1
+  const hinted = $derived(Boolean(cropId && !outgrown && ready && bar.length > 1
     && needsFormHint(crop, graphemeHead, { unformed: Boolean(subject || (claimed && apart)) })))
   let alikeResult = $state({ id: null, result: null })
   let hoveredSimilar = $state(null)
-  let preselectedFor = null
+  let preselectedFor = null, preselected = null
   $effect(() => {
     const id = cropId
     if (!hinted || !id || alikeResult.id === id) return
@@ -196,7 +197,11 @@
     if (others || disabled || subject || confirmed || !id || preselectedFor === id || chosen != null || built.length || !likely.length) return
     const pick = preselectForm(likely)
     preselectedFor = id
-    if (pick) untrack(() => give(pick))
+    if (pick) { preselected = pick; untrack(() => give(pick)) }
+  })
+  // A form chosen here for the reader from the old picture goes when the box moves off it.
+  $effect(() => {
+    if (outgrown && preselected && preselectedFor === cropId && chosen === preselected) { preselected = null; untrack(() => onchoose(null)) }
   })
   const barByChar = $derived(new Map(bar.map(chip => [chip.char, chip])))
   const barStructure = $derived(jiboStructureMap(bar, structureOf))
@@ -281,7 +286,7 @@
     ['derived', t('chips.derived'), derivedOptions],
   ].map(([key, title, items]) => [key, title, items.filter(matches)]).filter(([, , items]) => items.length))
   const give = char => onchoose(char, baseOf(char, listed))
-  function choose(char) { preselectedFor = crop?.id ?? null; if (char === chosen) onchoose(null); else give(char) }
+  function choose(char) { preselectedFor = crop?.id ?? null; preselected = null; if (char === chosen) onchoose(null); else give(char) }
   function leaveOpen(block) { preselectedFor = crop?.id ?? null; onchoose(open?.structure === block.id ? null : { structure: block.id, label: block.label, target: targets.get(block.id) }) }
   function chooseUnknownStructure() { preselectedFor = crop?.id ?? null; onchoose(open?.state === UNRESOLVED ? null : { structure: null, state: UNRESOLVED, label: null, target: { state: UNRESOLVED } }) }
   // The bar's 構形 a save can name, by id (kana 字母 groups are captions only, not editable 構形).
@@ -314,6 +319,7 @@
       structureOf = read
       added = [...added, { char: item.char, code_point: item.code_point, script: item.script ?? '', lang: item.lang ?? '' }]
     }
+    preselectedFor = id ?? null; preselected = null
     give(item.char)
   }
   export async function useDraft() { if (drafted?.ids) await add({ char: drafted.ids }) }

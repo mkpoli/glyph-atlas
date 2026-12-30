@@ -35,6 +35,7 @@
   import { showsCropContext } from '../lib/cropContextHover.svelte.js'
   import { preferences } from '../lib/preferences.svelte.js'
   import { advanceCombo, comboTier, stepBackCombo } from '../lib/reviewCombo.js'
+  import { outgrewCut, pendingCropWindow } from '../lib/cropPaint.js'
   import { keptCrops, keptState, keyOf } from '../lib/outbox.svelte.js'
   import {
     confirmedCharacter, confirmationPlan,
@@ -1524,11 +1525,11 @@
   {:else if current}
     <QuizFocus items={queue} {skipped} index={focusIndex} label={t('quiz.focus.chooseProblem')} disabled={saving} onback={back} onjump={jump} onprev={() => move(-1)} onnext={() => move(1)}>
       <!-- One panel per crop, so a search begun for one crop never shows in the next one's. -->
-      {#snippet formBar()}<CropForm crop={current} others onchoose={markCurrent} disabled={saving || loading} />
+      {#snippet formBar()}<CropForm crop={current} outgrown={outgrewCut(current)} others onchoose={markCurrent} disabled={saving || loading} />
         {#if formDone}<p class="mark-done" role="status">{formDone.kind === 'style' ? t('bulk.styled', { count: formDone.count, style: t(`style.kind.${formDone.style}`) }) : formDone.kind === 'confirm' ? t('bulk.confirmed', { count: formDone.count }) : t('bulk.done', { count: formDone.count, char: formDone.char })}<button type="button" class="quiet-link" disabled={saving} title={t('forms.undo.title')} onclick={() => undoForm()}>↶ {t('bulk.undo')}</button></p>{/if}{#if formError}<p class="mark-done mark-error" role="alert">{formError}</p>{/if}{/snippet}
       {#key current.id}<CropReview forms={formBar} issues={currentIssues} onissue={assignCurrent} disabled={saving}
         onskip={() => skip([current.id])} skipped={!!skipped[current.id]}
-        targetId={current.id} imageUrl={current.proxyable === false ? '' : (current.image || '')} bind:element={suggestionsElement} result={suggestions[current.id]} loading={!suggestions[current.id]} contextResult={contextSuggestions[current.id] ?? null} contextLoading={!contextSuggestions[current.id]} label={current.label} value={choices[current.id]?.character || choices[current.id]?.correction} noneSelected={choices[current.id]?.noneSelected ?? false} onchoose={(value, none) => chooseSuggestion(current.id, value, none)} />{/key}
+        targetId={current.id} imageUrl={current.proxyable === false ? '' : (current.image || '')} cropWindow={pendingCropWindow(current)} outgrown={outgrewCut(current)} bind:element={suggestionsElement} result={outgrewCut(current) && suggestions[current.id] ? { ...suggestions[current.id], candidates: [], votes: [] } : suggestions[current.id]} loading={!suggestions[current.id]} contextResult={contextSuggestions[current.id] ?? null} contextLoading={!contextSuggestions[current.id]} label={current.label} value={choices[current.id]?.character || choices[current.id]?.correction} noneSelected={choices[current.id]?.noneSelected ?? false} onchoose={(value, none) => chooseSuggestion(current.id, value, none)} />{/key}
       <!-- The box is redrawn in the inspector, which saves the crop with it. -->
       {#if currentIssues.includes('crop') && current.crop_editable !== false}<div class="crop-change"><button type="button" class="quiet-link adjust-crop" disabled={saving} onclick={() => inspectChoice(current, { issues: currentIssues, character: choices[current.id].character, correction: choices[current.id].correction })}>{t('character.crop.adjust')}</button></div>{/if}
     </QuizFocus>

@@ -53,6 +53,38 @@ export function pendingCropWindow(item, boxOverride = null) {
   return { src, bounds, cut, imgStyle }
 }
 
+/** The part of `win.src`, opened at `width` by `height` pixels, that shows the window's cut. */
+export function windowPixels(win, width, height) {
+  const sx = width / win.bounds.w, sy = height / win.bounds.h
+  return { x: (win.cut.x - win.bounds.x) * sx, y: (win.cut.y - win.bounds.y) * sy, w: win.cut.w * sx, h: win.cut.h * sy }
+}
+
+/** How much of two boxes' joint area both cover for a reading of one to stand for the other. */
+const SAME_GLYPH = 0.7
+
+/**
+ * Whether `item`'s box, redrawn and not cut again yet, holds something else than the published image
+ * its stored readings were made on (`crop_box`, in source pixels). `boxOverride` is an unsaved edit.
+ */
+export function outgrewCut(item, boxOverride = null) {
+  const box = boxOverride ?? (item?.box_pending ? item.box : null), old = item?.crop_box
+  if (!validBox(box) || !validBox(old)) return false
+  const s = Array.isArray(item.source_scale) && item.source_scale[0] > 0 && item.source_scale[1] > 0 ? item.source_scale : [1, 1]
+  const x = box.x * s[0], y = box.y * s[1], w = box.w * s[0], h = box.h * s[1]
+  const shared = Math.max(0, Math.min(x + w, old.x + old.w) - Math.max(x, old.x)) * Math.max(0, Math.min(y + h, old.y + old.h) - Math.max(y, old.y))
+  return shared / (w * h + old.w * old.h - shared) < SAME_GLYPH
+}
+
+/**
+ * The crops of a `/similar` answer, both lists in turn and each once. One whose box was redrawn onto
+ * something else was matched by its old picture, so its character and its form say nothing here.
+ */
+export function neighbours(result) {
+  const seen = new Set()
+  return [...(result?.similar ?? []), ...(result?.filed_differently ?? [])]
+    .filter(item => item?.id && !seen.has(item.id) && seen.add(item.id) && !outgrewCut(item))
+}
+
 /** The margin the site's display crops are cut with around their box, as a share of its longer side. */
 const MARGIN = 0.08
 

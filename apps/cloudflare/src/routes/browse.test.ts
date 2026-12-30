@@ -1014,8 +1014,10 @@ describe('the browse page', () => {
       box_pending: true,
       context_image: '/atlas/media/ctx-a.webp',
       context_box: { x: 50, y: 50, w: 200, h: 200 },
+      crop_box: { x: 100, y: 100, w: 50, h: 50 },
     });
     expect(pending.page_image).toBeUndefined();
+    expect(untouched.crop_box).toBeUndefined();
     expect(untouched.box_pending).toBeUndefined();
     expect(untouched.context_image).toBeUndefined();
     expect(untouched.page_image).toBeUndefined();
@@ -1031,6 +1033,16 @@ describe('the browse page', () => {
       page_box: { x: 0, y: 0, w: 1000, h: 1000 },
     });
     expect(pending.context_image).toBeUndefined();
+
+    // No picture holds the redraw: the published image's box is still told.
+    delete body.page.photo;
+    for (const entry of body.crops) { delete entry.context_image; delete entry.context_box; delete entry.image_sha256; }
+    objects.set(`v3/pages/${a}-3.json.gz`, gz(body));
+    db.exec(`UPDATE pages SET rev=3 WHERE id=${a}`);
+    items = (await get(env, '/atlas?document=hk:a&withheld=show&limit=20')).items;
+    pending = items.find((i: any) => i.id === publicId(pendingId));
+    expect(pending).toMatchObject({ box_pending: true, crop_box: { x: 100, y: 100, w: 50, h: 50 } });
+    expect(pending.page_image).toBeUndefined();
   });
 
   it('hold a doubt from a crop\'s neighbours while it keeps its label and its cut', async () => {
