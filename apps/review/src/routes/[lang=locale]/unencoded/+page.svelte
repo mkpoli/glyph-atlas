@@ -3,10 +3,12 @@
   import Seo from '$components/Seo.svelte'
   import Glyph from '$components/Glyph.svelte'
   import IdsLabel from '$components/IdsLabel.svelte'
-  import { formAddress } from '$lib/addresses.js'
+  import { formAddress, graphemeAddress } from '$lib/addresses.js'
   import { rareNewUrl, rareRecordUrl } from '$lib/rareLink.js'
   import { filterByRcc, formatBatchTsv, IDC_PREFIXES, resolveRccBatch, unencodedQueryUrl } from '$lib/unencoded.js'
   import { t, locale, localize, formatNumber } from '$lib/i18n.svelte.js'
+
+  const pointOf = ch => 'U+' + ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')
 
   let sightings = $state('all')
   let reviewed = $state('all')
@@ -39,8 +41,8 @@
   }).length)
 
   function startRccLookup(newItems, { retryErrors = false } = {}) {
-    const pending = newItems.map(i => i.ids).filter(ids => {
-      const existing = rccMap.get(ids)
+    const pending = newItems.filter(i => {
+      const existing = rccMap.get(i.ids)
       return !existing || (retryErrors && existing.status === 'error')
     })
     if (!pending.length) return
@@ -235,7 +237,12 @@
           {#each visible as item (item.ids)}
             {@const rcc = rccMap.get(item.ids)}
             {@const codes = rcc?.status === 'ok' ? rcc.codes : null}
-            {@const promoteHref = rareNewUrl({ ids: item.ids, cropId: item.sample?.id ?? '', grapheme: item.grapheme ?? '', loc: locale() })}
+            {@const variantOf = item.grapheme || rcc?.formOf || null}
+            {@const variantHref = variantOf ? localize(graphemeAddress(pointOf(variantOf), variantOf)) : null}
+            {@const encodedChar = rcc?.encoded || null}
+            {@const encodedHref = encodedChar ? localize(graphemeAddress(pointOf(encodedChar), encodedChar)) : null}
+            {@const irgList = Array.isArray(item.irg) ? item.irg : []}
+            {@const promoteHref = rareNewUrl({ ids: item.normalized_ids || item.ids, cropId: item.sample?.id ?? '', grapheme: variantOf ?? '', loc: locale() })}
             {@const cropHref = item.sample?.id ? localize(`/crop/${item.sample.id}`) : null}
             {@const formHref = localize(formAddress(item.ids))}
             {@const pageHref = item.sample?.page_id ? localize(`/pages/${encodeURIComponent(item.sample.page_id)}`) : null}
@@ -261,8 +268,10 @@
               </td>
               <td class="col-ids">
                 <a class="ids-link" href={formHref}><IdsLabel text={item.ids} /></a>
-                {#if item.grapheme}
-                  <span class="grapheme-tag">{item.grapheme}</span>
+                {#if variantOf && variantHref}
+                  <div class="ids-meta">
+                    <a class="variant-tag" href={variantHref}>{t('unencoded.variantOf', { char: variantOf })}</a>
+                  </div>
                 {/if}
               </td>
               <td class="col-count">
@@ -287,21 +296,30 @@
                 </div>
               </td>
               <td class="col-rcc">
-                {#if rcc === undefined}
-                  <span class="rcc-checking">…</span>
-                {:else if rcc.status === 'error'}
-                  <button type="button" class="rcc-badge rcc-error" onclick={() => startRccLookup([item], { retryErrors: true })}>
-                    {t('common.retry')}
-                  </button>
-                {:else if codes && codes.length}
-                  <div class="rcc-codes">
+                <div class="membership-badges">
+                  {#if rcc === undefined}
+                    <span class="rcc-checking">…</span>
+                  {:else if rcc.status === 'error'}
+                    <button type="button" class="rcc-badge rcc-error" onclick={() => startRccLookup([item], { retryErrors: true })}>
+                      {t('common.retry')}
+                    </button>
+                  {:else if codes && codes.length}
                     {#each codes as code (code)}
                       <a class="rcc-badge rcc-in" href={rareRecordUrl(code, locale())} target="_blank" rel="noopener noreferrer">{code}</a>
                     {/each}
-                  </div>
-                {:else}
-                  <span class="rcc-badge rcc-missing">{t('unencoded.rcc.notYet')}</span>
-                {/if}
+                  {:else}
+                    <span class="rcc-badge rcc-missing">{t('unencoded.rcc.notYet')}</span>
+                  {/if}
+                  {#if encodedChar && encodedHref}
+                    <a class="rcc-badge rcc-encoded" href={encodedHref}>{t('unencoded.encodedAs', { char: encodedChar })}</a>
+                  {/if}
+                  {#each irgList as ref (ref.code)}
+                    <a class="rcc-badge rcc-irg" href={ref.url} target="_blank" rel="noopener noreferrer" title={ref.sources.join(' ')}>{ref.code}</a>
+                    {#each ref.sources.slice(0, 2) as src (src)}
+                      <span class="rcc-badge rcc-src">{src}</span>
+                    {/each}
+                  {/each}
+                </div>
               </td>
               <td class="col-actions">
                 <div class="action-links">
@@ -373,7 +391,9 @@
 
   .ids-link { font-size: 20px; color: var(--ink); text-decoration: none; white-space: nowrap; }
   .ids-link:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
-  .grapheme-tag { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  .ids-meta { margin-top: 3px; }
+  .variant-tag { display: inline-block; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); font-size: 11px; color: var(--muted); text-decoration: none; white-space: nowrap; }
+  .variant-tag:hover { border-color: var(--accent); color: var(--accent); }
 
   .col-count { white-space: nowrap; font-variant-numeric: tabular-nums; }
   .count-main { font-size: 15px; font-weight: 500; }
@@ -387,10 +407,13 @@
   .line-id { font-family: monospace; opacity: .85; }
 
   .rcc-checking { color: var(--muted); font-size: 12px; }
-  .rcc-codes { display: flex; flex-wrap: wrap; gap: 4px; }
+  .membership-badges { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
   .rcc-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 500; text-decoration: none; white-space: nowrap; }
   .rcc-in { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
-  .rcc-in:hover { text-decoration: underline; }
+  .rcc-in:hover, .rcc-irg:hover, .rcc-encoded:hover { text-decoration: underline; }
+  .rcc-irg { background: color-mix(in srgb, #2e7d32 12%, transparent); color: light-dark(#1b5e20, #81c784); border: 1px solid color-mix(in srgb, #2e7d32 32%, transparent); }
+  .rcc-src { background: var(--bg); color: var(--muted); border: 1px solid var(--line); font-family: monospace; font-size: 10px; }
+  .rcc-encoded { background: color-mix(in srgb, #c62828 10%, transparent); color: light-dark(#b71c1c, #ef9a9a); border: 1px solid color-mix(in srgb, #c62828 30%, transparent); }
   .rcc-missing { background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
   .rcc-error { background: var(--bg); color: var(--muted); border: 1px dashed var(--line); cursor: pointer; }
   .rcc-error:hover { border-color: var(--accent); color: var(--accent); }
