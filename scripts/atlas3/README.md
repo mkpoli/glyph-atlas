@@ -158,8 +158,10 @@ only `seal_cloudflare.py` and `export_graphemes.py --catalogue` read the referen
 - Static book grids, global grids and forms under `v3/runs/` follow the catalogue in either mode.
   Preserve `out/static-runs-<build>.sqlite` with the mirror. It names the windows superseding
   mirror rows, including removals and unlabelled links. A dry run stages only a journal patch.
-  `--with-runs` hands searchable windows back to the reconciled mirror. Only that mode updates
-  D1 sequence search and follows live claim moves.
+  Both modes read current grapheme claims from the main Atlas database for catalogue windows.
+  A static-only edit writes one main Atlas import stamp after the uploads to invalidate cached answers.
+  Relabels read the effective windows and reference loads refile replacements when family heads move.
+  `--with-runs` hands searchable windows back to the reconciled mirror and reconciles D1 sequence search.
 - A crop's runs are replaced when the catalogue lists runs for it; one with no rows in `unit_ngrams`
   keeps its runs; a run whose crops change in place is updated, not replaced. Every run is written down
   the page: a catalogue run written across it stops the publish, since the layout has no column for its

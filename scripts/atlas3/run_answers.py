@@ -21,7 +21,6 @@ import hashlib
 import json
 import sqlite3
 from collections import defaultdict
-from contextlib import closing
 
 import static_runs
 from build import OUT
@@ -85,15 +84,9 @@ class Answers:
             self.runs.execute("ATTACH ? AS tr", (f"file:{texts}?mode=ro",))
             self.runs.execute("CREATE TEMP VIEW run_text AS SELECT first, size, text FROM tr.texts")
         # Reference refiling and the written-form loader rebuild the same objects.
-        if overlay is None and (OUT / "mirror.sqlite").exists():
-            with closing(sqlite3.connect(f"file:{OUT / 'mirror.sqlite'}?mode=ro", uri=True)) as mirror:
-                build = mirror.execute("SELECT value FROM meta WHERE key='build'").fetchone()
-            if build:
-                overlay = OUT / f"static-runs-{build[0]}.sqlite"
+        overlay = overlay or static_runs.current(OUT)
         self.overlay = overlay is not None and overlay.exists()
         if self.overlay:
-            if texts is None and not self.runs.execute("SELECT 1 FROM sqlite_master WHERE name='run_text'").fetchone():
-                self.runs.execute("CREATE TEMP TABLE run_text(first, size, text, PRIMARY KEY(first, size)) WITHOUT ROWID")
             static_runs.attach(self.runs, overlay)
 
     def close(self):

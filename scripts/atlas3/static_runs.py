@@ -35,8 +35,20 @@ CREATE TEMP VIEW effective_forms AS
 """
 
 
+def current(out):
+    """The active build's local replacements, if the mirror has been allocated."""
+    if (out / "mirror.sqlite").exists():
+        with closing(sqlite3.connect(f"file:{out / 'mirror.sqlite'}?mode=ro", uri=True)) as mirror:
+            build = mirror.execute("SELECT value FROM meta WHERE key='build'").fetchone()
+        if build:
+            return out / f"static-runs-{build[0]}.sqlite"
+    return None
+
+
 def attach(db, path):
     db.execute("ATTACH ? AS overlay", (f"file:{path}?mode=ro",))
+    if not db.execute("SELECT 1 FROM pragma_table_info('run_text')").fetchone():
+        db.execute("CREATE TEMP TABLE run_text(first, size, text, PRIMARY KEY(first, size)) WITHOUT ROWID")
     db.executescript(VIEW)
 
 

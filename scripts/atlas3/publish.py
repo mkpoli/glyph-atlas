@@ -1978,6 +1978,13 @@ def deliver(m, run, *, no_runs=False):
         if owed:
             m.runs.executemany("DELETE FROM answers_owed WHERE kind=? AND a=? AND b=?", owed)
             m.runs.commit()
+        # A static-only edit has no page part to advance the Worker cache key.
+        part = run / "static-stamp.sql"
+        stamp = f"{run.name}.static"
+        if part.exists() and not m.atlas.execute("SELECT 1 FROM imports WHERE stamp=?", (stamp,)).fetchone():
+            if not send("glyph-atlas-v3", part, stamp):
+                sys.exit("static publication stamp did not apply, rerun to finish")
+            m.atlas.executescript("BEGIN;\n" + part.read_text() + "COMMIT;\n")
         mark(run, "run answers")
     # The vote objects go once D1 holds the model codes they name; out/votes/ takes each as it goes up.
     voted = sorted((run / "votes").glob("*.json.gz")) if (run / "votes").exists() else []
@@ -3026,6 +3033,8 @@ def main():
     recut_ids = {m.known(t) for t in recut}
     if not args.no_runs and (crop_ids or off or retired):
         claimed = take_moves(m.runs)
+    if (crop_ids or off or retired) and (not args.no_runs or "unit_ngrams" in tables):
+        # The main Atlas database holds claims even when the separate runs store is skipped.
         heads = claimed_heads(m.atlas, recut_ids)
         claimed |= set(heads)
     # A crop the catalogue names in `runless` starts no run now: its runs go (relabel.py, a くの字点's lower half).
@@ -3311,6 +3320,9 @@ def main():
     (run / "run-answers.json").write_text(json.dumps({"books": sorted(scope["books"]), "shards": sorted(scope["shards"]),
                                                       "texts": [[*k, v] for k, v in sorted(texts.items())]}))
     statements = sum(len(g) for g in groups)
+    if static_changed and not atlas_parts:
+        (run / "static-stamp.sql").write_text(f"INSERT INTO imports(stamp, at) VALUES({lit(run.name + '.static')}, unixepoch());\n")
+        statements += 1
     (run / "stale.json").write_text(json.dumps(m.stale))
     voted = [votes.write(run / "votes", pid, m.votes[pid]) for pid in sorted(m.voted)
              if votes.encode(m.votes[pid]) != ((OUT / "votes" / f"{pid}.json.gz").read_bytes()

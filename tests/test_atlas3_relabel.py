@@ -453,3 +453,14 @@ def test_a_refold_keeps_runs_of_a_styled_passed_half(marks, monkeypatch):
 def test_a_neighbour_with_no_character_keeps_its_runs_by_its_label(tmp_path, monkeypatch):
     assert written_line(tmp_path, monkeypatch, "か〳〵く", charless=(0, 1, 2, 3)) == [
         ("ex:k0", 2, "か〱"), ("ex:k0", 3, "か〱く"), ("ex:k1", 2, "〱く")]
+
+
+def test_relabel_reads_static_window_instead_of_superseded_mirror(layout, relabel, monkeypatch, tmp_path):  # noqa: F811
+    root, publish, remote = layout
+    run(publish, monkeypatch, write(relabel, monkeypatch, tmp_path / "edit.sqlite", ("ex:a1", "あ", "う")))
+    assert runs(remote) == [("あい", 1)]
+    second = ids(root)["ex:a2"]
+    for db in (sqlite3.connect(root / "out" / "atlas.sqlite"), remote.dbs["glyph-atlas-v3"]):
+        db.execute("UPDATE crops SET state=(SELECT state FROM crops WHERE id=?) WHERE id=?", (ids(root)["ex:a1"], second)).connection.commit()
+    path = write(relabel, monkeypatch, tmp_path / "next.sqlite", ("ex:a2", "い", "う"))
+    assert sqlite3.connect(path).execute("SELECT graphemes,text FROM unit_ngrams").fetchall() == [("うう", "うう")]

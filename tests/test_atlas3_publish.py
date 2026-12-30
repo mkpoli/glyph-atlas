@@ -3181,3 +3181,17 @@ def test_static_retirement_cannot_expose_a_superseded_window(tmp_path, opt_in, o
     assert static_runs.apply(tmp_path, path) == ([7], [[3, ord("丁")]])
     with sqlite3.connect(path) as db:
         assert db.execute("SELECT first,size,book FROM replacements").fetchall() == [(1, 3, None)]
+
+
+def test_static_claim_uses_main_database_and_stamps_static_only_changes(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    claim_and_move(remote, *(ids(root)[t] for t in ("ex:a1", "ex:a2")))
+    path = claimed_catalogue(tmp_path)
+    run(publish, monkeypatch, path)
+    out = root / "out"
+    assert json.loads(gzip.decompress((out / "runs-answers/grid-2.json.gz").read_bytes())) == [["あう", 1, 1, 1]]
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE unit_ngrams SET text='あう'")
+    run(publish, monkeypatch, path)
+    assert remote.query("glyph-atlas-v3", "SELECT stamp FROM imports WHERE stamp LIKE '%.static'")
+    assert held_runs(sqlite3.connect(out / "atlas-runs.sqlite"))[0] == [("あい",)]
