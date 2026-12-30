@@ -46,6 +46,11 @@ def test_build_and_overlay(tmp_path):
     assert changed["postings"] == 18 and changed["edges"] == 10
 
 
+def test_overlay_forms_keep_nested_ids_and_variation_selectors_together():
+    assert run_pack.characters("か⿰亻木") == ["か", "⿰亻木"]
+    assert run_pack.characters("⿱宀⿱丆皿天\U000e0100") == ["⿱宀⿱丆皿", "天\U000e0100"]
+
+
 def test_bad_data_does_not_produce_a_pack(tmp_path):
     import pytest
 

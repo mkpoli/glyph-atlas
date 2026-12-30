@@ -41,6 +41,29 @@ def utf8(text):
     return text.encode()
 
 
+def characters(text):
+    """One IDS is one member, even if its spelling contains several ideographs."""
+    if not text:
+        return []
+    if not any("⿰" <= ch <= "⿿" or ch in "㇯〾" for ch in text):
+        return graphemes_of(text)
+    from glyph_atlas.han_components import BINARY, TERNARY, TOKEN, UNARY
+
+    units, need, current = [], 1, ""
+    for token in TOKEN.findall(text):
+        if len(token) == 1 and static_runs.joins(token) and not current and units:
+            units[-1] += token
+            continue
+        current += token
+        if len(token) == 1 and static_runs.joins(token):
+            continue
+        need += 1 if token in BINARY else 2 if token in TERNARY else 0 if token in UNARY else -1
+        if not need:
+            units.append(current)
+            current, need = "", 1
+    return units if not current else []
+
+
 def windows(db, overlay):
     """Prefer catalogue replacements. Preserve the local mirror's written exceptions elsewhere."""
     if overlay and overlay.exists():
@@ -108,8 +131,8 @@ def build(db, destination, overlay=None):
             if size == 3:
                 delta(payload, third - second)
             varint(payload, book * 4 + hand)
-            forms = graphemes_of(text) if text else []
-            heads = graphemes_of(key) if forms else []
+            forms = characters(text)
+            heads = characters(key) if forms else []
             for i, member in enumerate(members):
                 if len(forms) == len(heads) == size:
                     if forms[i] != heads[i]:

@@ -449,7 +449,7 @@ async function runOccurrences(env: Env, ctx: ExecutionContext, url: URL, timing:
   const found = page.results as ({ book: number } & Record<`m${number}`, number>)[];
   shadowRuns(env, ctx, 'occurrences', async pack => {
     const expected = found.map(row => [row.book, ...Array.from({ length: size }, (_, i) => row[`m${i}`])]);
-    const actual = await pack.occurrences({ parts: folded, book, hands: groups, form: form || null,
+    const actual = await pack.occurrences({ parts: folded, book, hands: groups, form: form ? runCharacters(form) : null,
       source: sort === 'source', offset, limit });
     return JSON.stringify(actual) === JSON.stringify(expected);
   });

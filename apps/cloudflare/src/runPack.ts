@@ -37,7 +37,7 @@ class Cursor {
 }
 
 type Hit = { ids: number[]; hand: number; book: number; written: string[] };
-type Query = { parts: string[]; book: number | null; hands: number[] | null; form: string | null;
+type Query = { parts: string[]; book: number | null; hands: number[] | null; form: string[] | null;
   source: boolean; offset: number; limit: number };
 type Count = { text: string; n: number; vertical: number };
 
@@ -188,7 +188,7 @@ export class RunPack {
         return true;
       });
     }
-    hits = hits.filter(h => scoped(h) && (!q.hands || q.hands.includes(h.hand)) && (!q.form || h.written.join('') === q.form));
+    hits = hits.filter(h => scoped(h) && (!q.hands || q.hands.includes(h.hand)) && (!q.form || q.form.every((part, i) => h.written[i] === part)));
     if (q.source && book === null) hits.sort((a, b) => a.book - b.book || a.ids[anchor] - b.ids[anchor]);
     return hits.slice(q.offset, q.offset + q.limit).map(h => [h.book, ...h.ids]);
   }

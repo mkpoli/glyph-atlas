@@ -845,8 +845,9 @@ line blocks. All directory integers are unsigned 32-bit. Rebuild into a new form
 before exceeding 4 GiB or the 1 MiB decoded block budget.
 
 Migration 0065 keeps the review outbox off unless the site key `run_pack_outbox` is
-`1`. When enabled, review label or box-presence changes and grapheme claim edits
-enqueue crop IDs in the same transaction. A future consumer must read in sequence
+`1`. When enabled, review labels, box presence, grapheme claims, form corrections,
+merges and merge reversals enqueue affected crop IDs in the same transaction.
+A family head change queues one grapheme ID. A future consumer must read in sequence
 order, recompute affected windows from effective claims and cuts, and acknowledge
 only through a published watermark. No consumer or automatic cutover runs in shadow
 mode. Compare on a pinned snapshot and account for outstanding reviews before cutover.
