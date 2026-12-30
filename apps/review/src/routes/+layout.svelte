@@ -320,6 +320,9 @@
     makeEarlyPress()
     return () => observer.disconnect()
   })
+  const FRIEND_LINKS = [
+    { href: 'https://www.openguji.com/', label: () => t('footer.friend.openGuji') },
+  ]
 </script>
 
 {#snippet destinations()}<a class:active={section === '/'} aria-current={section === '/' ? 'page' : undefined} href={localize('/')}>{t('nav.explore')}</a>{#if data.forms}<a class:active={section === '/forms'} aria-current={section === '/forms' ? 'page' : undefined} href={localize('/forms')}>{t('nav.forms')}</a>{/if}{#if data.books}<a class:active={section === '/books'} aria-current={section === '/books' ? 'page' : undefined} href={localize('/books')}>{t('nav.books')}</a>{/if}<a class:active={section === '/stemma'} aria-current={section === '/stemma' ? 'page' : undefined} href={localize('/stemma')}>{t('nav.stemma')}</a>{/snippet}
@@ -347,6 +350,14 @@
         </ul>
       </div>
     {/each}
+    <div class="footer-group">
+      <p class="footer-heading">{t('footer.friends')}</p>
+      <ul>
+        {#each FRIEND_LINKS as item (item.href)}
+          <li><a href={item.href} rel="noopener" target="_blank">{item.label()}<span class="footer-ext" aria-hidden="true">↗</span></a></li>
+        {/each}
+      </ul>
+    </div>
   </nav>
   <p class="footer-meta">{around('footer.data', 'license')[0]}<a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="license noopener" target="_blank"><LinkMark name="cc" />CC BY-SA 4.0</a>{around('footer.data', 'license')[1]}
     · {t('footer.images')}

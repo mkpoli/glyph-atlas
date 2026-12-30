@@ -209,15 +209,17 @@ main:focus{outline:none}
 @media(min-width:1000px){.character-dialog .inspector-savebar{align-items:stretch}.character-dialog .inspector-savebar .looks-right{align-self:center}}
 .tile-id{margin-top:3px;font-family:ui-monospace,SFMono-Regular,Consolas,"GenZui Sans",monospace;font-size:9px;color:light-dark(#8a8a93, #9d9da6);white-space:normal!important;word-break:break-all;overflow:visible!important}.record-id{display:flex;align-items:center;gap:10px;margin:6px 0 0;font-size:11px;color:var(--muted)}.record-id code{font-family:ui-monospace,SFMono-Regular,Consolas,"GenZui Sans",monospace;font-size:10px;word-break:break-all}.copy-id{border:0;background:transparent;padding:2px 4px;font-size:11px;color:var(--muted);text-decoration:underline;flex-shrink:0}.copy-id:hover{color:var(--ink)}
 .site-footer{margin:16px 0 0;padding:0 4.4vw 28px;font-size:12px;line-height:1.7;color:var(--muted)}
-.footer-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 32px;padding:20px 0 18px;border-top:1px solid var(--line)}
+.footer-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px 32px;padding:20px 0 18px;border-top:1px solid var(--line)}
 .footer-heading{margin:0 0 8px;font-family:ui-monospace,SFMono-Regular,Consolas,"GenZui Sans",monospace;font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted);font-weight:600}
 .footer-group ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
 .footer-group li{margin:0}
-.footer-group a{color:var(--ink);text-decoration:none;font-size:12px;display:inline-flex;align-items:center;padding:2px 0;border-bottom:1px solid transparent}
+.footer-group a{color:var(--ink);text-decoration:none;font-size:12px;display:inline-flex;align-items:center;gap:2px;padding:2px 0;border-bottom:1px solid transparent}
 .footer-group a:hover{color:var(--accent);border-bottom-color:var(--accent)}
 .footer-group a[aria-current="page"]{color:var(--accent);font-weight:600;border-bottom-color:var(--accent)}
+.footer-ext{font-size:10px;opacity:.65}
 .footer-meta{margin:0;padding-top:14px;border-top:1px solid var(--line);font-size:11px;color:var(--muted)}
 .footer-meta a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+@media(max-width:960px){.footer-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px}}
 @media(max-width:700px){.site-footer{padding:0 20px 28px}.footer-nav{grid-template-columns:1fr;gap:14px;padding:16px 0 14px}}
 .drag-marquee{position:fixed;z-index:40;pointer-events:none;border:1.5px solid var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);border-radius:4px}
 body.drag-selecting{user-select:none;-webkit-user-select:none}

@@ -837,6 +837,8 @@
   "feedback.title": "发送意见反馈",
   "footer.code": "代码：{license}",
   "footer.data": "开放数据：记录与标注采用{license}",
+  "footer.friend.openGuji": "开源古籍",
+  "footer.friends": "友情链接",
   "footer.images": "图像与文本遵循各自来源的条款，见各裁切",
   "footer.privacy": "隐私政策",
   "form.add": "添加字形",

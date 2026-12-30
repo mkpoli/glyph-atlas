@@ -834,6 +834,8 @@
   "feedback.title": "피드백 보내기",
   "footer.code": "코드: {license}",
   "footer.data": "오픈 데이터: 기록과 주석은 {license}",
+  "footer.friend.openGuji": "개원고적 (Open Guji)",
+  "footer.friends": "관련 사이트",
   "footer.images": "이미지와 본문은 각 출처의 조건을 따릅니다(크롭마다 표시)",
   "footer.privacy": "개인정보 처리방침",
   "form.add": "자형 추가",

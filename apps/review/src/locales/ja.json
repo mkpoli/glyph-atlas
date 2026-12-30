@@ -834,6 +834,8 @@
   "feedback.title": "フィードバックを送る",
   "footer.code": "コード：{license}",
   "footer.data": "オープンデータ：記録と注釈は{license}",
+  "footer.friend.openGuji": "開源古籍（Open Guji）",
+  "footer.friends": "関連サイト",
   "footer.images": "画像と本文は各出典の条件に従います（切り出しごとに表示）",
   "footer.privacy": "プライバシー",
   "form.add": "字形を追加",
