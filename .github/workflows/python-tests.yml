@@ -5,9 +5,17 @@ name: python-tests
 on:
   pull_request:
     paths:
+      - "pyproject.toml"
+      - "uv.lock"
       - "scripts/atlas3/**"
+      - "scripts/refresh_published_units.py"
       - "src/**"
       - "tests/**"
+      - "apps/cloudflare/package.json"
+      - "apps/cloudflare/bun.lock"
+      - "apps/cloudflare/src/**"
+      - "apps/cloudflare/migrations/**"
+      - "apps/cloudflare/migrations-accounts/**"
       - "apps/cloudflare/migrations-atlas*/**"
       - ".github/workflows/python-tests.yml"
 
