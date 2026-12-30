@@ -54,6 +54,7 @@ import { contactPreflight, feedbackCorsHeaders, sendContact } from './contact';
 import { communityCounts } from './community';
 import { communityPreview } from './preview';
 import { bookGallery, cards, characterCard, characterPage, graphemeForms, chronology, citeCharacter, corpusOccurrences, decades, describedIds, occurrences, type CharacterTools } from './routes/character';
+import { unencodedForms } from './routes/unencoded';
 import { apiV1Route } from './routes/apiV1';
 import * as browse from './routes/browse';
 import { unknownCounts, unknownListing } from './routes/unknown';
@@ -455,6 +456,7 @@ const routes = {
       const books=await booksRoute(env,url,ctx);
       if(books)return books;
       const PUBLIC_CACHE={'cache-control':'public, max-age=60, s-maxage=300, stale-while-revalidate=600'};
+      if(path==='/api/unencoded')return json(await unencodedForms(env,q,ctx),200,PUBLIC_CACHE);
       if(path==='/atlas/collection/status')return json(await browse.siteValue(env,'collection'),200,PUBLIC_CACHE);
       if(path==='/atlas/dates/stats')return json(await browse.dateStats(env,ctx,url),200,PUBLIC_CACHE);
       if(path==='/atlas/groups/stats')return json(await browse.groupStats(env,ctx,url),200,PUBLIC_CACHE);
