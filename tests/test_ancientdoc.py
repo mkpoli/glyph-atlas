@@ -186,6 +186,11 @@ def test_import_ancientdoc_end_to_end(tmp_path: Path) -> None:
     units = tables.read(out_dir / "units.parquet", Unit)
 
     assert docs[0].id == "ancientdoc-chuci:chuci-jizhu"
+    assert docs[0].shelfmark == "T 5240 2943"
+    assert docs[0].source_refs["hollis"] == "990077794380203941"
+    assert docs[0].source_refs["catalogue"] == "https://nrs.harvard.edu/urn-3:FHCL:13610983"
+    assert len(docs[0].dating) == 1
+    assert (docs[0].dating[0].start, docs[0].dating[0].end) == (1465, 1620)
     assert len(pages) == 1
     assert len(lines) == 2
     assert [u.unicode for u in units if u.unicode] == ["U+85CF", "U+66F8"]

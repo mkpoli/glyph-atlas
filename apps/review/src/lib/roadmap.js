@@ -1123,10 +1123,13 @@ export const STAGES = [
       { edition: '民國二十五年（1936）上海中華書局本（文選李善注六十卷，附考異十卷）', year: '1936', holder: NCL, href: commons('NCL-9900010424 文選李善注 六十卷, 附考異十卷 v.1.pdf'), aliases: [...Array.from({ length: 21 }, (_, i) => commons(`NCL-${9900010425 + i} 文選李善注 六十卷, 附考異十卷 v.${i + 2}.pdf`))], volumes: '22冊', pageCount: 2856, brief: '胡克家撰考異。', status: 'planned' }] },
     { title: '文選音', credit: 'Syzygy', desc: '摘《文選》字詞注音之書，敦煌寫本僅存殘卷。', sources: ['#3528 (Syzygy, 2026-12-20)'], editions: [
       { edition: '敦煌寫本 P.2833', holder: BNF, href: cave17('FRA.BNF.Pel@2833'), credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)'], status: 'planned' }] },
-    { title: '楚辭章句', by: '王逸注', volumes: '17卷（存卷1–2）', credit: 'Syzygy', desc: '東漢王逸為《楚辭》作注，清乾隆間文津閣四庫寫本存錄清代館閣楷書樣本。', editions: [
+    { title: '楚辭章句', by: '王逸注', volumes: '17卷', credit: 'Syzygy', desc: '東漢王逸為《楚辭》作注，為現存最早之《楚辭》全注本。', editions: [
+      { edition: '明刻本（1465–1620，吳門白玉堂梓，扉頁題《楚辭朱註》，4冊，T 5240 1133）', year: '1465/1620', holder: HYL, href: harvard(13696146), source: 'ancientdoc-chuci:chuci-zhuzhu', volumes: '4冊', brief: 'ByteDance/AncientDoc 著錄作「楚辭朱註」，扉頁題「楚辭朱註，合訂七十二家評林，吳門白玉堂梓」，附明正德戊寅（1518）王鏊序。', sources: ['#3620 (Syzygy, 2026-12-30)', 'Harvard Library HOLLIS 990077790690203941 (https://id.lib.harvard.edu/alma/990077790690203941/catalog)'], status: 'published' },
       { edition: '清乾隆間寫文津閣四庫全書本（卷一至二）', year: '1736/1795', holder: NLC, href: commons('WDL3020-4 楚辞章句卷一至二 清乾隆間寫文津閣四庫全書本.pdf'), credit: 'Syzygy', status: 'planned' }] },
-    { title: 'AncientDoc 集部・楚辭類（哈佛藏刻本）', volumes: '3種', desc: '哈佛燕京圖書館藏《楚辭集註》《楚辭新註》《楚辭朱註》等楚辭類明清刻本。', credit: 'mkpoli', editions: [
-      { edition: 'AncientDoc 哈佛藏刻本（3種）', holder: HYL, source: 'ancientdoc-chuci', status: 'published' }] },
+    { title: '楚辭集註', by: '朱熹撰', volumes: '8卷', credit: 'mkpoli', desc: '南宋朱熹據王逸、洪興祖舊注刪定重注之《楚辭》注本。', editions: [
+      { edition: '明刻本（1465–1620，張肇林校讐，2冊，朱筆句讀，T 5240 2943）', year: '1465/1620', holder: HYL, href: harvard(13610983), source: 'ancientdoc-chuci:chuci-jizhu', volumes: '2冊', sources: ['#3620 (Syzygy, 2026-12-30)', 'Harvard Library HOLLIS 990077794380203941 (https://id.lib.harvard.edu/alma/990077794380203941/catalog)'], status: 'published' }] },
+    { title: '楚辭新註', by: '屈復評註', volumes: '8卷', credit: 'mkpoli', desc: '清蒲城屈復評註《楚辭》，參酌王逸、洪興祖、朱熹、林西仲諸家之說。', editions: [
+      { edition: '清乾隆三年（1738）居易堂刻本（4冊，T 5240 7724）', year: '1738', holder: HYL, href: harvard(13694276), source: 'ancientdoc-chuci:chuci-xinzhu', volumes: '4冊', sources: ['#3620 (Syzygy, 2026-12-30)', 'Harvard Library HOLLIS 990080703310203941 (https://id.lib.harvard.edu/alma/990080703310203941/catalog)'], status: 'published' }] },
     { title: 'AncientDoc 集部・總集類（哈佛藏刻本）', volumes: '10種', desc: '哈佛燕京圖書館藏《唐詩紀事》《古樂府》《河嶽英靈集》《真文忠公續文章正宗》等詩文總集明清刻本。', credit: 'mkpoli', editions: [
       { edition: 'AncientDoc 哈佛藏刻本（10種）', holder: HYL, source: 'ancientdoc-zongji', status: 'published' }] },
   ] },
@@ -1290,8 +1293,14 @@ export const STAGES = [
       { edition: 'AncientDoc 哈佛藏刻本（10種）', holder: HYL, source: 'ancientdoc-bingjia', status: 'published' }] },
     { title: 'AncientDoc 子部・雜家類（哈佛藏刻本）', volumes: '10種', desc: '哈佛燕京圖書館藏《淮南子》《輟耕錄》《清異錄》《徐氏筆精》等雜家明清刻本。', credit: 'mkpoli', editions: [
       { edition: 'AncientDoc 哈佛藏刻本（10種）', holder: HYL, source: 'ancientdoc-zajia', status: 'published' }] },
-    { title: 'AncientDoc 子部・類書類（哈佛藏刻本）', volumes: '4種', desc: '哈佛燕京圖書館藏《藝文類聚》《冊府元龜》《玉海纂》《博雅備考》等類書明清刻本。', credit: 'mkpoli', editions: [
-      { edition: 'AncientDoc 哈佛藏刻本（4種）', holder: HYL, source: 'ancientdoc-leishu', status: 'published' }] },
+    { title: '藝文類聚', by: '歐陽詢等撰', volumes: '100卷', credit: 'mkpoli', desc: '唐武德七年（624）歐陽詢等奉敕編纂之官修類書，凡一百卷，分四十六部，輯錄唐以前典籍詩文。', editions: [
+      { edition: '明嘉靖六至七年（1527–1528）胡纘宗・陸采刻本（100卷，20冊，T 9296 7870）', year: '1527/1528', holder: HYL, href: harvard(27853494), source: 'ancientdoc-leishu:yiwenleiju', volumes: '20冊', sources: ['#3620 (Syzygy, 2026-12-30)', 'Harvard Library HOLLIS 990079059000203941 (https://id.lib.harvard.edu/alma/990079059000203941/catalog)'], status: 'published' }] },
+    { title: '冊府元龜', by: '王欽若等修', volumes: '1000卷', credit: 'mkpoli', desc: '北宋景德至大中祥符間王欽若、楊億等奉敕編纂之大型政史類書，凡一千卷。', editions: [
+      { edition: '清乾隆十九年（1754）金陵丁序賢重校刻本（黃國琦較釋，1000卷，201冊合200冊，T 9297 1184）', year: '1754', holder: HYL, href: harvard(27893059), source: 'ancientdoc-leishu:cefuyuangui', volumes: '201冊合200冊', sources: ['#3620 (Syzygy, 2026-12-30)', 'Harvard Library HOLLIS 990080842120203941 (https://id.lib.harvard.edu/alma/990080842120203941/catalog)'], status: 'published' }] },
+    { title: '玉海纂', by: '劉鴻訓纂', volumes: '22卷', credit: 'mkpoli', desc: '明劉鴻訓節錄宋王應麟《玉海》要語編成，凡二十二卷，四素山房纂定。', editions: [
+      { edition: '清順治四年（1647？）刻本（22卷，16冊，T 9297 1100.7）', year: '1647?', holder: HYL, href: harvard(27868221), source: 'ancientdoc-leishu:yuhaizuan', volumes: '16冊', sources: ['#3620 (Syzygy, 2026-12-30)', 'Harvard Library HOLLIS 990080845150203941 (https://id.lib.harvard.edu/alma/990080845150203941/catalog)'], status: 'published' }] },
+    { title: '博雅備考', by: '張彥琦纂述', volumes: '2冊', credit: 'mkpoli', desc: '清彭城張彥琦纂述、門人杭文鳳校訂之經史類考。', editions: [
+      { edition: '清雍正四年（1726？）刻本（2冊，T 9155 1301）', year: '1726?', holder: HYL, href: harvard(27829415), source: 'ancientdoc-leishu:boyabeikao', volumes: '2冊', sources: ['#3620 (Syzygy, 2026-12-30)', 'Harvard Library HOLLIS 990080818550203941 (https://id.lib.harvard.edu/alma/990080818550203941/catalog)'], status: 'published' }] },
     { title: 'AncientDoc 子部・譜錄類（哈佛藏刻本）', volumes: '10種', desc: '哈佛燕京圖書館藏《方氏墨譜》《香乘》《硯譜》《茶具圖贊》《食譜》等譜錄明清刻本。', credit: 'mkpoli', editions: [
       { edition: 'AncientDoc 哈佛藏刻本（10種）', holder: HYL, source: 'ancientdoc-pulu', status: 'published' }] },
     { title: 'AncientDoc 子部・小說家類（哈佛藏刻本）', volumes: '7種', desc: '哈佛燕京圖書館藏《山海經廣註》《笑林廣記》《西青散記》《明朝小史》等小說筆記明清刻本。', credit: 'mkpoli', editions: [
