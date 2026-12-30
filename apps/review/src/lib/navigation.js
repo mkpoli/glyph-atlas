@@ -10,6 +10,7 @@ export const SECONDARY_NAV_GROUPS = [
       { path: '/compare', labelKey: 'compare.title' },
       { path: '/datasets', labelKey: 'datasets.title' },
       { path: '/crop-counts', labelKey: 'cropCounts.title' },
+      { path: '/unencoded', labelKey: 'unencoded.title' },
       { path: '/hierarchy', labelKey: 'hierarchy.title' },
       { path: '/style-space', labelKey: 'styleSpace.title' },
     ],

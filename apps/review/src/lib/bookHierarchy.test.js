@@ -30,6 +30,20 @@ describe('bookHierarchy', () => {
     })
   })
 
+  it('keeps Dunhuang manuscripts of one work as separate editions', () => {
+    const [book] = groupBookHierarchy([
+      { id: 'dunhuang:P.2528', title: '文選卷第二（敦煌寫本 P.2528）', page_count: 20 },
+      { id: 'dunhuang:P.2527', title: '文選（敦煌寫本 P.2527）', page_count: 7 },
+      { id: 'dunhuang:P.2658', title: '文選（敦煌寫本 P.2658）', page_count: 1 },
+    ])
+    expect(book.title).toBe('文選')
+    expect(book.versions.map(v => [v.label, v.volumes.map(vol => vol.id)])).toEqual([
+      ['敦煌寫本 P.2527', ['dunhuang:P.2527']],
+      ['敦煌寫本 P.2528', ['dunhuang:P.2528']],
+      ['敦煌寫本 P.2658', ['dunhuang:P.2658']],
+    ])
+  })
+
   it('splits mid-title edition parens followed by volume', () => {
     expect(splitMidParens('類聚名義抄（観智院本）仏上')).toEqual({
       book: '類聚名義抄',

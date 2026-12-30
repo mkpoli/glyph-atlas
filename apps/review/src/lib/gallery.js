@@ -25,9 +25,19 @@ export const orderParam = value => ['year', 'book', 'structure'].includes(value)
 /** The sort order of books in by-book view (`fewest`, `year`, `year_desc`), or '' for most glyphs first. */
 export const bookSortParam = value => ['fewest', 'year', 'year_desc'].includes(value) ? value : ''
 export function yearsParam(value) {
-  if (value === 'undated') return value
-  const found = /^(-?\d{1,4})-(-?\d{1,4})$/.exec(value ?? '')
-  return found && Number(found[1]) <= Number(found[2]) ? value : ''
+  if (!value) return ''
+  const tokens = String(value).split(',').map(s => s.trim()).filter(Boolean)
+  if (!tokens.length) return ''
+  const out = []
+  let undated = false
+  for (const token of tokens) {
+    if (token === 'undated') { undated = true; continue }
+    const found = /^(-?\d{1,4})-(-?\d{1,4})$/.exec(token)
+    if (!found || Number(found[1]) > Number(found[2])) return ''
+    if (!out.includes(token)) out.push(token)
+  }
+  if (undated) out.push('undated')
+  return out.join(',')
 }
 
 export { BOOK_MORE_PER, BOOK_AUTO_LOAD_LIMIT, BOOK_PER_OPTIONS, BOOK_PER_DEFAULT, BOOK_PER_KEY, bookPerParam, bookRemaining, nextEmptyBook, removeFromBooks } from './bookGallery.js'

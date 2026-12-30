@@ -1,5 +1,6 @@
 import { request } from './client.js'
 import { graphemeOf, slug } from './addresses.js'
+import { styleParam } from './style.js'
 import { graphemeLabel, labelParts } from '../../../cloudflare/src/graphemeLabel.ts'
 
 // A character's crops along its time axis (編年): the address, and the Worker's decades with a sample of
@@ -23,11 +24,30 @@ export function chronologyName(card, scope) {
 /** The productions the axis can be narrowed to: a top node of `data/vocab/production.yaml` each. */
 export const PRODUCTIONS = ['handwritten', 'printed', 'inscribed']
 
+/** Toggle one value in a comma-separated multi-select list; picking every available value resets to `''`. */
+export function toggleListParam(current, option, available = []) {
+  const picked = new Set(String(current || '').split(',').map(s => s.trim()).filter(Boolean))
+  if (picked.has(option)) picked.delete(option)
+  else picked.add(option)
+  const ordered = available.length ? available.filter(v => picked.has(v)) : [...picked]
+  if (!ordered.length || (available.length > 1 && available.every(v => picked.has(v)))) return ''
+  return ordered.join(',')
+}
+
 /** What an address asks for, each value one the view knows or ''. */
 export function chronologyOptions(params) {
   const pick = (key, allowed) => allowed.includes(params.get(key)) ? params.get(key) : ''
-  return { scope: pick('scope', ['grapheme']), axis: pick('axis', ['composed']), style: pick('style', ['cursive', 'unassessed', 'formal']),
-    production: pick('production', PRODUCTIONS), script: /^[a-z_-]{1,32}$/.test(params.get('script') ?? '') ? params.get('script') : '' }
+  const rawProd = (params.get('production') ?? '').split(',').map(s => s.trim()).filter(v => PRODUCTIONS.includes(v))
+  const orderedProd = PRODUCTIONS.filter(p => rawProd.includes(p))
+  const production = orderedProd.length === PRODUCTIONS.length ? '' : orderedProd.join(',')
+  const rawScripts = [...new Set((params.get('script') ?? '').split(',').map(s => s.trim()).filter(v => /^[a-z_-]{1,32}$/.test(v)))]
+  return {
+    scope: pick('scope', ['grapheme']),
+    axis: pick('axis', ['composed']),
+    style: styleParam(params.get('style') ?? ''),
+    production,
+    script: rawScripts.join(','),
+  }
 }
 
 /** The decades of a character's crops, `chars` naming the grapheme's characters a script narrows it to. */

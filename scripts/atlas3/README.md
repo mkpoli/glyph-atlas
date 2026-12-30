@@ -78,7 +78,8 @@ only `seal_cloudflare.py` and `export_graphemes.py --catalogue` read the referen
   copy's revision. The publish deletes the live ones in D1 first, under their revision guard, and
   reads them back; only a crop D1 no longer holds goes on. It is retired, its bundle entry keeps only
   its id and cut, and the images its entry named (its earlier cuts' too) leave the image key map,
-  except those another entry names; its reviews and claims stay with its number. A retired entry
+  except those another entry names (`withdrawn_list.py` tells the Worker of them, so that no copy in
+  Cloudflare's cache is served); its reviews and claims stay with its number. A retired entry
   that named it as its replacement names the next live crop on its redirect chain. A crop reviewed
   on the site since keeps its row, record and images, and the publish ends listing it
   (`refused-withdrawals.txt`); a fresh `withdraw.py` catalogue takes it at its new revision. A retired crop the new layout never had (the first
@@ -127,6 +128,11 @@ only `seal_cloudflare.py` and `export_graphemes.py --catalogue` read the referen
   and one a person reviewed (any state but pending or seen) are left out (`held`, `changed`, `reviewed` in
   `flags.json`); in D1 each flag waits on the crop's revision, kind, state and character, and the
   read-back is the corpus flags'.
+- `pieces.py plan <list.json> <folder> --name <name>` takes the pieces of split characters off the site
+  without erasing them: a piece listed `into` its whole character is merged as the page editor merges
+  crops, and its old number leads there; any other is flagged `removed`. `pieces.py apply <folder>`
+  sends the plan and `pieces.py undo <folder>` brings every piece back. No publish may run between
+  `plan` and `apply`.
 - A catalogue's `book_styles` (document, style), which `styles.py` writes from
   `data/vocab/document-styles.yaml`, gives every collected crop and corpus glyph of each book that
   style, guarded and read back like the other review-owned columns, and moves each changed crop's
@@ -418,6 +424,12 @@ must be kept stays whole:
 python3 scripts/atlas3/reclaim_context_packs.py keep --apply --upload --reviews-dir <reviews>
 python3 scripts/atlas3/reclaim_context_packs.py switch --apply   # the 24 h start again
 ```
+
+A withdrawal is never held back by another site. When a publish takes images out of the image map that such
+a site still shows, its report names their count, their books and up to 20 addresses, and
+`v3/withdrawn-images/images.jsonl.gz` in R2 gains a line for each (`withdrawn_images.py`). The site reads that
+file at its next build and drops the images the map in the bucket (`v3/media/`) lacks; the address of a
+withdrawn image may still answer from Cloudflare's cache.
 
 Corpus records written before their page had a hosted photograph still hold their own context
 cutouts. Once the page's photograph is published in `v3/corpus-pages`, `strip_record_contexts.py`
