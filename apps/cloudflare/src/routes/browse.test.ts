@@ -873,6 +873,7 @@ describe('the browse page', () => {
     for (const q of [
       ranges({ chars: null, book: null, books: null, category: null, categories: new Set([1, 2]), style: 'formal', styleCodes: [8], state: null, withheld: false, productions: null, named: false }, 0, [0, 1, 2], [0]),
       ranges({ chars: null, book: a, books: new Set([a]), category: null, style: 'formal', styleCodes: [8], state: null, withheld: false, productions: null, named: false }, 0, [0, 1, 2], [0]),
+      ranges({ chars: null, book: null, books: null, rareFormalBooks: new Set([a]), category: null, styles: new Set(['formal', 'unassessed']), styleCodes: [2, 8], state: null, withheld: false, productions: null, named: false }, 0, [0, 1, 2], [0]),
     ]) {
       for (const r of q) {
         const plan = (db.query(`EXPLAIN QUERY PLAN SELECT id,shuffle FROM ${r.from} ORDER BY shuffle,id LIMIT 10`).all(...r.values) as { detail: string }[]).map(row => row.detail).join(' | ');
