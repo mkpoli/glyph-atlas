@@ -486,7 +486,7 @@ def _labels() -> tuple[dict[str, tuple[str, ...]], dict[str, str]]:
 def _same(a: str, b: str) -> bool:
     """Whether the 異体字 graph gives `a` and `b` as one character (SAME) and never as two that only
     look alike (APART)."""
-    relations = {row["relation"] for row in refs.variant_edges_of(a) if {row["a"], row["b"]} == {a, b}}
+    relations = {row["relation"] for row in refs.variant_edges_of(a, inferred=False) if {row["a"], row["b"]} == {a, b}}
     return bool(relations & SAME) and APART not in relations
 
 

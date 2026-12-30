@@ -441,6 +441,16 @@ def inferred_edges() -> tuple[dict[str, Any], ...]:
 
 
 @cache
+def _table_edges_by_char() -> dict[str, tuple[dict[str, Any], ...]]:
+    found: dict[str, list[dict[str, Any]]] = {}
+    for edge in variant_edges():
+        found.setdefault(edge["a"], []).append(edge)
+        if edge["b"] != edge["a"]:
+            found.setdefault(edge["b"], []).append(edge)
+    return {char: tuple(edges) for char, edges in found.items()}
+
+
+@cache
 def _edges_by_char() -> dict[str, tuple[dict[str, Any], ...]]:
     found: dict[str, list[dict[str, Any]]] = {}
     for edge in (*variant_edges(), *inferred_edges()):
@@ -450,9 +460,9 @@ def _edges_by_char() -> dict[str, tuple[dict[str, Any], ...]]:
     return {char: tuple(edges) for char, edges in found.items()}
 
 
-def variant_edges_of(char: str) -> tuple[dict[str, Any], ...]:
+def variant_edges_of(char: str, *, inferred: bool = True) -> tuple[dict[str, Any], ...]:
     """The edges of the 異体字 graph with `char` at either end, the inferred edges after them."""
-    return _edges_by_char().get(char, ())
+    return (_edges_by_char() if inferred else _table_edges_by_char()).get(char, ())
 
 
 @cache
