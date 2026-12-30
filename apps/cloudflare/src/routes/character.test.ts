@@ -462,6 +462,13 @@ describe('a gallery of the collection', () => {
       [crop(PAGE_A, 1), crop(PAGE_A, 0), crop(PAGE_B, 0), crop(PAGE_B, 1)]);
     const composed = await get('/layers/occurrences?code_point=U%2B6642&axis=composed&years=undated');
     expect([ids(composed.body.items), composed.body.total]).toEqual([[crop(PAGE_B, 0), crop(PAGE_B, 1)], 2]);
+    // Multi-select years: multiple disjoint ranges and range + undated.
+    const multiYears = await get('/layers/occurrences?code_point=U%2B6642&years=1700-1799,1801-1900');
+    expect(ids(multiYears.body.items).sort()).toEqual([crop(PAGE_A, 0), crop(PAGE_A, 1), crop(PAGE_B, 0), crop(PAGE_B, 1)].sort());
+    expect(multiYears.body.total).toBe(4);
+    const composedMulti = await get('/layers/occurrences?code_point=U%2B6642&axis=composed&years=1600-1699,undated');
+    expect(ids(composedMulti.body.items).sort()).toEqual([crop(PAGE_A, 0), crop(PAGE_A, 1), crop(PAGE_B, 0), crop(PAGE_B, 1)].sort());
+    expect(composedMulti.body.total).toBe(4);
   });
 
   it('asks a tab paging by offset to reload, and refuses a cursor it did not write', async () => {
@@ -727,6 +734,30 @@ describe('a gallery of the corpus', () => {
     }]);
     const next = await get(`/layers/candidates?code_point=U%2B306D&scope=grapheme&visual_group=U%2B306D%3Aabc&limit=1&after=${grouped.body.next}`);
     expect([ids(next.body.glyph_items), next.body.next]).toEqual([[crop(PAGE_C, 2)], null]);
+  });
+
+  it('shuffles both lists within each style from a seed, whose cursors carry it on', async () => {
+    for (const path of ['/layers/occurrences?code_point=U%2B6642&withheld=show', '/layers/occurrences?code_point=U%2B6642&expand=grapheme', '/layers/occurrences?code_point=U%2B6642&scope=variants',
+      '/layers/candidates?code_point=U%2B306D&scope=grapheme', '/layers/candidates?code_point=U%2B306D&scope=grapheme&visual_group=unassigned',
+      '/layers/candidates?code_point=U%2B306D&scope=grapheme&visual_group=U%2B306D%3Aabc']) {
+      const plain = await every(path), at = new Map((db.query('SELECT id,style,shuffle FROM crops').all() as { id: number; style: number; shuffle: number }[]).map(r => [publicId(r.id), r]));
+      const styles = (list: string[]) => list.map(id => at.get(id)!.style);
+      for (const seed of new Set(plain.flatMap(id => [at.get(id)!.shuffle, at.get(id)!.shuffle + 1]).filter(Boolean))) {
+        const whole = (await get(`${path}&seed=${seed}`)).body, dealt = ids(whole.items);
+        expect([...dealt].sort()).toEqual([...plain].sort());
+        // A list of characters in turn begins its styles again with each.
+        if (!path.includes('variants')) expect(styles(dealt)).toEqual(styles(plain));
+        const first = (await get(`${path}&seed=${seed}&limit=1`)).body;
+        const paged = ids(first.items);
+        for (let next = first.next; next;) {
+          const found = (await get(`${path}&limit=1&after=${encodeURIComponent(next)}`)).body;
+          paged.push(...ids(found.items));
+          next = found.next;
+        }
+        expect(paged).toEqual(dealt);
+      }
+    }
+    expect((await get('/layers/occurrences?code_point=U%2B6642&seed=x')).status).toBe(422);
   });
 
   it('names a visual group by its key and each sample by its public id', async () => {

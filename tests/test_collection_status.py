@@ -84,10 +84,12 @@ def test_published_atlas_updates_totals_and_dictionaries(tmp_path, monkeypatch):
                                      (2, 'ws:1', 'Wikisource Book'),
                                      (3, 'jiyun-song:1', 'Jiyun Vol 1'),
                                      (4, 'ecang-heishuicheng:inv-207', 'Yintong A'),
-                                     (5, 'ecang-heishuicheng:inv-208', 'Yintong B');
+                                     (5, 'ecang-heishuicheng:inv-208', 'Yintong B'),
+                                     (6, 'ancientdoc-chuci:chuci-jizhu', '楚辭集註');
             INSERT INTO pages VALUES (1, 'hl:1:0', 1), (2, 'ws:1:0', 2), (3, 'jiyun-song:1:0', 3),
-                                     (4, 'ecang-heishuicheng:inv-207:0', 4), (5, 'ecang-heishuicheng:inv-208:0', 5);
-            INSERT INTO crops VALUES (1, 1, 1), (2, 1, 2), (3, 2, 1), (4, 3, 1), (5, 4, 2), (6, 5, 3);
+                                     (4, 'ecang-heishuicheng:inv-207:0', 4), (5, 'ecang-heishuicheng:inv-208:0', 5),
+                                     (6, 'ancientdoc-chuci:chuci-jizhu:0', 6);
+            INSERT INTO crops VALUES (1, 1, 1), (2, 1, 2), (3, 2, 1), (4, 3, 1), (5, 4, 2), (6, 5, 3), (7, 6, 1);
             INSERT INTO graphemes VALUES (1), (2), (3);
             INSERT INTO agreed VALUES (1), (2);
         """)
@@ -98,12 +100,13 @@ def test_published_atlas_updates_totals_and_dictionaries(tmp_path, monkeypatch):
 
     result = status(tmp_path)
     pub = result["published"]
-    assert pub["books"] == 5 and pub["pages"] == 5 and pub["crops"] == 6
+    assert pub["books"] == 6 and pub["pages"] == 6 and pub["crops"] == 7
     assert pub["graphemes"] == 3 and pub["agreed"] == 2
     assert pub["dictionaries"] == {"editions": 3, "books": 3, "pages": 3, "crops": 3}
     assert pub["by_prefix"]["jiyun-song"] == {"books": 1, "pages": 1, "crops": 1}
     assert pub["by_book"]["ecang-heishuicheng:inv-207"] == {"books": 1, "pages": 1, "crops": 1}
+    assert pub["by_book"]["ancientdoc-chuci:chuci-jizhu"] == {"books": 1, "pages": 1, "crops": 1}
     assert result["sources"][0]["character_crops"] == 2
     assert result["sources"][1]["character_crops"] == 1
-    assert result["archive"]["character_crops"] == 6
+    assert result["archive"]["character_crops"] == 7
     assert result["additions"] == []

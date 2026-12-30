@@ -10,8 +10,12 @@
 #               or "Hán-Nôm" form of the word, a character glossed "chữ Nôm form of" it, or, for a Sino-Vietnamese
 #               word, the Han etymon its etymology names (note "etymology").
 #   unihan      the kVietnamese reading in Unihan 18.0.0 (Unicode, 2026-07-31).
-#   joined      a compound joined here from syllables each attested in one of those two; the whole
-#               word is not attested in that spelling.
+#   huinh       Huình Tịnh Của, Đại Nam quấc âm tự vị (大南國音字彙), Saigon 1895-96, volume and
+#               printed page, read on the scan (Wikimedia Commons, public domain); the page was
+#               found through the Vietnamese Wikisource transcription (CC BY-SA 4.0).
+#   kinh        Vũ Văn Kính, Đại tự điển chữ Nôm, printed page.
+#   joined      a compound joined here from syllables each attested in one of these sources; the
+#               whole word is not attested in that spelling.
 #   reviewer    typed by the project's reviewers without one of those sources: Sino-Vietnamese
 #               words written with their Han etymon, and the script names.
 # Where the sources attest several spellings of a word, the reviewers chose among them: the one
@@ -651,7 +655,6 @@ dự kiến	預見	wiktionary	etymology
 khoa học	科學	wiktionary	etymology
 huấn cổ	訓詁	wiktionary	Wiktionary's huấn hỗ entry gives the etymon 訓詁 and the alternative form huấn cổ; the interface writes huấn cổ
 địa phương chí	地方誌	wiktionary	etymology
-văn tập	文集	joined	văn 文 attested; tập 集 in Unihan
 tạp trứ	雜著	joined	each syllable in Unihan
 vận thư	韻書	joined	vận 韻 in Unihan; thư 書 attested
 tự thư	字書	joined	tự 字 in Unihan; thư 書 attested
@@ -885,12 +888,10 @@ biển	𤅶	wiktionary	sea sense
 bài	排	wiktionary	article sense
 bảo	保	wiktionary	keep/maintain sense
 bất	不	wiktionary	
-bởi	𤳷	wiktionary	
 chuyên	專	wiktionary	
 chạm	𢵺	wiktionary	touch sense
 chất	質	unihan	substance/essence sense
 chẳng	庄	wiktionary	negator
-chủng	種	wiktionary	
 con	昆	wiktionary	
 cậy	忌	wiktionary	rely on sense; Wiktionary also gives 𢚁
 cội	檜	wiktionary	
@@ -959,8 +960,8 @@ thật	實	wiktionary	really sense
 thịnh	盛	unihan	
 thứ	次	wiktionary	kind/order sense
 tin	信	wiktionary	trust/message sense
-tiểu	小	wiktionary	
 truy	追	unihan	
+trân tự	珍字	reviewer	Short name for 珍字集覽 (Rare Character Compendium)
 trân tự tập lãm	珍字集覽	reviewer	Rare Character Compendium name 珍字集覽, as written in zh-Hant
 trì	持	unihan	maintain sense
 tròn	𧷺	wiktionary	
@@ -1015,3 +1016,44 @@ thiên văn	天文	joined	each syllable attested: thiên 天 and văn 文
 trung hoa	中華	joined	each syllable attested: trung 中 and hoa 華
 hiệu khám	校勘	joined	each syllable attested: hiệu 校 (proofread) and khám 勘 (collate)
 ngẫu nhiên	偶然	wiktionary	etymology
+cờ	旗	huinh	I 180, "flag"
+dàn	寅	huinh	I 220, "to lay out"
+dáng	樣	huinh	I 222, "shape, manner"; Vũ Văn Kính p. 307
+ghim	金	huinh	I 354, "to pin"
+gắn	哏	huinh	I 346, "to make stick"
+hành	行	huinh	I 407; the running hand 行書
+lem	淋	huinh	I 557, "smeared"
+mây	𩄲	huinh	II 9, "cloud"; Vũ Văn Kính p. 803
+phỏng	倣	huinh	II 204, "to imitate"; Vũ Văn Kính p. 1076
+triệu	兆	huinh	II 484, "1.000.000"
+tô	蘇	huinh	II 448, "to coat"
+tới	細	huinh	II 455, "to arrive"
+tờ	詞	huinh	II 450, "sheet"
+xa	賒	huinh	II 568, "far"
+đám	坫	huinh	I 262; "đám mây" under mây, II 9
+đè	提	huinh	I 284, "to press down"
+đạt	達	huinh	I 278, "to get through"
+bay	𩙻	kinh	p. 65, "to fly"
+lân cận	鄰近	kinh	p. 706, the whole word under lân 鄰; cận 近: Huình Tịnh Của I 99
+vui lòng	𢝙𢚸	kinh	p. 1507, the whole word under vui; lòng 𢚸: Huình Tịnh Của I 585
+bố trí	布置	joined	Huình Tịnh Của I 64, II 482
+chi tiết	枝節	joined	Huình Tịnh Của I 135, II 439
+dự đoán	預斷	joined	Huình Tịnh Của I 246, I 309
+hiệu dị	校異	joined	hiệu 校 "to collate": Vũ Văn Kính p. 575; dị 異: Huình Tịnh Của I 231
+huấn luyện	訓練	joined	huấn 訓: Huình Tịnh Của I 450; luyện 練: Vũ Văn Kính p. 766
+kiểm thử	檢試	joined	Huình Tịnh Của I 513, II 417
+nghi vấn	疑問	joined	Huình Tịnh Của II 91, II 540
+ngữ liệu	語料	joined	Huình Tịnh Của II 107, I 567
+phong cách	風格	joined	Huình Tịnh Của II 202, I 88
+rà soát	攞刷	joined	Huình Tịnh Của II 240, II 303
+song song	雙雙	joined	Huình Tịnh Của II 307
+thi văn bình	詩文評	joined	thi 詩, văn 文: Huình Tịnh Của II 388, II 538; bình 評: Vũ Văn Kính p. 103
+thẩm định	審定	joined	Huình Tịnh Của II 362, I 300
+tiềm ẩn	潛隱	joined	Huình Tịnh Của II 435, I 12
+tinh hiệu	精校	joined	tinh 精: Huình Tịnh Của II 443; hiệu 校 "to collate": Vũ Văn Kính p. 575
+tự chủng	字種	joined	tự 字 "character": Huình Tịnh Của II 508; chủng 種: I 166
+tự ảnh	字影	joined	tự 字 "character": Huình Tịnh Của II 508; ảnh 影: I 14
+tập tự	集字	joined	Huình Tịnh Của II 346, II 508
+tục tự	俗字	joined	Huình Tịnh Của II 514, II 508
+giản tự	簡字	joined	giản 簡: Vũ Văn Kính p. 487; tự 字: Huình Tịnh Của II 508
+trình bày	呈排	joined	Huình Tịnh Của II 484, I 25; the whole word under bày 排

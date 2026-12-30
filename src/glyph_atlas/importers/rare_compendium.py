@@ -351,6 +351,26 @@ def ensure_media(cache: Path, image_key: str, raw: dict[str, Any], *, offline: b
         return None
 
 
+def _on_white(image: Image.Image) -> Image.Image:
+    """`image` as RGB, its transparent parts white. Dropping the transparency instead would show the colour stored
+    under it, usually black, and black ink on a transparent ground would become a black square."""
+    if "A" not in image.getbands() and "transparency" not in image.info:
+        return image.convert("RGB")
+    rgba = image.convert("RGBA")
+    ground = Image.new("RGBA", rgba.size, "white")
+    ground.alpha_composite(rgba)
+    return ground.convert("RGB")
+
+
+def _to_recut(path: Path) -> bool:
+    """Whether a crop cut earlier still has transparent parts, or cannot be read; either is cut again."""
+    try:
+        with Image.open(path) as image:
+            return "A" in image.getbands() and image.getchannel("A").getextrema()[0] < 255
+    except OSError:
+        return True
+
+
 def materialize_crop(
     source_image: Path,
     dest: Path,
@@ -378,12 +398,10 @@ def materialize_crop(
                     off_image = True
                 else:
                     crop_rect = (left, top, right, bottom)
-        if dest.is_file() and dest.stat().st_size > 0:
+        if dest.is_file() and dest.stat().st_size > 0 and not _to_recut(dest):
             return _sha256(dest), off_image
         image.load()
-        cropped = image.crop(crop_rect) if crop_rect is not None else image
-        if cropped.mode not in ("RGB", "RGBA"):
-            cropped = cropped.convert("RGB")
+        cropped = _on_white(image.crop(crop_rect) if crop_rect is not None else image)
         dest.parent.mkdir(parents=True, exist_ok=True)
         tmp = dest.with_suffix(".webp.part")
         cropped.save(tmp, format="WEBP", quality=WEBP_QUALITY, method=4)

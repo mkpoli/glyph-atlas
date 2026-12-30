@@ -201,6 +201,7 @@ copies:
     licence: PD
     licence_evidence: https://commons.wikimedia.org/wiki/File:玉篇卷一~卷三.pdf
     image_kind: flat-reproduction
+    production: handwritten
     enlarge: 1
     scale: 1.0
     pitch: [80, 130]
@@ -314,6 +315,7 @@ dating:
     kind: composition
     evidence: 宋大中祥符六年（1013）陳彭年、丘雍等奉敕重修《大廣益會玉篇》
 notes:
+  - "浙江大学图书馆's scan record for copy songben identifies the seven-part 玉篇 as 四庫全書薈要, 經部, 小學類 and describes it as 摛澡堂四庫全書薈要·經部·小學類 (Internet Archive 06079616.cn, uploaded 2009-10-14, metadata read 2026-12-30: https://archive.org/metadata/06079616.cn)."
   - "The boxes of the Yuan copy (yuan) were cut on the facsimile named under `file` (ZHSY000524) and moved to the holder's own colour scan of the same copy, 善本書號 07319, with `scripts/rescan_boxes.py` and `scripts/atlas3/rescan_records.py`. Covers and blank leaves of the facsimile keep their old picture."
   - "The 1315 Yuan Yuansha edition (中國國家圖書館藏, copy yuan) has explicit original-frame dimensions: 匡高×寬 21.2×13.4 cm. The 中華再造善本 facsimile publication note on PDF page 2 reads 原書版框高二十一・二釐米寬十三・四釐米 (Wikimedia Commons ZHSY000524, https://commons.wikimedia.org/wiki/Special:Redirect/page/124509396?page=2, inspected 2026-12-14). This is a verified Yuan-edition comparison reference; dimensions of other holdings, including the 1435 Ming reprint of the 1325 edition, remain unverified here."
   - "The HDIC Songben Yupian (SYP) headword table (v1.1.27, CC BY-SA 4.0) provides the ordered 22,809-headword stream across all 30 volumes (542 radicals); it places and labels crops and is not republished."
