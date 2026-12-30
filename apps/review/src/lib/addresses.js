@@ -1,6 +1,6 @@
 import { isSeal } from './cardTiers.js'
 import { hasCharacterPage } from './issues.js'
-import { styleParam, styleWholeGroups } from './style.js'
+import { styleParam } from './style.js'
 import { idsPattern } from '../../../cloudflare/src/idsPattern.ts'
 import { isSequence } from '../../../cloudflare/src/representation.ts'
 import { decodeGlyphSlug, glyphSlug, isIvsText, slugFromCodePoint } from '../../../cloudflare/src/urlSlug.ts'
@@ -103,6 +103,37 @@ export function canonicalAddress(card, expand) {
  *  order (one of `LISTING_ORDERS`, else dealt from a seed) and display options. */
 /** Script groups accepted by the collection listing. */
 export const COLLECTION_GROUPS = ['all', 'kana', 'kanji', 'hangul', 'gugyeol', 'tangut', 'seal']
+const COLLECTION_GROUP_ITEMS = COLLECTION_GROUPS.filter(g => g !== 'all')
+const COLLECTION_GROUP_SET = new Set(COLLECTION_GROUP_ITEMS)
+
+/** Parse a `group` query parameter (single or comma-separated script groups) into `'all'` or canonical comma-separated list. */
+export function parseGroupParam(value) {
+  if (!value || value === 'all') return 'all'
+  const picked = new Set()
+  for (const raw of String(value).split(',')) {
+    const term = raw.trim()
+    if (term === 'all') return 'all'
+    if (COLLECTION_GROUP_SET.has(term)) picked.add(term)
+  }
+  const ordered = COLLECTION_GROUP_ITEMS.filter(g => picked.has(g))
+  return !ordered.length || ordered.length === COLLECTION_GROUP_ITEMS.length ? 'all' : ordered.join(',')
+}
+
+/** Selected individual script groups from a `group` parameter (empty array means `'all'`). */
+export function selectedGroups(value) {
+  const norm = parseGroupParam(value)
+  return norm === 'all' ? [] : norm.split(',')
+}
+
+/** Toggle one script group in a multi-select `group` parameter; picking `'all'` or every group resets to `'all'`. */
+export function toggleGroupParam(current, group) {
+  if (!group || group === 'all' || !COLLECTION_GROUP_SET.has(group)) return 'all'
+  const picked = new Set(selectedGroups(current))
+  if (picked.has(group)) picked.delete(group)
+  else picked.add(group)
+  const ordered = COLLECTION_GROUP_ITEMS.filter(g => picked.has(g))
+  return !ordered.length || ordered.length === COLLECTION_GROUP_ITEMS.length ? 'all' : ordered.join(',')
+}
 /** Unknown-state layers accepted by the collection listing. */
 export const COLLECTION_UNKNOWN_LAYERS = ['grapheme', 'structure', 'form']
 /** Composable layer filter states (`has`, `none`, `unknown`) for `g`, `st`, and `fm`. */
@@ -133,8 +164,8 @@ export function readCollectionParams(searchParams, { defaultFlagged = false, def
   const grapheme = get('grapheme')
   const work = get('work')
   const rawGroup = get('group')
-  const group = COLLECTION_GROUPS.includes(rawGroup) ? rawGroup : 'all'
-  const style = styleWholeGroups(styleParam(get('style')))
+  const group = parseGroupParam(rawGroup)
+  const style = styleParam(get('style'))
   const flagged = defaultFlagged || get('flagged') === '1'
   const reported = get('reported') === 'show' ? 'show' : 'hide'
   const pickLayer = name => { const v = get(name); return LAYER_FILTER_STATES.includes(v) ? v : '' }

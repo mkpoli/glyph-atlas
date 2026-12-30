@@ -33,8 +33,8 @@ function planned(db: Database) {
       const statement = db.prepare('EXPLAIN QUERY PLAN ' + sql);
       const plan = (statement.all(...Array(statement.paramsCount).fill(null)) as { detail: string }[]).map(r => r.detail);
       statement.finalize();
-      // A scan of a table, not of the request's JSON list, the subquery over it (`m`) or the resolver's own rows.
-      scans.set(sql, plan.filter(d => /^SCAN /.test(d) && !d.includes('VIRTUAL TABLE') && !/^SCAN (m|k|s|claims|CONSTANT ROW|\(subquery-\d+\))$/.test(d)));
+      // A scan of a table, not of the request's JSON list, the subquery over it (`m`), a crop's own few answers (`j`) or the resolver's own rows.
+      scans.set(sql, plan.filter(d => /^SCAN /.test(d) && !d.includes('VIRTUAL TABLE') && !/^SCAN (j|m|k|s|claims|CONSTANT ROW|\(subquery-\d+\))$/.test(d)));
     }
     return atlas.prepare(sql);
   } };

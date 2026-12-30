@@ -52,8 +52,8 @@ try {
     crop = fresh(); sent = []
     await browser.goto(`${base}/en/crop/2r3g0001`, { waitFor: 'document.querySelector(".style-option") && !document.querySelector(".save-character").disabled', timeout: 40000 })
   }
-  const state = () => browser.evaluate(`JSON.stringify([...document.querySelectorAll('.style-option')].map(b => b.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : '') + (b.classList.contains('inherited') ? '~' : '')))`).then(JSON.parse)
-  const press = text => browser.evaluate(`[...document.querySelectorAll('.style-option')].find(b => b.textContent === ${JSON.stringify(text)}).click()`)
+  const state = () => browser.evaluate(`JSON.stringify([...document.querySelectorAll('.style-option')].map(b => b.firstChild.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : '') + (b.classList.contains('inherited') ? '~' : '') + (b.querySelector('.unsaved')?.textContent === 'Unsaved' ? '!' : '')))`).then(JSON.parse)
+  const press = text => browser.evaluate(`[...document.querySelectorAll('.style-option')].find(b => b.firstChild.textContent === ${JSON.stringify(text)}).click()`)
   const save = () => browser.evaluate(`document.querySelector('.save-character').click()`)
   const label = () => browser.evaluate(`document.querySelector('.save-character').textContent.trim()`)
   const same = (a, b, what) => { if (JSON.stringify(a) !== JSON.stringify(b)) fail(`${what}: ${JSON.stringify(a)}, expected ${JSON.stringify(b)}`); console.log('  ok  ', what) }
@@ -62,7 +62,7 @@ try {
   await open()
   same(await state(), ['Regular', 'Running', 'Cursive~', 'Seal'], 'the inherited style is marked, none is pressed')
   await press('Regular')
-  same(await state(), ['Regular*', 'Running', 'Cursive~', 'Seal'], 'a pressed style is held')
+  same(await state(), ['Regular*!', 'Running', 'Cursive~', 'Seal'], 'a pressed style is held, marked unsaved')
   same(sent.length, 0, 'nothing is sent before the save')
   same((await label()).startsWith('Save & '), true, 'the save says it saves the change')
   await press('Regular')
@@ -72,7 +72,7 @@ try {
 
   await open()
   await browser.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '"', code: 'Digit2', shiftKey: true, bubbles: true }))`)
-  same(await state(), ['Regular', 'Running*', 'Cursive~', 'Seal'], 'Shift and a digit press a style')
+  same(await state(), ['Regular', 'Running*!', 'Cursive~', 'Seal'], 'Shift and a digit press a style')
   await browser.evaluate(`document.querySelector('.form-chip')?.click()`); await Bun.sleep(200)
   await save(); await settle(3)
   same([sent.map(s => s.path.split('/').at(-1)), sent[1]?.body.revision, sent[2]?.body, crop.state, crop.style].map(v => v?.style ? [v.style, v.revision] : v),
@@ -86,7 +86,7 @@ try {
   await open()
   refuse = true
   await browser.evaluate(`document.querySelectorAll('.issue-card')[2].click()`); await press('Seal'); await save(); await settle(2)
-  same([sent.map(s => s.path.split('/').at(-1)), crop.state, await state()], [['2r3g0001', 'style'], 'flagged', ['Regular', 'Running', 'Cursive~', 'Seal*']], 'a refused style stays chosen, the review saved')
+  same([sent.map(s => s.path.split('/').at(-1)), crop.state, await state()], [['2r3g0001', 'style'], 'flagged', ['Regular', 'Running', 'Cursive~', 'Seal*!']], 'a refused style stays chosen, the review saved')
   refuse = false
   await save(); await settle(3)
   same([sent.slice(2).map(s => s.path.split('/').at(-1)), crop.style], [['style'], 'seal'], 'saving again sends the style alone')
@@ -103,6 +103,8 @@ try {
   Object.assign(crop, { style: 'regular', style_basis: 'unit' })
   await browser.goto(`${base}/en/crop/2r3g0001?again`, { waitFor: 'document.querySelector(".style-option.chosen") && !document.querySelector(".save-character").disabled', timeout: 40000 })
   same(await state(), ['Regular*', 'Running', 'Cursive~', 'Seal'], 'the crop\'s own style is pressed')
-  await press('Regular'); await save(); await settle(1)
+  await press('Regular')
+  same([await state(), await browser.evaluate(`document.querySelector('.style-options > .unsaved')?.textContent`)], [['Regular', 'Running', 'Cursive~', 'Seal'], 'Unsaved'], 'taking it back is marked unsaved')
+  await save(); await settle(1)
   same(sent[0]?.body.style, 'unassessed', 'pressing it takes it back')
 } finally { await browser?.close(); web.kill(); api.stop(true) }

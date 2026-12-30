@@ -24,16 +24,15 @@
   import FormText from './FormText.svelte'
   import IdsLabel from './IdsLabel.svelte'
   import LazyIdsComposer from './LazyIdsComposer.svelte'
+  import ComposerTemplates from './ComposerTemplates.svelte'
   import CopyValue from './CopyValue.svelte'
   import CharacterSearch from './CharacterSearch.svelte'
   import { baseOf, builtAs, hasSelectedForm, listDerivedForms, listForms, listGrapheme, listGrid, formOf } from '../lib/cropForms.js'
   import { similar } from '../lib/client.js'
   import { needsFormHint, preselectForm, similarForms } from '../lib/lookAlikes.js'
-  import { composable, loadArrangeBoard, mergeStanding, proposed, standing, structureTarget } from '../lib/structures.js'
+  import { composable, composerTemplates, loadArrangeBoard, mergeStanding, proposed, standing, structureTarget } from '../lib/structures.js'
   import { loadLazyComponent } from '../lib/lazyComponent.js'
-  import { isComponent, isDescription } from '../lib/ids.js'
-  import { decomposable } from '../lib/decompose.js'
-  import { isSeal } from '../lib/cardTiers.js'
+  import { isDescription } from '../lib/ids.js'
   import { isFigure } from '../lib/mjFigures.js'
   import { idsCard } from '../lib/idsCard.js'
   import { chipsOf, groupForms } from '../lib/formOffers.js'
@@ -318,22 +317,7 @@
     give(item.char)
   }
   export async function useDraft() { if (drafted?.ids) await add({ char: drafted.ids }) }
-  const templates = $derived.by(() => {
-    const seen = new Set()
-    const out = []
-    for (const form of bar) {
-      if (!composable(form.char) || seen.has(form.char)) continue
-      seen.add(form.char)
-      const stands = structureOf.get(form.char)
-      const useGroupLabel = !isFigure(form.char) && (isSeal(form.char) || !decomposable(form.char))
-      const ids = isDescription(form.char) ? form.char : form.ids || (useGroupLabel ? (stands?.part ?? stands)?.label || '' : '')
-      const start = isDescription(ids) ? ids : form.char
-      // A description can start only from one, or from a character it may hold as a part.
-      if (!isDescription(start) && !isComponent([...start][0])) continue
-      out.push({ key: form.char, char: form.char, script: form.script ?? '', lang: form.lang ?? '', ids: isDescription(ids) ? ids : '', start, title: ids && ids !== form.char ? `${form.char} · ${ids}` : form.char })
-    }
-    return out
-  })
+  const templates = $derived(composerTemplates(bar, structureOf))
   function openComposer(start = null) {
     if (disabled || !ready) return
     picking = false
@@ -541,19 +525,7 @@
         <span class="form-section-title">{t('form.ids.compose')}</span>
         <button type="button" class="composer-close" aria-label={t('structure.close')} title={t('structure.close')} onclick={() => { composing = false; composeStart = null; templateChar = null; idsButton?.focus() }}>×</button>
       </div>
-      {#if templates.length}
-        <div class="composer-templates" role="group" aria-label={t('form.ids.templates')}>
-          <span class="form-section-title">{t('form.ids.templates')}</span>
-          <div class="composer-template-chips">
-            {#each templates as tpl (tpl.key)}
-              <button type="button" class="composer-template" class:active={templateChar === tpl.key} aria-pressed={templateChar === tpl.key} {disabled}
-                title={tpl.title} onclick={() => useTemplate(tpl)}>
-                <FormText text={tpl.char} script={tpl.script} lang={tpl.lang} />{#if tpl.ids && tpl.ids !== tpl.char}<small lang="zh">{tpl.ids}</small>{/if}
-              </button>
-            {/each}
-          </div>
-        </div>
-      {/if}
+      <ComposerTemplates {templates} active={templateChar} {disabled} onpick={useTemplate} />
       {#key composeSeq}
         <LazyIdsComposer {disabled} start={composeStart ?? (typeof chosen === 'string' ? chosen : current)} char={written} onuse={char => add({ char })} onedit={state => drafted = state} />
       {/key}
@@ -610,13 +582,6 @@
   .composer-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
   .composer-close{border:0;background:transparent;color:var(--muted);padding:2px 6px;font-size:18px;line-height:1;border-radius:5px}
   .composer-close:hover{color:var(--ink);background:var(--surface-subtle)}
-  .composer-templates{display:flex;flex-direction:column;gap:6px}
-  .composer-template-chips{display:flex;flex-wrap:wrap;gap:6px;max-height:132px;overflow:auto}
-  .composer-template{display:inline-flex;align-items:baseline;gap:5px;padding:3px 9px;font-size:18px;line-height:1.2;
-    font-family:var(--char-font);background:var(--surface-subtle)}
-  .composer-template small{font-size:12px;color:var(--muted)}
-  .composer-template:not(:disabled):hover{border-color:var(--accent)}
-  .composer-template.active{border-color:var(--accent);background:var(--accent-light)}
   .form-picker :global(.character-search){width:100%;min-width:0}
   .form-built{display:flex;align-items:baseline;gap:8px;font-size:14px;line-height:22px}
   .form-drop{border:0;background:transparent;color:var(--muted);padding:0 2px;font-size:15px;line-height:1}

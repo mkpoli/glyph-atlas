@@ -1,9 +1,23 @@
 import { describe, expect, it, mock } from 'bun:test'
 
 mock.module('../src/lib/i18n.svelte.js', () => ({ t: key => key }))
-const { addsIssue, isSingle, issueFields, toggleIssue } = await import('../src/lib/issues.js')
+const { addsIssue, flaggedChoices, flaggedIssues, flaggedText, isSingle, issueFields, toggleIssue } = await import('../src/lib/issues.js')
 
 describe('the problem cards', () => {
+  it('stand chosen for the flag a person left', () => {
+    const chosen = (issues, correction = null) => ({ issues, correction, noneSelected: false, written: null })
+    expect(flaggedChoices({ state: 'flagged', issue: 'blank' })).toEqual(chosen(['blank']))
+    expect(flaggedChoices({ state: 'flagged', issue: 'crop', flag: { issues: ['merged', 'crop'], correction: 'アカ' } })).toEqual(chosen(['merged', 'crop'], 'アカ'))
+    expect(flaggedText({ state: 'flagged', issue: 'crop', flag: { issues: ['character', 'crop'] } })).toBe('issue.character.title · issue.crop.title')
+  })
+  it('stay unchosen for a proposal, a checked crop and a problem without a card', () => {
+    const proposal = { state: 'flagged', issue: 'blank', flag: { issues: ['blank'], proposed: true } }
+    expect(flaggedChoices(proposal)).toBeNull()
+    expect(flaggedIssues(proposal)).toEqual(['blank'])
+    expect(flaggedChoices({ state: 'checked', issue: null })).toBeNull()
+    expect(flaggedChoices({ state: 'flagged', issue: 'unclear' })).toBeNull()
+    expect(flaggedText({ state: 'flagged', issue: 'unclear' })).toBe('state.flagged')
+  })
   it('adds a bad crop beside a wrong or joined character, in either order', () => {
     expect(toggleIssue(['character'], 'crop')).toEqual(['character', 'crop'])
     expect(toggleIssue(['crop'], 'character')).toEqual(['character', 'crop'])
