@@ -170,6 +170,48 @@ describe('search indexing', () => {
     expect(body).not.toContain('hreflang="lzh"')
     expect(body).not.toContain('/review</loc>')
   })
+  it('sends a file in pieces, whole once put together', async () => {
+    const paths = Array.from({ length: 1000 }, (_, i) => `/form/${i}`)
+    const pieces = []
+    for await (const piece of urlset('https://atlas.test', paths, ['en']).body) pieces.push(piece)
+    expect(pieces.length).toBeGreaterThan(3)
+    const body = Buffer.concat(pieces).toString()
+    expect(body.match(/<url>/g)).toHaveLength(1000)
+    expect(body.startsWith('<?xml')).toBe(true)
+    expect(body.endsWith('</url>\n</urlset>\n')).toBe(true)
+  })
+
+  it('reads the character pages once and keeps their list at the edge', async () => {
+    const edge = new Map(), had = globalThis.caches, was = counts
+    globalThis.caches = { default: { match: async key => edge.get(key.url)?.clone(), put: async (key, value) => { edge.set(key.url, value) } } }
+    try {
+      counts = [['か', 'U+304B', 2, 0], ['き', 'U+304D', 0, 3]]
+      const first = await characterPaths(() => {}, 'https://atlas.test')
+      expect(first.length).toBeGreaterThan(0)
+      counts = null
+      expect(await characterPaths(() => {}, 'https://atlas.test')).toEqual(first)
+      // A burst that finds no list reads the counts once; the others take the list it keeps.
+      edge.clear()
+      let reads = 0
+      counts = { [Symbol.iterator]: () => { reads++; return [['か', 'U+304B', 2, 0]][Symbol.iterator]() } }
+      const burst = await Promise.all(Array.from({ length: 8 }, () => characterPaths(() => {}, 'https://atlas.test')))
+      expect(reads).toBe(1)
+      for (const list of burst) expect(list).toEqual(first)
+      // One whose look at the edge began before the list was kept, and ended after, takes the list too.
+      edge.clear(); reads = 0
+      const { match } = caches.default
+      let release, held = true
+      const gate = new Promise(done => { release = done })
+      caches.default.match = async request => { const found = await match(request); if (held) { held = false; await gate } return found }
+      const late = characterPaths(() => {}, 'https://atlas.test')
+      await new Promise(done => setTimeout(done, 5))
+      await characterPaths(() => {}, 'https://atlas.test')
+      release()
+      expect(await late).toEqual(first)
+      expect(reads).toBe(1)
+    } finally { globalThis.caches = had; counts = was }
+  })
+
   it('lists each language\'s pages and sharded character pages as separate sitemap files', async () => {
     const body = await index('https://atlas.test', 2).text()
     for (const { tag } of LOCALES) {

@@ -8,7 +8,7 @@ export async function GET({ fetch, params, url }) {
   if (!isLocale(params.tag)) error(404, 'No such language.')
   if (!/^[1-9]\d*$/.test(params.part ?? '')) error(404, 'No such sitemap shard.')
   const part = Number.parseInt(params.part, 10)
-  const paths = await characterPaths(fetch)
+  const paths = await characterPaths(fetch, url.origin)
   const totalShards = characterShardCount(paths.length)
   if (part > totalShards) error(404, 'No such sitemap shard.')
   const start = (part - 1) * CHARACTER_SHARD_SIZE
