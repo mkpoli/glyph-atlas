@@ -513,7 +513,7 @@ def test_finish_completes_a_stopped_publish_without_its_catalogue(layout, monkey
     assert remote.query("glyph-atlas-v3", "SELECT count(*) AS n FROM imports") == stamps
 
 
-@pytest.mark.parametrize("flags", [["c.sqlite"], ["--dry-run"], ["--no-runs"], ["--approve-styles", "0"]])
+@pytest.mark.parametrize("flags", [["c.sqlite"], ["--dry-run"], ["--no-runs"], ["--with-runs"], ["--approve-styles", "0"]])
 def test_finish_takes_nothing_else(layout, monkeypatch, flags):
     _root, publish, _remote = layout
     monkeypatch.setattr(sys, "argv", ["publish.py", "--finish", *flags])
@@ -545,7 +545,7 @@ def test_runs_of_a_published_crop_follow_its_catalogue(layout, monkeypatch, tmp_
     path = catalogue(tmp_path / "c.sqlite", [unit("ex:a1", "hl:p1", {"x": 0, "y": 0, "w": 10, "h": 10}, "あ"),
                                              unit("ex:a3", "hl:p1", {"x": 0, "y": 40, "w": 10, "h": 10}, "え")],
                      [("ex:a1", 2, "ex:a3", None, "あえ", "book:a", 1, 1, 0, "あえ")])
-    run(publish, monkeypatch, path)
+    run(publish, monkeypatch, path, "--with-runs")
     runs = remote.query("glyph-atlas-v3-runs", "SELECT graphemes FROM runs")
     stats = {r["graphemes"]: r["n"] for r in remote.query("glyph-atlas-v3-runs", "SELECT graphemes, n FROM run_stats")}
     assert [r["graphemes"] for r in runs] == ["あえ"]
@@ -556,7 +556,7 @@ def test_a_retired_crop_leaves_the_galleries_and_its_runs_but_keeps_its_id(layou
     root, publish, remote = layout
     ids = dict(sqlite3.connect(root / "out" / "mirror.sqlite").execute("SELECT text, id FROM ids"))
     gone = unit("ex:a2", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 10}, revision=3)
-    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [(gone[0], "retired", *gone[2:])]))
+    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [(gone[0], "retired", *gone[2:])]), "--with-runs")
     assert ids["ex:a2"] not in crops(remote)
     assert remote.query("glyph-atlas-v3-runs", "SELECT * FROM runs") == []
     assert remote.query("glyph-atlas-v3-runs", "SELECT * FROM run_stats") == []
@@ -674,7 +674,7 @@ def test_a_page_published_again_does_not_bring_back_a_merged_piece(layout, monke
     page = [unit("ex:a1", "hl:p1", {"x": 0, "y": 0, "w": 10, "h": 10}, "あ", priority=2),
             unit("ex:a2", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 10}, "い", state="checked", revision=3, priority=2)]
     path = catalogue(tmp_path / "c.sqlite", page, [("ex:a1", 2, "ex:a2", None, "あい", "book:a", 1, 1, 0, "あい")])
-    run(publish, monkeypatch, path)
+    run(publish, monkeypatch, path, "--with-runs")
     assert known["ex:a2"] not in crops(remote) and crops(remote)[known["ex:a1"]]["priority"] == 2
     assert "1 crops were merged into another or removed on the site and stay off it, e.g. ex:a2" in capsys.readouterr().out
     assert remote.query("glyph-atlas-v3-runs", "SELECT * FROM runs") == []
@@ -738,7 +738,7 @@ def test_runs_that_start_with_a_merged_piece_go(layout, monkeypatch, tmp_path, n
     root, publish, remote = layout
     known = ids(root)
     merged_on_the_site(root, remote, known["ex:a1"], known["ex:a2"])
-    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [unit("ex:a1", "hl:p1", {"x": 0, "y": 0, "w": 10, "h": 10})], ngrams))
+    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [unit("ex:a1", "hl:p1", {"x": 0, "y": 0, "w": 10, "h": 10})], ngrams), "--with-runs")
     assert remote.query("glyph-atlas-v3-runs", "SELECT * FROM runs") == []
 
 
@@ -1094,11 +1094,11 @@ class Drawn:
                           (by, f"x@{pixels}@{','.join(map(str, box))}", self.crop, effective))
         self.resolve()
 
-    def publish_box(self, box, pixels="px1"):
+    def publish_box(self, box, pixels="px1", *flags):
         self.record = {"box": dict(zip("xywh", box, strict=True)), "image_sha256": pixels}
         *rest, data = unit("ex:a2", "hl:p1", self.record["box"], "い", state="checked", revision=3)
         self.path.unlink(missing_ok=True)
-        run(self.publish, self.monkeypatch, catalogue(self.path, [(*rest, json.dumps({**json.loads(data), "image_sha256": pixels}))]))
+        run(self.publish, self.monkeypatch, catalogue(self.path, [(*rest, json.dumps({**json.loads(data), "image_sha256": pixels}))]), *flags)
 
     def held(self):
         """The slot as the site's readers find it: by the crop's effective cut."""
@@ -1201,13 +1201,13 @@ def test_runs_a_publication_filed_by_a_claim_are_filed_back_when_it_stops_whoeve
     filed = lambda: runs.execute("SELECT graphemes FROM runs").fetchall()
     drawn.draw(C)
     drawn.claim("r1", C, "U+4E00")
-    drawn.publish_box(B)
+    drawn.publish_box(B, "px1", "--with-runs")
     assert filed() == [("あ一",)] and runs.execute("SELECT first, size, crop FROM run_moves").fetchall() == [(a1, 2, drawn.crop)]
     drawn.draw(D)
     site.commit()
     assert drawn.held() == [] and filed() == [("あ一",)]
     drawn.path.unlink()
-    run(drawn.publish, drawn.monkeypatch, catalogue(drawn.path, [unit("ex:a4", "hl:p1", {"x": 0, "y": 60, "w": 10, "h": 10}, "お")]))
+    run(drawn.publish, drawn.monkeypatch, catalogue(drawn.path, [unit("ex:a4", "hl:p1", {"x": 0, "y": 60, "w": 10, "h": 10}, "お")]), "--with-runs")
     assert filed() == [("あい",)] and runs.execute("SELECT count(*) FROM run_moves").fetchone() == (0,)
 
 
@@ -2187,7 +2187,7 @@ def test_a_run_with_a_claimed_crop_is_published_under_the_grapheme_the_claim_rea
       INSERT INTO run_stats VALUES(2,'あう',1,1); INSERT INTO run_written VALUES({a2},'い'); INSERT INTO run_moves VALUES({a1},2,{a2});""")
     units = [unit("ex:a1", "hl:p1", {"x": 0, "y": 0, "w": 10, "h": 10}, "あ"),
              unit("ex:a2", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 10}, "い", state="checked", revision=3)]
-    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", units, [("ex:a1", 2, "ex:a2", None, "あい", "book:a", 1, 1, 0, "あい")]))
+    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", units, [("ex:a1", 2, "ex:a2", None, "あい", "book:a", 1, 1, 0, "あい")]), "--with-runs")
     local = sqlite3.connect(root / "out" / "atlas-runs.sqlite")
     for db in (runs, local):
         assert db.execute("SELECT graphemes FROM runs").fetchall() == [("あう",)]
@@ -2204,7 +2204,7 @@ def test_a_claim_made_before_a_publish_files_its_runs_there(layout, monkeypatch,
     atlas.commit()
     units = [unit("ex:a1", "hl:p1", {"x": 0, "y": 0, "w": 10, "h": 10}, "あ"),
              unit("ex:a2", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 10}, "い", state="checked", revision=3)]
-    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", units, [("ex:a1", 2, "ex:a2", None, "あい", "book:a", 1, 1, 0, "あい")]))
+    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", units, [("ex:a1", 2, "ex:a2", None, "あい", "book:a", 1, 1, 0, "あい")]), "--with-runs")
     assert [r["graphemes"] for r in remote.query("glyph-atlas-v3-runs", "SELECT graphemes FROM runs")] == ["あう"]
     assert remote.query("glyph-atlas-v3-runs", "SELECT graphemes, n FROM run_stats") == [{"graphemes": "あう", "n": 1}]
     assert remote.query("glyph-atlas-v3-runs", "SELECT crop, char FROM run_written") == [{"crop": a2, "char": "い"}]
@@ -2234,11 +2234,11 @@ def test_a_dry_run_takes_the_runs_a_claim_moved_and_owes_their_answers_to_the_ne
     root, publish, remote = layout
     claim_and_move(remote, *(ids(root)[t] for t in ("ex:a1", "ex:a2")))
     path = claimed_catalogue(tmp_path)
-    run(publish, monkeypatch, path, "--dry-run")
+    run(publish, monkeypatch, path, "--dry-run", "--with-runs")
     local = sqlite3.connect(root / "out" / "atlas-runs.sqlite")
     assert held_runs(local) == ([("あう",)], [("あう", 1)])
     assert local.execute("SELECT kind FROM answers_owed ORDER BY kind").fetchall() == [("book",), ("shard",)]
-    run(publish, monkeypatch, path)
+    run(publish, monkeypatch, path, "--with-runs")
     local = sqlite3.connect(root / "out" / "atlas-runs.sqlite")
     assert held_runs(local) == ([("あう",)], [("あう", 1)])
     assert local.execute("SELECT count(*) FROM answers_owed").fetchone() == (0,)
@@ -2261,7 +2261,7 @@ def test_a_claim_disputed_while_a_publish_is_under_way_is_not_undone_by_it(layou
     units = [unit("ex:a1", "hl:p1", {"x": 0, "y": 0, "w": 10, "h": 10}, "あ"),
              unit("ex:a2", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 10}, "い", state="checked", revision=3),
              unit("ex:a4", "hl:p1", {"x": 0, "y": 60, "w": 10, "h": 10}, "お")]
-    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", units, [("ex:a1", 2, "ex:a2", None, "あい", "book:a", 1, 1, 0, "あい")]))
+    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", units, [("ex:a1", 2, "ex:a2", None, "あい", "book:a", 1, 1, 0, "あい")]), "--with-runs")
     runs = remote.dbs["glyph-atlas-v3-runs"]
     assert held_runs(runs) == ([("あい",)], [("あい", 1)])
     assert runs.execute("SELECT count(*) FROM run_moves").fetchone() == (0,)
@@ -2275,7 +2275,7 @@ def test_a_claim_a_redrawn_box_stops_is_filed_back_by_the_next_publish(layout, m
     # The crop is cut again on the site; its claim was made on the old cut and no longer holds.
     remote.dbs["glyph-atlas-v3"].execute("UPDATE crops SET cut=1 WHERE id=?", (a2,))
     remote.dbs["glyph-atlas-v3"].commit()
-    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [unit("ex:b2", "hl:p2", {"x": 0, "y": 40, "w": 10, "h": 10}, "え")]))
+    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [unit("ex:b2", "hl:p2", {"x": 0, "y": 40, "w": 10, "h": 10}, "え")]), "--with-runs")
     runs = remote.dbs["glyph-atlas-v3-runs"]
     assert held_runs(runs) == ([("あい",)], [("あい", 1)])
     assert runs.execute("SELECT count(*) FROM run_moves").fetchone() == (0,)
@@ -2294,7 +2294,7 @@ def test_a_claim_saved_while_a_publish_reads_the_claims_is_published_once(layout
             saved.append(True)
         return read(atlas, recut, crops)
     monkeypatch.setattr(publish, "claimed_heads", saved_meanwhile)
-    run(publish, monkeypatch, claimed_catalogue(tmp_path))
+    run(publish, monkeypatch, claimed_catalogue(tmp_path), "--with-runs")
     for db in (remote.dbs["glyph-atlas-v3-runs"], sqlite3.connect(root / "out" / "atlas-runs.sqlite")):
         assert held_runs(db) == ([("あう",)], [("あう", 1)])
 
@@ -2343,7 +2343,7 @@ def test_a_run_rewritten_by_a_publish_after_a_claim_moved_it_is_one_run(layout, 
              unit("ex:a2", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 10}, "い", state="checked", revision=3),
              unit("ex:a3", "hl:p1", {"x": 0, "y": 40, "w": 10, "h": 10}, "え")]
     path = catalogue(tmp_path / "c.sqlite", units, [("ex:a1", 2, "ex:a3", None, "あえ", "book:a", 1, 1, 0, "あえ")])
-    run(publish, monkeypatch, path)
+    run(publish, monkeypatch, path, "--with-runs")
     runs = remote.dbs["glyph-atlas-v3-runs"]
     runs.row_factory = None
     assert runs.execute(f"SELECT graphemes FROM runs WHERE first={a1} AND size=2").fetchall() == [("あえ",)]
@@ -2351,7 +2351,7 @@ def test_a_run_rewritten_by_a_publish_after_a_claim_moved_it_is_one_run(layout, 
     assert rows == stats
     # The next publish of the same book keeps it so.
     units[2] = unit("ex:a3", "hl:p1", {"x": 0, "y": 40, "w": 10, "h": 10}, "え", state="checked", revision=1)
-    run(publish, monkeypatch, catalogue(tmp_path / "c2.sqlite", units, [("ex:a1", 2, "ex:a3", None, "あえ", "book:a", 1, 1, 0, "あえ")]))
+    run(publish, monkeypatch, catalogue(tmp_path / "c2.sqlite", units, [("ex:a1", 2, "ex:a3", None, "あえ", "book:a", 1, 1, 0, "あえ")]), "--with-runs")
     assert runs.execute(f"SELECT graphemes FROM runs WHERE first={a1} AND size=2").fetchall() == [("あえ",)]
     rows, stats = counts_match(runs)
     assert rows == stats
@@ -2362,7 +2362,7 @@ def test_a_crop_retired_after_a_claim_moved_its_run_leaves_no_run(layout, monkey
     a1, a2 = (ids(root)[t] for t in ("ex:a1", "ex:a2"))
     saved_before_landing(publish, monkeypatch, remote, a1, a2)
     gone = unit("ex:a2", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 10}, revision=3)
-    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [(gone[0], "retired", *gone[2:])]))
+    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [(gone[0], "retired", *gone[2:])]), "--with-runs")
     runs = remote.dbs["glyph-atlas-v3-runs"]
     assert counts_match(runs) == ([], [])
     assert runs.execute("SELECT count(*) FROM run_moves").fetchone() == (0,)
@@ -2388,7 +2388,7 @@ def test_a_claim_disputed_while_the_reconcile_reads_is_not_filed_back(layout, mo
     units = [unit("ex:a1", "hl:p1", {"x": 0, "y": 0, "w": 10, "h": 10}, "あ"),
              unit("ex:a2", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 10}, "い", state="checked", revision=3),
              unit("ex:a4", "hl:p1", {"x": 0, "y": 60, "w": 10, "h": 10}, "お")]
-    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", units, [("ex:a1", 2, "ex:a2", None, "あい", "book:a", 1, 1, 0, "あい")]))
+    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", units, [("ex:a1", 2, "ex:a2", None, "あい", "book:a", 1, 1, 0, "あい")]), "--with-runs")
     runs = remote.dbs["glyph-atlas-v3-runs"]
     assert held_runs(runs) == ([("あい",)], [("あい", 1)])
     assert runs.execute("SELECT count(*) FROM run_written").fetchone() == (0,)
@@ -2397,17 +2397,17 @@ def test_a_claim_disputed_while_the_reconcile_reads_is_not_filed_back(layout, mo
 def test_a_publish_after_the_claims_are_filed_reconciles_nothing(layout, monkeypatch, tmp_path):
     root, publish, remote = layout
     claim_and_move(remote, *(ids(root)[t] for t in ("ex:a1", "ex:a2")))
-    run(publish, monkeypatch, claimed_catalogue(tmp_path))
+    run(publish, monkeypatch, claimed_catalogue(tmp_path), "--with-runs")
     sent, send = [], remote.send
     monkeypatch.setattr(publish, "send", lambda database, file, stamp: (sent.append(stamp), send(database, file, stamp))[1])
-    run(publish, monkeypatch, catalogue(tmp_path / "c2.sqlite", [unit("ex:b2", "hl:p2", {"x": 0, "y": 40, "w": 10, "h": 10}, "え")]))
+    run(publish, monkeypatch, catalogue(tmp_path / "c2.sqlite", [unit("ex:b2", "hl:p2", {"x": 0, "y": 40, "w": 10, "h": 10}, "え")]), "--with-runs")
     assert sent and not [s for s in sent if ".reconcile" in s]
 
 
 def test_a_claim_committed_after_a_newer_one_was_read_is_still_reconciled(layout, monkeypatch, tmp_path):
     root, publish, remote = layout
     a2 = ids(root)["ex:a2"]
-    run(publish, monkeypatch, claimed_catalogue(tmp_path))
+    run(publish, monkeypatch, claimed_catalogue(tmp_path), "--with-runs")
     atlas = remote.dbs["glyph-atlas-v3"]
     atlas.execute("INSERT INTO current_claims(subject,predicate,scope,slot,crop,cut,status,object,members,supporting,claims,resolver,at) "
                   "VALUES('ex:zz','has_grapheme','','',999,0,'asserted','U+3042','[]','[]','[]','r','2026-10-23T00:00:00.200Z')")
@@ -2423,9 +2423,9 @@ def test_a_claim_committed_after_a_newer_one_was_read_is_still_reconciled(layout
             atlas.commit()
         return out
     monkeypatch.setattr(publish, "query", late_commit)
-    run(publish, monkeypatch, catalogue(tmp_path / "c2.sqlite", [unit("ex:b2", "hl:p2", {"x": 0, "y": 40, "w": 10, "h": 10}, "え")]))
+    run(publish, monkeypatch, catalogue(tmp_path / "c2.sqlite", [unit("ex:b2", "hl:p2", {"x": 0, "y": 40, "w": 10, "h": 10}, "え")]), "--with-runs")
     monkeypatch.setattr(publish, "query", query)
-    run(publish, monkeypatch, catalogue(tmp_path / "c3.sqlite", [unit("ex:b2", "hl:p2", {"x": 0, "y": 40, "w": 12, "h": 10}, "え")]))
+    run(publish, monkeypatch, catalogue(tmp_path / "c3.sqlite", [unit("ex:b2", "hl:p2", {"x": 0, "y": 40, "w": 12, "h": 10}, "え")]), "--with-runs")
     assert held_runs(remote.dbs["glyph-atlas-v3-runs"]) == ([("あう",)], [("あう", 1)])
 
 
@@ -2437,7 +2437,7 @@ def test_a_part_boundary_never_falls_inside_a_guarded_run_change(layout, monkeyp
              unit("ex:a2", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 10}, "い", state="checked", revision=3),
              unit("ex:a3", "hl:p1", {"x": 0, "y": 40, "w": 10, "h": 10}, "え")]
     run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", units, [("ex:a1", 2, "ex:a2", None, "あい", "book:a", 1, 1, 0, "あい"),
-                                                                       ("ex:a2", 2, "ex:a3", None, "いえ", "book:a", 1, 1, 0, "いえ")]))
+                                                                       ("ex:a2", 2, "ex:a3", None, "いえ", "book:a", 1, 1, 0, "いえ")]), "--with-runs")
     rows, stats = counts_match(remote.dbs["glyph-atlas-v3-runs"])
     assert rows == stats == [(2, "あう", 1), (2, "うえ", 1)]
     for part in (root / "out" / "publish").rglob("runs-*.sql"):
@@ -2925,10 +2925,12 @@ def test_upload_retries_on_failure(monkeypatch, tmp_path):
     assert len(calls) == 2
 
 
-def test_no_runs_skips_runs_database_and_leaves_local_runs_untouched(layout, monkeypatch, tmp_path):
+@pytest.mark.parametrize("flags", [(), ("--no-runs",)])
+def test_no_runs_skips_runs_database_and_leaves_local_runs_untouched(layout, monkeypatch, tmp_path, flags):
     root, publish, remote = layout
     box = {"x": 50, "y": 0, "w": 10, "h": 10}
-    cat = catalogue(tmp_path / "new.sqlite", [unit("ex:n1", "hl:p1", box, character="漢")])
+    cat = catalogue(tmp_path / "new.sqlite", [unit("ex:n1", "hl:p1", box, character="漢")],
+                    [("ex:a1", 2, "ex:n1", None, "あ漢", "book:a", 1, 1, 0, "あ漢")])
 
     runs_calls = []
     orig_send = remote.send
@@ -2948,7 +2950,7 @@ def test_no_runs_skips_runs_database_and_leaves_local_runs_untouched(layout, mon
     monkeypatch.setattr(publish, "query", spy_query)
 
     runs_before = sqlite3.connect(root / "out" / "atlas-runs.sqlite").execute("SELECT count(*) FROM runs").fetchone()[0]
-    run(publish, monkeypatch, cat, "--no-runs")
+    run(publish, monkeypatch, cat, *flags)
     runs_after = sqlite3.connect(root / "out" / "atlas-runs.sqlite").execute("SELECT count(*) FROM runs").fetchone()[0]
 
     assert runs_calls == []
@@ -2956,6 +2958,15 @@ def test_no_runs_skips_runs_database_and_leaves_local_runs_untouched(layout, mon
     # Crop itself still landed in glyph-atlas-v3
     assert "ex:n1" in ids(root) and ids(root)["ex:n1"] in crops(remote)
     assert list((root / "out" / "publish").rglob("runs-*.sql")) == []
+    assert list((root / "out" / "publish").rglob("no-runs")) != []
+
+
+def test_with_runs_and_no_runs_are_mutually_exclusive(layout, monkeypatch, tmp_path):
+    _root, publish, _remote = layout
+    monkeypatch.setattr(sys, "argv", ["publish.py", str(tmp_path / "c.sqlite"), "--with-runs", "--no-runs"])
+    with pytest.raises(SystemExit) as stopped:
+        publish.main()
+    assert stopped.value.code == 2
 
 
 def test_a_pack_held_too_short_is_sent_to_both_stores_and_a_new_one_to_b2(layout, tmp_path, monkeypatch):

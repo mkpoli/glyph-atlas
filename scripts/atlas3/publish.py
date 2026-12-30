@@ -1,11 +1,13 @@
 """Publish a catalogue in today's export format into the new layout (decision record 0005).
 
-    python3 publish.py <catalogue.sqlite> [--dry-run]
+    python3 publish.py <catalogue.sqlite> [--dry-run] [--with-runs]
     python3 publish.py [<catalogue.sqlite>] --replacements [--dry-run]
 
 The catalogue is what export_cloudflare.py / export_cloudflare_corpus.py write: `units`, and when
 present `corpus_units`, `media`, `unit_ngrams`, `runless`, `pages`, `document_dating`, `unit_redirects`, `based_on`. A `media` table also adds its
-images to the image key map (`media_map.py`).
+images to the image key map (`media_map.py`). By default, `glyph-atlas-v3-runs` reads, SQL generation,
+reconciliation, and run answer uploads are skipped to avoid their D1 write cost; pass `--with-runs`
+when a publish should update runs.
 
 - Ids come from out/mirror.sqlite. A new text id gets a page and slot once; the allocation and a
   record of the pending publish are saved in one transaction before anything is sent.
@@ -2080,14 +2082,18 @@ def main():
                         help="only apply migrations 0015, 0016 and 0018 where they are missing, on D1 and the local copy, stamped")
     parser.add_argument("--force-override-human", action="store_true",
                         help="override human field locks and log audit rows instead of skipping locked fields")
-    parser.add_argument("--no-runs", action="store_true",
-                        help="skip glyph-atlas-v3-runs reads, SQL generation, reconciliation, and run answer uploads")
+    runs_group = parser.add_mutually_exclusive_group()
+    runs_group.add_argument("--with-runs", action="store_true",
+                            help="include glyph-atlas-v3-runs reads, SQL generation, reconciliation, and run answer uploads (skipped by default)")
+    runs_group.add_argument("--no-runs", action="store_true",
+                            help="skip glyph-atlas-v3-runs reads, SQL generation, reconciliation, and run answer uploads (default)")
     parser.add_argument("--finish", action="store_true",
                         help="only finish a publish that stopped after it was recorded, then publish the answers")
     args = parser.parse_args()
     if args.finish and (args.catalogue or args.replacements or args.migrate or args.dry_run or args.retitle
-                        or args.approve_styles is not None or args.force_override_human or args.no_runs):
+                        or args.approve_styles is not None or args.force_override_human or args.no_runs or args.with_runs):
         parser.error("--finish takes no catalogue and no other option; the stopped publish keeps its own")
+    args.no_runs = not args.with_runs
     if args.catalogue is None and not args.replacements and not args.migrate and not args.finish:
         parser.error("a catalogue, --replacements, or both")
     catalogue, dry = args.catalogue, args.dry_run
