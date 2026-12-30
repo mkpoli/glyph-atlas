@@ -398,9 +398,10 @@ export async function queryChangelog(env: Env, url: URL): Promise<ChangelogRespo
   const targetLang = resolveChangelogLang(requestedLang);
 
   const rawKinds = (q.get('kind') || '').split(',').map((s) => s.trim()).filter(Boolean);
-  const kinds = rawKinds.length && !rawKinds.includes('all')
+  const parsedKinds = rawKinds.length && !rawKinds.includes('all')
     ? new Set(rawKinds.filter((k): k is ChangelogKind => VALID_KINDS.has(k as ChangelogKind)))
     : null;
+  const kinds = parsedKinds && parsedKinds.size > 0 ? parsedKinds : null;
   const includeInternal = q.get('include_internal') === '1' || q.get('include_internal') === 'true';
   const rawSource = q.get('source');
   const source = rawSource === 'pr' || rawSource === 'pre-pr' ? rawSource : null;

@@ -129,6 +129,11 @@ describe('filterChangelogEntries', () => {
       kinds: null, includeInternal: false, source: null, credit: null, q: '#2186',
     });
     expect(byQuery.map((e) => e.id)).toEqual(['glyph-atlas#2186']);
+
+    const byMultiKind = filterChangelogEntries(sampleEntries, {
+      kinds: new Set(['feat', 'data']), includeInternal: false, source: null, credit: null, q: null,
+    });
+    expect(byMultiKind.map((e) => e.id)).toEqual(['glyph-atlas#2186', 'glyph-atlas@pre-2026-09-11-schema']);
   });
 });
 
