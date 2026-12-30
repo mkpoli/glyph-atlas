@@ -1,15 +1,76 @@
 import { cropItems, publicId } from '../atlas3';
 import { Problem } from '../busy';
 import { idsCharacter } from '../category';
+import { candidatesOf, workingSet, type CandidateIndex } from '../irgWorkingSet';
+import { charactersOfDescription, encodedOfDescription, structureCanonTables } from '../structureCanon';
 
 const DESCRIBED_START = '\u2FF0';
 const DESCRIBED_END = '\u3000';
 const SUBTRACT_START = '\u31EF';
 const SUBTRACT_END = '\u31F0';
 const UNENCODED_CHUNK = 64;
-const UNENCODED_MAX_CHUNKS = 4;
+const UNENCODED_MAX_CHUNKS = 5;
 const UNENCODED_MAX_LIMIT = 48;
 const MAX_CURSOR_LEN = 512;
+
+// Complete CJK Radicals Supplement (U+2E80..U+2EFF) -> standard IDS component ideographs.
+// Used when checking whether a stored IDS string is already encoded in Unicode and when matching
+// against IRG Working Set 2024 descriptions, since some imported corpora emit radical code points.
+const RADICAL_EQUIV: Record<string, string> = {
+  '⺁': '厂', '⺂': '乛', '⺃': '乚', '⺄': '乙', '⺅': '亻', '⺆': '冂', '⺇': '几', '⺈': '𠂊',
+  '⺉': '刂', '⺊': '卜', '⺋': '㔾', '⺌': '小', '⺍': '小', '⺎': '兀', '⺏': '尣', '⺐': '尢', '⺑': '尣',
+  '⺒': '巳', '⺓': '幺', '⺔': '彑', '⺕': '彐', '⺖': '忄', '⺗': '㣺', '⺘': '扌', '⺙': '攵',
+  '⺛': '旡', '⺜': '日', '⺝': '月', '⺞': '歺', '⺟': '母', '⺠': '民', '⺡': '氵', '⺢': '氺',
+  '⺣': '灬', '⺤': '爫', '⺥': '爪', '⺦': '丬', '⺧': '牛', '⺨': '犭', '⺩': '王', '⺪': '𤴔',
+  '⺫': '罒', '⺬': '礻', '⺭': '礻', '⺮': '竹', '⺯': '糹', '⺰': '纟', '⺱': '罓', '⺲': '罒',
+  '⺳': '网', '⺴': '网', '⺵': '𦉪', '⺶': '羊', '⺷': '羊', '⺸': '羋', '⺹': '耂', '⺺': '肀',
+  '⺻': '聿', '⺼': '月', '⺽': '臼', '⺾': '艹', '⺿': '艹', '⻀': '艹', '⻁': '虍', '⻂': '衤',
+  '⻃': '覀', '⻄': '西', '⻅': '见', '⻆': '角', '⻇': '角', '⻈': '讠', '⻉': '贝', '⻊': '𧾷',
+  '⻋': '车', '⻌': '辶', '⻍': '辶', '⻎': '辶', '⻏': '阝', '⻐': '钅', '⻑': '長', '⻒': '镸',
+  '⻓': '长', '⻔': '门', '⻕': '𨸏', '⻖': '阝', '⻗': '雨', '⻘': '青', '⻙': '韦', '⻚': '页',
+  '⻛': '风', '⻜': '飞', '⻝': '食', '⻞': '𩙿', '⻟': '飠', '⻠': '饣', '⻡': '𩠐', '⻢': '马',
+  '⻣': '骨', '⻤': '鬼', '⻥': '鱼', '⻦': '鸟', '⻧': '卤', '⻨': '麦', '⻩': '黄', '⻪': '黾',
+  '⻫': '斉', '⻬': '齊', '⻭': '歯', '⻮': '齿', '⻯': '竜', '⻰': '龙', '⻱': '龜', '⻲': '亀',
+  '⻳': '龟',
+};
+
+/** Normalize CJK Radicals Supplement (U+2E80–U+2EFF) and Kangxi Radicals (U+2F00–U+2FDF)
+ *  to their standard CJK Unified Ideograph components. */
+export function normalizeIdsRadicals(ids: string, fleshAs: '月' | '肉' = '月'): string {
+  return [...ids].map(ch => {
+    if (ch === '⺼') return fleshAs;
+    const mapped = RADICAL_EQUIV[ch];
+    if (mapped) return mapped;
+    if (ch >= '\u2F00' && ch <= '\u2FDF') return ch.normalize('NFKC');
+    return ch;
+  }).join('');
+}
+
+const isSingleEncodedChar = (value: unknown): value is string => {
+  if (typeof value !== 'string') return false;
+  return [...value].length === 1 && !/[\p{Co}\u2FF0-\u2FFF\u31EF]/u.test(value);
+};
+
+/** Return the encoded Unicode character if `ids` (raw or radical-normalized) already corresponds
+ *  to an encoded CJK character in the bundled canonical IDS tables, or null when genuinely unencoded. */
+export async function encodedUnicodeOf(ids: string): Promise<string | null> {
+  const tables = await structureCanonTables();
+  const candidates = new Set<string>([ids, normalizeIdsRadicals(ids, '月')]);
+  if (ids.includes('⺼')) candidates.add(normalizeIdsRadicals(ids, '肉'));
+
+  for (const seq of candidates) {
+    const direct = tables.named[seq] ?? tables.supplemental[seq];
+    if (isSingleEncodedChar(direct)) return direct;
+  }
+  for (const seq of candidates) {
+    const enc = await encodedOfDescription(seq);
+    if (isSingleEncodedChar(enc)) return enc;
+    const chars = await charactersOfDescription(seq);
+    const single = chars.find(isSingleEncodedChar);
+    if (single) return single;
+  }
+  return null;
+}
 
 const cp = (text: string) => [...text].map(c => 'U+' + c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')).join(' ');
 const integer = (q: URLSearchParams, name: string, fallback: number, max: number) => {
@@ -75,12 +136,21 @@ export type UnencodedSample = {
   box: unknown;
 };
 
+export type UnencodedIrgRef = {
+  code: string;
+  url: string;
+  sources: string[];
+  status: string;
+};
+
 export type UnencodedItem = {
   ids: string;
+  normalized_ids: string;
   code_point: string;
   grapheme: string | null;
   total_count: number;
   checked_count: number;
+  irg: UnencodedIrgRef[];
   sample: UnencodedSample | null;
 };
 
@@ -100,10 +170,30 @@ type CountRow = {
   sample_id: number | null;
 };
 
-/** Bounded, keyset-paginated overview of unencoded IDS forms in `graphemes` (`GET /api/unencoded`).
- *  Covers both U+2FF0–U+2FFF and U+31EF (`㇯`) IDC blocks via indexed range scans on `graphemes(text)`
- *  and covering-index counts on `crop_char`. */
-export async function unencodedForms(env: Env, q: URLSearchParams, ctx?: ExecutionContext): Promise<UnencodedResponse> {
+function irgRefsFor(ws: CandidateIndex | null, ids: string, normalizedIds: string): UnencodedIrgRef[] {
+  if (!ws) return [];
+  const seen = new Set<string>();
+  const out: UnencodedIrgRef[] = [];
+  for (const seq of new Set([ids, normalizedIds])) {
+    for (const c of candidatesOf(ws, seq)) {
+      if (seen.has(c.code)) continue;
+      seen.add(c.code);
+      out.push({ code: c.code, url: c.url, sources: c.sources.slice(0, 4), status: c.status });
+    }
+  }
+  return out;
+}
+
+/** Bounded, keyset-paginated overview of genuinely unencoded IDS forms in `graphemes` (`GET /api/unencoded`).
+ *  Filters out IDS descriptions that resolve to already-encoded Unicode characters (including radical-supplement
+ *  spellings), covers both U+2FF0–U+2FFF and U+31EF (`㇯`) IDC blocks via indexed range scans on `graphemes(text)`
+ *  and covering-index counts on `crop_char`, and attaches IRG Working Set 2024 memberships when present. */
+export async function unencodedForms(
+  env: Env,
+  q: URLSearchParams,
+  ctx?: ExecutionContext,
+  opts?: { wsIndex?: CandidateIndex | null },
+): Promise<UnencodedResponse> {
   const sightings = (q.get('sightings') || 'all') as SightingsFilter;
   if (!SIGHTINGS_VALUES.has(sightings)) throw new Problem(422, 'Invalid sightings filter.');
   const reviewed = (q.get('reviewed') || 'all') as ReviewedFilter;
@@ -132,6 +222,7 @@ export async function unencodedForms(env: Env, q: URLSearchParams, ctx?: Executi
   let cursor: string | null = rawAfter;
   const matched: {
     ids: string;
+    normalized_ids: string;
     grapheme: string | null;
     total_count: number;
     checked_count: number;
@@ -152,7 +243,13 @@ export async function unencodedForms(env: Env, q: URLSearchParams, ctx?: Executi
       continue;
     }
 
-    const valid = rows.filter(row => idsCharacter(row.text));
+    const valid: typeof rows = [];
+    for (const row of rows) {
+      if (!idsCharacter(row.text)) continue;
+      // Filter out already-encoded Unicode IDS BEFORE aggregating crop sightings in D1.
+      if (await encodedUnicodeOf(row.text)) continue;
+      valid.push(row);
+    }
     const counts = new Map<number, CountRow>();
     if (valid.length) {
       const counted = (await env.ATLAS.prepare(unencodedCountsQuery())
@@ -175,6 +272,7 @@ export async function unencodedForms(env: Env, q: URLSearchParams, ctx?: Executi
 
       matched.push({
         ids: row.text,
+        normalized_ids: normalizeIdsRadicals(row.text, '月'),
         grapheme: row.head && row.head !== row.text ? row.head : null,
         total_count: stats.total_count,
         checked_count: stats.checked_count,
@@ -190,7 +288,6 @@ export async function unencodedForms(env: Env, q: URLSearchParams, ctx?: Executi
     if (filled) break;
 
     if (rows.length < UNENCODED_CHUNK) {
-      // Exhausted current range; advance to next IDC block if any.
       rangeIdx++;
       cursor = null;
       next = rangeIdx < ranges.length ? rows[rows.length - 1].text : null;
@@ -201,37 +298,41 @@ export async function unencodedForms(env: Env, q: URLSearchParams, ctx?: Executi
   }
 
   const sampleIds = matched.map(m => m.sample_id);
+  const [sampleRecords, wsIndex] = await Promise.all([
+    sampleIds.length && env.MEDIA ? cropItems(env, sampleIds, { ctx }) : Promise.resolve([]),
+    opts && 'wsIndex' in opts ? Promise.resolve(opts.wsIndex ?? null) : workingSet().catch(() => null),
+  ]);
+
   const sampleMap = new Map<string, UnencodedSample>();
-  if (sampleIds.length && env.MEDIA) {
-    const records = await cropItems(env, sampleIds, { ctx });
-    for (const rec of records) {
-      sampleMap.set(rec.id, {
-        id: rec.id,
-        image: typeof rec.image === 'string' && rec.image ? rec.image : null,
-        document: typeof rec.document === 'string' ? rec.document : '',
-        title: typeof rec.book_title === 'string' && rec.book_title
-          ? rec.book_title
-          : typeof rec.title === 'string' && rec.title
-            ? rec.title
-            : null,
-        page_id: typeof rec.page_id === 'string' ? rec.page_id : '',
-        line_id: typeof rec.line_id === 'string' && rec.line_id ? rec.line_id : null,
-        state: typeof rec.state === 'string' ? rec.state : null,
-        year: typeof rec.year === 'number' ? rec.year : null,
-        tone: rec.tone ?? null,
-        box: rec.box ?? null,
-      });
-    }
+  for (const rec of sampleRecords) {
+    sampleMap.set(rec.id, {
+      id: rec.id,
+      image: typeof rec.image === 'string' && rec.image ? rec.image : null,
+      document: typeof rec.document === 'string' ? rec.document : '',
+      title: typeof rec.book_title === 'string' && rec.book_title
+        ? rec.book_title
+        : typeof rec.title === 'string' && rec.title
+          ? rec.title
+          : null,
+      page_id: typeof rec.page_id === 'string' ? rec.page_id : '',
+      line_id: typeof rec.line_id === 'string' && rec.line_id ? rec.line_id : null,
+      state: typeof rec.state === 'string' ? rec.state : null,
+      year: typeof rec.year === 'number' ? rec.year : null,
+      tone: rec.tone ?? null,
+      box: rec.box ?? null,
+    });
   }
 
   const items: UnencodedItem[] = matched.map(m => {
     const pid = publicId(m.sample_id);
     return {
       ids: m.ids,
+      normalized_ids: m.normalized_ids,
       code_point: cp(m.ids),
       grapheme: m.grapheme,
       total_count: m.total_count,
       checked_count: m.checked_count,
+      irg: irgRefsFor(wsIndex, m.ids, m.normalized_ids),
       sample: sampleMap.get(pid) ?? {
         id: pid,
         image: null,
