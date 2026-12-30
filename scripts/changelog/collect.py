@@ -306,7 +306,8 @@ WITHHELD_WORDS_RE = re.compile(
 )
 # Home folders, chat account IDs and mail addresses.
 PRIVATE_TEXT_RE = re.compile(
-    r"[/\\](?:home|Users)[/\\]\w+|@[\w.=/-]+:[\w-]+(?:\.[\w-]+)+|\b[\w.+-]+@[\w-]+(?:\.[a-z]{2,})+"
+    r"[/\\](?:home|Users)[/\\]\w+|(?<![\w/\\])[/\\]root(?:[/\\]|(?=\s|$))|(?<![\w/\\])~(?:\w+)?[/\\]"
+    r"|@[\w.=/-]+:[\w-]+(?:\.[\w-]+)*|\b[\w.+-]+@[\w-]+(?:\.[a-z]{2,})+"
     r"|\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b",
     re.IGNORECASE,
 )

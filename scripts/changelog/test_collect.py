@@ -404,6 +404,18 @@ def test_account_ids_are_private_text():
     assert collect.is_withheld(entry, {"p#1": False})
 
 
+def test_root_tilde_home_paths_and_single_label_matrix_ids_are_withheld():
+    for text in (
+        "Read /root/.config/secret.toml",
+        "Read ~/notes/draft.md",
+        "Read ~alice/.ssh/id_ed25519",
+        "Reported by @alice:matrix",
+    ):
+        assert collect.is_withheld({"id": "p#1", "title": text}, {"p#1": False})
+        assert collect.is_withheld({"id": "p#1", "title": "Fix bug", "summary": text}, {"p#1": False})
+    assert not collect.is_withheld({"id": "p#1", "title": "Roughly ~100 crops updated"}, {"p#1": False})
+
+
 def test_the_type_of_a_change_counts_and_a_decision_outlives_grouping(monkeypatch, tmp_path):
     import json
 
