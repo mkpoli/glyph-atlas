@@ -3001,7 +3001,9 @@ describe('published sources coverage and 四部 categorization', () => {
       ['rare-compendium', 'corpora', 'published'],
       ['ndl', 'collections', 'published'],
       ['daio-kokushi-goroku', 'miscellanies', 'published'],
-      ['ancientdoc-chuci', 'anthologies', 'published'],
+      ['ancientdoc-chuci:chuci-zhuzhu', 'anthologies', 'published'],
+      ['ancientdoc-chuci:chuci-jizhu', 'anthologies', 'published'],
+      ['ancientdoc-chuci:chuci-xinzhu', 'anthologies', 'published'],
       ['ancientdoc-bieji', 'collections', 'published'],
       ['ancientdoc-zongji', 'anthologies', 'published'],
       ['ancientdoc-shiwenping', 'criticism', 'published'],
@@ -3012,7 +3014,10 @@ describe('published sources coverage and 四部 categorization', () => {
       ['ancientdoc-rujia', 'miscellanies', 'published'],
       ['ancientdoc-bingjia', 'miscellanies', 'published'],
       ['ancientdoc-zajia', 'miscellanies', 'published'],
-      ['ancientdoc-leishu', 'miscellanies', 'published'],
+      ['ancientdoc-leishu:yiwenleiju', 'miscellanies', 'published'],
+      ['ancientdoc-leishu:cefuyuangui', 'miscellanies', 'published'],
+      ['ancientdoc-leishu:yuhaizuan', 'miscellanies', 'published'],
+      ['ancientdoc-leishu:boyabeikao', 'miscellanies', 'published'],
       ['ancientdoc-pulu', 'miscellanies', 'published'],
       ['ancientdoc-xiaoshuo', 'miscellanies', 'published'],
     ]
@@ -3021,6 +3026,36 @@ describe('published sources coverage and 四部 categorization', () => {
       expect(hit, `missing source ${src}`).toBeTruthy()
       expect(hit.stage).toBe(stage)
       expect(hit.ed.status).toBe(status)
+    }
+  })
+
+  test('lists verified Harvard-Yenching editions for ancientdoc-chuci and ancientdoc-leishu (#3620)', () => {
+    const bySource = new Map()
+    for (const stage of STAGES) {
+      for (const work of stage.works) {
+        for (const ed of work.editions ?? []) {
+          if (ed.source) bySource.set(ed.source, { stage: stage.key, work, ed })
+        }
+      }
+    }
+    const verified = [
+      ['ancientdoc-chuci:chuci-zhuzhu', '楚辭章句', '1465/1620', 'T 5240 1133', '990077790690203941'],
+      ['ancientdoc-chuci:chuci-jizhu', '楚辭集註', '1465/1620', 'T 5240 2943', '990077794380203941'],
+      ['ancientdoc-chuci:chuci-xinzhu', '楚辭新註', '1738', 'T 5240 7724', '990080703310203941'],
+      ['ancientdoc-leishu:yiwenleiju', '藝文類聚', '1527/1528', 'T 9296 7870', '990079059000203941'],
+      ['ancientdoc-leishu:cefuyuangui', '冊府元龜', '1754', 'T 9297 1184', '990080842120203941'],
+      ['ancientdoc-leishu:yuhaizuan', '玉海纂', '1647?', 'T 9297 1100.7', '990080845150203941'],
+      ['ancientdoc-leishu:boyabeikao', '博雅備考', '1726?', 'T 9155 1301', '990080818550203941'],
+    ]
+    for (const [src, title, year, shelf, hollis] of verified) {
+      const hit = bySource.get(src)
+      expect(hit, `missing ${src}`).toBeTruthy()
+      expect(hit.work.title).toBe(title)
+      expect(hit.ed.year).toBe(year)
+      expect(hit.ed.edition).toContain(shelf)
+      expect(hit.ed.edition).not.toContain('AncientDoc 哈佛藏刻本')
+      expect(hit.ed.href).toMatch(/^https:\/\/nrs\.lib\.harvard\.edu\/URN-3:FHCL:\d+$/)
+      expect((hit.ed.sources ?? []).join(' ')).toContain(hollis)
     }
   })
 })
@@ -3283,5 +3318,126 @@ describe('皇明經世實用編', () => {
     expect(edition.iiif).toContain('/4406867/')
     const published = [{ key: 'institutions', works: [{ ...work, editions: [{ ...edition, status: 'published' }] }] }]
     expect(detailedTally(published).works.published).toBe(0)
+  })
+})
+
+describe('春秋左傳 NLC 宋刻本 and live submission overrides (#3622)', () => {
+  const ZHSY_URL = 'https://commons.wikimedia.org/wiki/File:ZHSY000042_%E6%98%A5%E7%A7%8B%E7%B6%93%E5%82%B3%E9%9B%86%E8%A7%A3%E4%B8%89%E5%8D%81%E5%8D%B7_%28%E6%99%89%29%E6%9D%9C%E9%A0%90_%E6%92%B0%28%E5%94%90%29%E9%99%B8%E5%BE%B7%E6%98%8E_%E9%87%8B%E6%96%87_%E5%AE%8B%E5%88%BB%E6%9C%AC.pdf'
+  const NLC_URL = 'https://guji.nlc.cn/resource/resourceDetail?id=1011115&type=ziyuan'
+  const liveSubmission = {
+    id: '889c0229-29e6-4437-8be4-565ce35fdddc',
+    manifest_url: ZHSY_URL,
+    canonical_url: ZHSY_URL,
+    source_url: ZHSY_URL,
+    title: '春秋左傳',
+    edition: '宋刻本',
+    holder: '中國國家圖書館（中華再造善本影印）',
+    stage: 'classics',
+    status: 'planned',
+    note: '杜預集解、陸德明釋文，三十卷，764 頁',
+    created_at: '2026-12-19T06:03:34.167Z',
+    credit: { name: '千千结' },
+  }
+
+  test('lists the verified NLC 1011115 Song edition and deduplicates the ZHSY000042 submission', () => {
+    const merged = mergeSubmissions(STAGES, [liveSubmission])
+    const work = merged.find(s => s.key === 'classics').works.find(w => w.title === '春秋左傳')
+    const song = work.editions.filter(e => e.edition.includes('宋刻本'))
+    expect(song).toHaveLength(1)
+    expect(song[0].href).toBe(NLC_URL)
+    expect(song[0].holder).toBe('中國國家圖書館')
+    expect(song[0].edition).toContain('08641')
+    expect(song[0].brief).toContain('09926')
+    expect(song[0].year).toBe('960/1279')
+  })
+
+  test('applies post-creation edition delete and patch overrides to live submissions', () => {
+    const overrides = [
+      {
+        target_type: 'edition',
+        work_title: '春秋左傳',
+        edition_match: '宋刻本',
+        op: 'delete',
+        patch: {},
+        updated_at: '2026-12-30T04:38:42.303Z',
+      },
+      {
+        target_type: 'edition',
+        work_title: '春秋左傳',
+        edition_match: '',
+        op: 'add_edition',
+        patch: {
+          edition: '宋刻本（三十卷，附《春秋總要》一卷，三十冊）',
+          holder: '中國國家圖書館',
+          href: NLC_URL,
+          brief: '國家珍貴古籍名錄號09926；索書號08641。',
+          credit: '千千结',
+          status: 'planned',
+        },
+        updated_at: '2026-12-30T04:56:20.676Z',
+      },
+    ]
+    const merged = mergeSubmissions(STAGES, [liveSubmission], null, overrides)
+    const work = merged.find(s => s.key === 'classics').works.find(w => w.title === '春秋左傳')
+    const song = work.editions.filter(e => e.edition.includes('宋刻本'))
+    expect(song).toHaveLength(1)
+    expect(song[0].href).toBe(NLC_URL)
+    expect(song[0].holder).toBe('中國國家圖書館')
+    expect(work.editions.some(e => e.holder.includes('中華再造善本影印'))).toBe(false)
+  })
+
+  test('patches live submissions when a newer edition patch override matches, and ignores older deletes', () => {
+    const sub = {
+      ...liveSubmission,
+      id: 'sub-2',
+      manifest_url: 'https://example.org/unknown-book',
+      canonical_url: 'https://example.org/unknown-book',
+      source_url: 'https://example.org/unknown-book',
+      created_at: '2026-12-30T05:00:00.000Z',
+      title: '未知古籍',
+      edition: '明刻本',
+    }
+    const merged = mergeSubmissions(STAGES, [sub], null, [
+      { target_type: 'edition', work_title: '未知古籍', edition_match: '明刻本', op: 'delete', patch: {}, updated_at: '2026-12-30T04:00:00.000Z' },
+      { target_type: 'edition', work_title: '未知古籍', edition_match: '明刻本', op: 'patch', patch: { holder: '中國國家圖書館', href: 'https://example.org/unknown-book-nlc' }, updated_at: '2026-12-30T06:00:00.000Z' },
+    ])
+    const work = merged.find(s => s.key === 'classics').works.find(w => w.title === '未知古籍')
+    expect(work.editions).toHaveLength(1)
+    expect(work.editions[0].holder).toBe('中國國家圖書館')
+    expect(work.editions[0].href).toBe('https://example.org/unknown-book-nlc')
+  })
+
+  test('preserves exact-match precedence over substring matches and deduplicates URL-patched submissions', () => {
+    const customStages = [{
+      key: 'classics',
+      works: [{
+        title: '甲書',
+        editions: [{ edition: '宋刻本', holder: 'Original', href: 'https://example.org/static', status: 'planned' }],
+      }],
+    }]
+    const sub = {
+      id: 'sub-3',
+      stage: 'classics',
+      title: '甲書',
+      edition: '覆宋刻本',
+      holder: 'Other',
+      source_url: 'https://example.org/live',
+      manifest_url: 'https://example.org/live',
+      canonical_url: 'https://example.org/live',
+      status: 'planned',
+      created_at: '2026-12-19T00:00:00.000Z',
+    }
+    // Exact-label patch for 宋刻本 must not bleed onto live 覆宋刻本.
+    const exactOnly = mergeSubmissions(customStages, [sub], null, [
+      { target_type: 'edition', work_title: '甲書', edition_match: '宋刻本', op: 'patch', patch: { holder: 'Changed' }, updated_at: '2026-12-30T00:00:00.000Z' },
+    ])
+    expect(exactOnly[0].works[0].editions.find(e => e.edition === '宋刻本').holder).toBe('Changed')
+    expect(exactOnly[0].works[0].editions.find(e => e.edition === '覆宋刻本').holder).toBe('Other')
+
+    // Patching a live submission's href to match an existing static edition deduplicates it.
+    const urlPatched = mergeSubmissions(customStages, [sub], null, [
+      { target_type: 'edition', work_title: '甲書', edition_match: '覆宋刻本', op: 'patch', patch: { href: 'https://example.org/static' }, updated_at: '2026-12-30T00:00:00.000Z' },
+    ])
+    expect(urlPatched[0].works[0].editions).toHaveLength(1)
   })
 })

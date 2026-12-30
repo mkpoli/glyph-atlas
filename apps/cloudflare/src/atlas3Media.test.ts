@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, it } from 'bun:test';
+import { beforeEach, describe, expect, it, setSystemTime, spyOn } from 'bun:test';
 import { gzipSync } from 'node:zlib';
 import { StorageUnavailable } from './busy';
-import { heldShards, mediaPlace, mediaResponse, rereadBudget, shardKey } from './atlas3Media';
+import { heldShards, isWithdrawn, mediaPlace, mediaResponse, rereadBudget, shardKey, withdrawnKey } from './atlas3Media';
 import worker from './index';
 
 // The Workers cache, as far as these reads use it.
@@ -45,12 +45,12 @@ describe('new-layout images', () => {
     expect(await mediaPlace(env, 'not-a-key')).toBeNull();
   });
 
-  it('serve the bytes immutable under their key, and answer a matching ETag with 304', async () => {
+  it('serve the bytes under their key, asked for again after a day, and answer a matching ETag with 304', async () => {
     const { env, key, ctx, waits } = setup();
     const url = `https://glyphatlas.org/atlas/media/${key}.webp`;
     const response = (await mediaResponse(env, new Request(url), key, ctx))!;
     expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([8, 9, 10, 11]);
-    expect(response.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+    expect(response.headers.get('cache-control')).toBe('public, max-age=86400');
     expect(response.headers.get('etag')).toBe(`"${key}"`);
     await Promise.all(waits);
     edge.delete(url);
@@ -259,13 +259,13 @@ describe('the image route', () => {
   const get = (env: Env, ctx: ExecutionContext, key: string, headers: HeadersInit = {}) =>
     worker.fetch(new Request(`https://glyphatlas.org/atlas/media/${key}.webp`, { headers }), env, ctx);
 
-  it('serves a mapped image immutable under its key, with its content type', async () => {
+  it('serves a mapped image under its key, with its content type', async () => {
     const { env, key, png, ctx, waits } = setup();
     const response = await get(env, ctx, key);
     expect(response.status).toBe(200);
     expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([8, 9, 10, 11]);
     expect(Object.fromEntries(response.headers)).toMatchObject({ 'content-type': 'image/webp', 'content-length': '4',
-      'cache-control': 'public, max-age=31536000, immutable', 'etag': `"${key}"`, 'x-content-type-options': 'nosniff' });
+      'cache-control': 'public, max-age=86400', 'etag': `"${key}"`, 'x-content-type-options': 'nosniff' });
     expect((await get(env, ctx, png)).headers.get('content-type')).toBe('image/png');
     await Promise.all(waits);
     expect(edge.has(`https://glyphatlas.org/atlas/media/${key}.webp`)).toBe(true);
@@ -325,5 +325,112 @@ describe('the image route', () => {
       expect(response.headers.get('retry-after')).toBe('5');
       expect(await response.json()).toEqual({ detail: 'Storage is unavailable. Try again in a moment.', code: 'busy' });
     }
+  });
+});
+
+describe('withdrawn images', () => {
+  const url = (key: string) => `https://glyphatlas.org/atlas/media/${key}.webp`;
+  const zipped = (value: unknown) => gzipSync(JSON.stringify(value));
+  const digits = (key: string) => parseInt(key.slice(1, 9), 16);
+  // The list is held per isolate, so each test starts an hour after the one before, and all after the tests above.
+  let clock = Date.now() + 10 * 86_400_000;
+  beforeEach(() => { clock += 3_600_000; setSystemTime(new Date(clock)); });
+  const later = (seconds: number) => { clock += seconds * 1000; setSystemTime(new Date(clock)); };
+
+  function site() {
+    const at = setup();
+    const list = (keys: string[]) => at.objects.set(withdrawnKey(at.key), zipped({ keys: keys.map(digits).sort((a, b) => a - b) }));
+    list([]);
+    const ask = async (key: string, headers = {}) => {
+      const response = (await mediaResponse(at.env, new Request(url(key), { headers }), key, at.ctx))!;
+      await response.clone().arrayBuffer();
+      await Promise.all(at.waits);
+      return response;
+    };
+    const unmap = () => at.objects.set(shardKey(at.key), zipped({ objects: ['packs/p.bin'], keys: { ['b'.repeat(61)]: [0, 16, 2, 'image/png'] } }));
+    return { ...at, list, ask, unmap };
+  }
+
+  it('stop within five minutes although Cloudflare holds the image and an old map', async () => {
+    const { key, png, list, ask, unmap } = site();
+    expect((await ask(key)).status).toBe(200);
+    expect(edge.get(url(key))!.headers.get('cache-control')).toBe('public, max-age=31536000');
+    unmap(); list([key]);
+    // Both copies would still answer: this is what went on before.
+    expect((await ask(key)).status).toBe(200);
+    later(301);
+    expect(edge.get(url(key))!.status).toBe(200);
+    expect((await ask(key)).status).toBe(404);
+    // A browser that holds the image and asks again is told it is gone; its neighbour is served as ever.
+    expect((await ask(key, { 'if-none-match': `"${key}"` })).status).toBe(404);
+    expect((await ask(png)).status).toBe(200);
+  });
+
+  it('are asked of R2 once in five minutes, and served again once they come back', async () => {
+    const { key, objects, reads, list, ask, unmap } = site();
+    const mapped = objects.get(shardKey(key))!;
+    unmap(); list([key]);
+    expect((await ask(key)).status).toBe(404);
+    const before = reads.length;
+    expect((await ask(key)).status).toBe(404);
+    expect(reads.length).toBe(before);
+    objects.set(shardKey(key), mapped);
+    later(301); edge.delete(`${url(key)}?listed`);
+    const back = await ask(key);
+    expect(back.status).toBe(200);
+    expect(back.headers.get('cache-control')).toBe('public, max-age=300');
+  });
+
+  it('give a browser its whole day, however long Cloudflare has held the image', async () => {
+    const { key, ask } = site();
+    await ask(key);
+    edge.get(url(key))!.headers.set('age', '9000000');
+    const held = await ask(key);
+    expect(held.headers.get('age')).toBeNull();
+    expect(held.headers.get('cache-control')).toBe('public, max-age=86400');
+  });
+
+  it('keep a list read well when a read beside it fails, and warn once for a page of images', async () => {
+    const warned = spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const { env, key, objects, list } = site(), name = withdrawnKey(key), get = env.MEDIA.get;
+      list([key]);
+      let calls = 0;
+      (env.MEDIA as any).get = async (asked: string) => {
+        if (asked === name && calls++ === 0) { await new Promise(done => setTimeout(done, 5)); throw new Error('R2 is unavailable'); }
+        return (get as any)(asked);
+      };
+      expect(await Promise.all([isWithdrawn(env, key), isWithdrawn(env, key)])).toEqual([true, true]);
+      expect(await isWithdrawn(env, key)).toBe(true);
+      expect(warned).toHaveBeenCalledTimes(0);
+      objects.delete(name); edge.clear(); later(301);
+      expect(await Promise.all(Array.from({ length: 50 }, () => isWithdrawn(env, key)))).not.toContain(false);
+      expect(warned).toHaveBeenCalledTimes(1);
+    } finally { warned.mockRestore(); }
+  });
+
+  it('serve an image that only shares the listed digits', async () => {
+    const { key, list, ask } = site();
+    list([key.slice(0, 9) + '0'.repeat(55)]);
+    expect((await ask(key)).status).toBe(200);
+  });
+
+  it('serve without the list and warn when it cannot be read, or keep to the last one', async () => {
+    const warned = spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const { env, key, objects, failing, list, ask, unmap } = site(), name = withdrawnKey(key);
+      failing.add(name);
+      expect((await ask(key)).status).toBe(200);
+      expect(warned).toHaveBeenCalledTimes(1);
+      await ask(key);
+      expect(warned).toHaveBeenCalledTimes(1);
+      failing.clear(); unmap(); list([key]); later(31);
+      expect((await ask(key)).status).toBe(404);
+      for (const broken of [() => failing.add(name), () => { failing.clear(); objects.delete(name); }, () => objects.set(name, zipped({}))]) {
+        broken(); edge.delete(`https://glyphatlas.org/_shards/${name}`); later(301);
+        expect(await isWithdrawn(env, key)).toBe(true);
+      }
+      expect(warned).toHaveBeenCalledTimes(4);
+    } finally { warned.mockRestore(); setSystemTime(); }
   });
 });

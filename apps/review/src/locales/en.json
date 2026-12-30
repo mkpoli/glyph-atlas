@@ -852,6 +852,8 @@
   "feedback.title": "Send feedback",
   "footer.code": "Code: {license}",
   "footer.data": "Open data: records and annotations under {license}",
+  "footer.friend.openGuji": "Open Guji",
+  "footer.friends": "Related sites",
   "footer.images": "Images and texts keep their sources’ terms, shown with each crop",
   "footer.privacy": "Privacy",
   "form.add": "Add a form",

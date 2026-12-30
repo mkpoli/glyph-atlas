@@ -827,6 +827,8 @@
   "feedback.title": "Gửi góp ý",
   "footer.code": "Mã nguồn: {license}",
   "footer.data": "Dữ liệu mở: bản ghi và chú giải theo {license}",
+  "footer.friend.openGuji": "Open Guji",
+  "footer.friends": "Liên kết",
   "footer.images": "Ảnh và văn bản giữ nguyên điều kiện của nguồn, ghi kèm mỗi vùng cắt",
   "footer.privacy": "Quyền riêng tư",
   "form.add": "Thêm dạng chữ",

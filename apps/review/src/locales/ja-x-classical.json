@@ -834,6 +834,8 @@
   "feedback.title": "意見を送る",
   "footer.code": "符號：{license}",
   "footer.data": "公開ノ資料：記錄及ビ注釋ハ{license}",
+  "footer.friend.openGuji": "開源古籍（Open Guji）",
+  "footer.friends": "關聯網站",
   "footer.images": "畫像及ビ本文ハ各出典ノ條件ニ從フ（截片每ニ示ス）",
   "footer.privacy": "ぷらいばしー",
   "form.add": "字形ヲ加フ",
