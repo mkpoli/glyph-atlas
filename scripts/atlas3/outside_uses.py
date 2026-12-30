@@ -96,7 +96,11 @@ def shown_elsewhere(sites: dict[str, str] = SITES, read: Callable[[str], bytes] 
 
 
 def check_current(shown: dict[str, Shown], read: Callable[[str], bytes] = fetch) -> None:
-    """Stop when a site has handed over another list since `shown` was read."""
+    """Stop when a site has handed over another list since `shown` was read, or no longer serves that one.
+
+    A site withdraws its list before it changes its data and names the next one only once the new release is
+    live. In between, the release mark still names the withdrawn list.
+    """
     for site, held in shown.items():
         try:
             mark = live_mark(site, held.base, read)[1]
@@ -104,3 +108,9 @@ def check_current(shown: dict[str, Shown], read: Callable[[str], bytes] = fetch)
             sys.exit(f"{error}; nothing more may be removed")
         if mark != held.mark:
             sys.exit(f"{site}: another list of images went live meanwhile; nothing more may be removed")
+        try:
+            raw = read(held.base + held.mark["path"])
+        except (urllib.error.URLError, OSError) as error:
+            sys.exit(f"{site}: the list of images was withdrawn meanwhile ({error}); nothing more may be removed")
+        if hashlib.sha256(raw).hexdigest() != held.mark["sha256"]:
+            sys.exit(f"{site}: the list of images is served with other contents; nothing more may be removed")

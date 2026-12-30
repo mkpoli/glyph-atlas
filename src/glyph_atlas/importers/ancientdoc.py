@@ -40,6 +40,7 @@ from ..schema import (
     Box,
     Classification,
     Confidence,
+    Dating,
     Document,
     Licence,
     Line,
@@ -522,16 +523,25 @@ def import_ancientdoc(
         doc_id = f"{source_id}:{short_id}"
         title = str(wmeta.get("title") or f"{book_name}（AncientDoc）")
 
+        doc_refs: dict[str, str] = {source_id: book_name, "dataset": DATASET_URL}
+        if wmeta.get("hollis"):
+            doc_refs["hollis"] = str(wmeta["hollis"])
+        if wmeta.get("url"):
+            doc_refs["catalogue"] = str(wmeta["url"])
+        dating = [Dating(**entry) for entry in (wmeta.get("dating") or [])]
+
         documents.append(
             Document(
                 id=doc_id,
                 title=title,
-                source_refs={source_id: book_name, "dataset": DATASET_URL},
+                source_refs=doc_refs,
                 holder=str(source.get("holder") or "Harvard-Yenching Library / ByteDance AncientDoc"),
+                shelfmark=str(wmeta["shelfmark"]) if wmeta.get("shelfmark") else None,
                 production=str(source.get("production") or "printed/woodblock"),
                 origin=str(source.get("origin") or "china"),
                 genre=list(wmeta.get("genre") or source.get("genre") or ["literature"]),
                 text_register=Register(source.get("register") or "kanbun"),
+                dating=dating,
                 image_kind="flat-reproduction",
                 image_rights=rights,
                 text_rights=rights,

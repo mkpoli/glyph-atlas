@@ -54,6 +54,7 @@ describe('corpusPages', () => {
             photo,
             source_url: 'https://nlc.example/view/2',
             units: [[42, 10, 20, 30, 40, 'l1']],
+            others: [[77, 50, 60, 30, 40, null]],
           },
           {
             id: 'nlc:demo:p3',
@@ -85,6 +86,8 @@ describe('corpusPages', () => {
     const found = await corpusPageByKey(env, 'nlc:demo:p2');
     expect(found).not.toBeNull();
     expect(found?.page.photo).toBe(photo);
+    expect(found?.page.units.map(unit => unit[0])).toEqual([42, 77]);
+    expect(book?.pages[1].units.map(unit => unit[0])).toEqual([42]);
     expect(found?.previous).toBe('nlc:demo:p1');
     expect(found?.next).toBe('nlc:demo:p3');
   });

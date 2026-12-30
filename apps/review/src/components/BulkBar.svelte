@@ -6,6 +6,7 @@
   // character's page, for a selection whose crops share a grapheme, and for the character last found in the
   // search (`onfind`), that card's forms (`choices`) are offered as the character to give, unsearched, with
   // sort (Most crops / By IDS / By structure) and optional grouping by structure.
+  import { untrack } from 'svelte'
   import CharacterSearch from './CharacterSearch.svelte'
   import IdsPick from './IdsPick.svelte'
   import IdsLabel from './IdsLabel.svelte'
@@ -28,6 +29,13 @@
     onconfirm, onblank = null, onapply, onapplyconfirm, onunknown = null, onfind = null, onselectall, onclear, onleave, onundo, onopen, ondismiss } = $props()
   const id = $props.id()
   let query = $state('')
+  // A character the page lets go of leaves the search box too; what a person is typing stays.
+  let held = ''
+  $effect(() => {
+    const now = target
+    untrack(() => { if (!now && held && query === held) query = '' })
+    held = now
+  })
   const VALID_SORTS = new Set(['crops', 'ids', 'structure'])
   const savedSort = stored('atlas.bulkSort', 'crops')
   let choiceSort = $state(VALID_SORTS.has(savedSort) ? savedSort : 'crops')

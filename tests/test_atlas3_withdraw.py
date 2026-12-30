@@ -171,16 +171,16 @@ def test_the_image_map_changes_only_in_a_run_that_is_pending(layout, withdraw, m
     run(publish, monkeypatch, path, "--dry-run")
     deliver = publish.deliver
 
-    def stop(*_args):
+    def stop(*_args, **_options):
         sys.exit("stopped")
     monkeypatch.setattr(publish, "deliver", stop)
     with pytest.raises(SystemExit, match="stopped"):
         run(publish, monkeypatch, path)
     assert not (root / "out" / "media" / "unsent").exists()
     assert set(json.loads(gzip.decompress((root / "out" / "media" / f"{k1[:3]}.json.gz").read_bytes()))["keys"]) == {k1[3:]}
-    # The next publish finishes the pending run, and the keys go then.
+    # The next publish of the catalogue finishes the pending run, and the keys go then.
     monkeypatch.setattr(publish, "deliver", deliver)
-    run(publish, monkeypatch, write(withdraw, monkeypatch, tmp_path / "again.sqlite"))
+    run(publish, monkeypatch, path)
     assert json.loads(gzip.decompress((root / "out" / "media" / f"{k1[:3]}.json.gz").read_bytes()))["keys"] == {}
 
 
@@ -269,6 +269,38 @@ def test_a_photograph_a_page_stops_naming_leaves_the_map_unless_another_page_sho
     photographed(root, publish, remote, monkeypatch, tmp_path / "c.sqlite", {"hl:p1": media_url("fo3"), "hl:p2": None})
     assert "photo" not in facts_of(root, "hl:p2")
     assert not mapped(root, "fo1") and mapped(root, "fo3")
+
+
+def test_a_page_published_for_its_picture_keeps_it_until_its_document_is_withdrawn(photos, withdraw, monkeypatch, tmp_path):
+    root, publish, remote = photos
+    path = catalogue(tmp_path / "ms.sqlite", [])
+    db = sqlite3.connect(path)
+    db.execute("CREATE TABLE pages(id, document, data)")
+    db.execute("INSERT INTO pages VALUES('ms:1', 'ms', ?)", (json.dumps({"page_number": 1, "page_only": True, "photo": media_url("fo1")}),))
+    db.commit()
+    db.close()
+    run(publish, monkeypatch, path)
+    assert facts_of(root, "ms:1")["photo"] == media_url("fo1") and mapped(root, "fo1")
+    # A crop cut later joins the page, whose own facts no longer say so, and leaves it again.
+    box = {"x": 0, "y": 0, "w": 10, "h": 10}
+    for name, origin in (("cut", "local"), ("gone", "retired")):
+        row = list(unit("ms:1:a", "ms:1", box))
+        row[UNITS.index("document")], row[UNITS.index("origin")] = "ms", origin
+        row[-1] = json.dumps({**json.loads(row[-1]), "image": media_url("fo2")})
+        db = sqlite3.connect(catalogue(tmp_path / f"{name}.sqlite", [tuple(row)]))
+        db.execute("CREATE TABLE pages(id, document, data)")
+        if origin == "local":
+            db.execute("INSERT INTO pages VALUES('ms:1', 'ms', ?)", (json.dumps({"page_number": 1, "photo": media_url("fo1")}),))
+        db.commit()
+        db.close()
+        run(publish, monkeypatch, tmp_path / f"{name}.sqlite")
+        assert facts_of(root, "ms:1")["photo"] == media_url("fo1") and mapped(root, "fo1")
+    monkeypatch.setattr(withdrawn, "documents", lambda: frozenset({"ms"}))
+    run(publish, monkeypatch, write(withdraw, monkeypatch, tmp_path / "w.sqlite"))
+    assert facts_of(root, "ms:1") is None and not mapped(root, "fo1")
+    remote.uploaded.clear()
+    run(publish, monkeypatch, tmp_path / "w.sqlite")
+    assert remote.uploaded == []
 
 
 def test_a_page_with_no_live_crop_left_gives_up_its_photograph(photos, monkeypatch, tmp_path):
@@ -363,3 +395,33 @@ def test_a_site_that_cannot_be_read_is_unknown_and_the_report_stops_at_twenty(mo
     err = capsys.readouterr().err
     assert len(lines) == 25 and err.count("/atlas/media/") == 20 and "and 5 more" in err
     assert "book:0 (13), book:1 (12)" in err
+def listed(root):
+    return {key for path in (root / "out" / "withdrawn").glob("*.json.gz") for key in
+            ((path.name[0], number) for number in json.loads(gzip.decompress(path.read_bytes()))["keys"])}
+
+
+def test_a_withdrawal_lists_its_images_for_the_worker_and_goes_on_when_that_fails(layout, withdraw, monkeypatch, tmp_path, capsys):  # noqa: F811
+    root, publish, remote = layout
+    digits = {(k[0], int(k[1:9], 16)) for k in map(media_key, ("ex:a1", "ex:a2", "ex:b1"))}
+
+    def upload(files, prefix=publish.BUNDLE_PREFIX):
+        if prefix == publish.withdrawn_list.PREFIX:
+            sys.exit("no connection")
+        remote.upload(files, prefix)
+    monkeypatch.setattr(publish, "upload", upload)
+    # An earlier publish's images are taken along, a dry run's are not.
+    for name, line in (("20250101T000000Z-old", "media merged"), ("20250102T000000Z-dry", "dry run")):
+        folder = root / "out" / "publish" / name
+        folder.mkdir(parents=True)
+        (folder / "journal").write_text(line + "\n")
+        (folder / "unmapped.json").write_text(json.dumps([("e" if line == "dry run" else "d") * 64]))
+    run(publish, monkeypatch, write(withdraw, monkeypatch, tmp_path / "w.sqlite"))
+    assert ids(root)["ex:a1"] not in crops(remote)
+    assert "WARNING: the list of withdrawn images was not sent" in capsys.readouterr().err
+    assert listed(root) == digits | {("d", 0xdddddddd)}
+    # The next publish sends all sixteen parts, and after that only what changes.
+    publish.withdrawn_list.publish(root / "out", remote.upload)
+    assert len([name for name in remote.uploaded if len(name) == len("0.json.gz")]) == 16
+    sent = list(remote.uploaded)
+    publish.withdrawn_list.publish(root / "out", remote.upload)
+    assert remote.uploaded == sent

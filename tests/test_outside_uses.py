@@ -38,13 +38,23 @@ def test_the_list_of_the_live_release_is_read():
 
 
 def test_a_release_with_the_same_list_changes_nothing_and_another_list_stops():
-    held = shown(release())
-    again = json.loads(release()["https://x/build.json"]) | {"commit": "d" * 40}
-    outside_uses.check_current(held, reader({"https://x/build.json": json.dumps(again).encode()}))
+    files = release()
+    held = shown(files)
+    again = json.loads(files["https://x/build.json"]) | {"commit": "d" * 40}
+    outside_uses.check_current(held, reader(files | {"https://x/build.json": json.dumps(again).encode()}))
     with pytest.raises(SystemExit, match="another list"):
         outside_uses.check_current(held, reader(release(["a" * 64])))
     with pytest.raises(SystemExit, match="cannot be read"):
         outside_uses.check_current(held, reader({}))
+
+
+def test_a_list_withdrawn_or_replaced_while_the_release_mark_stands_stops():
+    files = release()
+    held, mark, listed = shown(files), "https://x/build.json", "https://x/atlas-images.txt.gz"
+    with pytest.raises(SystemExit, match="withdrawn meanwhile"):
+        outside_uses.check_current(held, reader({mark: files[mark]}))
+    with pytest.raises(SystemExit, match="other contents"):
+        outside_uses.check_current(held, reader(files | {listed: b"<!doctype html>"}))
 
 
 @pytest.mark.parametrize(("files", "message"), [

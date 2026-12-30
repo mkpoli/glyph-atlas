@@ -18,6 +18,7 @@
   import { idsPattern, isOpenPattern } from '$worker/idsPattern.ts'
   import PeriodFilter from '../components/PeriodFilter.svelte'
   import { FINE_STYLES, fineStyleOf, matchesStyleFilter, parseStyleParam, styleGroupsOf, styleRank, styleWholeGroups } from '../lib/style.js'
+  import { REVIEWED_COOKIE, sendReviewedChoice } from '../lib/reviewedFilter.js'
   import { isUnassigned, selectionChars, writtenLabel, visualGroup, matchesVisualGroup, graphemeChar, claimedGrapheme, kanaFolded, UNRESOLVED } from '../lib/identity.js'
   import { UNKNOWN_LAYERS, unknownLayerLabel, isUnknownLayer, matchesLayerFilter } from '../lib/unknownStates.js'
   import { categoryOf } from '../../../cloudflare/src/category.ts'
@@ -33,7 +34,7 @@
   import IdsLabel from '../components/IdsLabel.svelte'
   import FormText from '../components/FormText.svelte'
   import { standing } from '../lib/structures.js'
-  import { cardForms, sharedForms } from '../lib/bulkForms.js'
+  import { cardForms, sharedForms, withLastChoice } from '../lib/bulkForms.js'
   import { cropForm, cropStructureNames, groupCropsByStructure } from '../lib/structureCrops.js'
   import { groupByJibo, jiboStructureMap } from '../lib/kanaJibo.js'
   import WorkFilter from '../components/WorkFilter.svelte'
@@ -239,7 +240,7 @@
   // Crops already reviewed (confirmed, flagged or hard to read) can be left out of the gallery, so what
   // still needs work is all there is to see and select; the choice is remembered. The Flagged view lists
   // only such crops, so it shows them all. A crop leaves as soon as it is reviewed.
-  let hideReviewed = $state(urlDisplay.reviewed ? urlDisplay.reviewed === 'hide' : stored('atlas.hideReviewed', false))
+  let hideReviewed = $state(urlDisplay.reviewed ? urlDisplay.reviewed === 'hide' : stored(REVIEWED_COOKIE, asked?.hideReviewed ?? false))
   // A pair or trigram is reviewed when every crop of its place is.
   const reviewed = item => item.origin === 'run' ? Boolean(item.crops?.length) && item.crops.every(reviewed)
     : (state => state === 'checked' || waiting(state))(tileState(item))
@@ -256,7 +257,7 @@
   const unreviewed = list => list.filter(item => !hidden(item))
   function toggleReviewed() {
     hideReviewed = !hideReviewed
-    remember('atlas.hideReviewed', hideReviewed)
+    remember(REVIEWED_COOKIE, hideReviewed); sendReviewedChoice(hideReviewed)
     if (hideReviewed) bookAutoLoads = new Map()
     if (!picked && !flagged) load()
     else showInAddress()
@@ -1680,7 +1681,22 @@
     return () => { live = false; clearTimeout(timer) }
   })
   const pickedRead = $derived(pickedForms?.code_point === picked?.code_point ? pickedForms : null)
-  const bulkChoices = $derived(bulkForms ? bulkForms.targets : picked ? pickedRead?.targets ?? cardTargets(picked) : [])
+  // The character and the style are chosen for one selection. A save, or a selection emptied, lets go of them, so the
+  // next crops are never given what the last ones were; the character stays one of the choices, to be chosen again.
+  let bulkLast = $state('')
+  function releaseChoice() {
+    if (bulkTarget) bulkLast = bulkTarget
+    bulkTarget = ''; bulkStyle = null; bulkBasis = ''
+  }
+  /** Run one of the bar's saves; the choice is released once it has saved something, and kept to try again otherwise. */
+  async function saving(save) {
+    const last = bulkDone
+    await save()
+    if (bulkDone && bulkDone !== last) releaseChoice()
+  }
+  const noneSelected = $derived(!selected.size && !bulkBusy)
+  $effect(() => { if (noneSelected) untrack(releaseChoice) })
+  const bulkChoices = $derived(withLastChoice(bulkForms ? bulkForms.targets : picked ? pickedRead?.targets ?? cardTargets(picked) : [], bulkLast))
   const bulkStructInfo = $derived(bulkForms ? bulkForms.structures : picked ? pickedRead?.structures ?? cardStructInfo : cardStructInfo)
   const bulkCardChar = $derived(bulkForms ? bulkForms.char : picked?.char ?? '')
   // Crops "Looks right" confirmed on this page: their tick says so, so they drop the empty select box until chosen again.
@@ -1811,14 +1827,9 @@
   }
   const writtenAs = item => item.written_character || item.label
   /** A tile after a correction, as it now stands. */
-  function correctedRecord(item, result) {
-    return { ...item, label: bulkTarget, char: bulkTarget, written_character: bulkTarget, identity_status: 'assigned',
+  function correctedRecord(item, result, target) {
+    return { ...item, label: target, char: target, written_character: target, identity_status: 'assigned',
       state: result?.state ?? 'checked', revision: result?.revision ?? item.revision + 1 }
-  }
-  /** A tile after a correction, or null when the correction takes it out of what this view shows. */
-  function corrected(item, result) {
-    const next = correctedRecord(item, result)
-    return (flagged && !waiting(next.state)) || !fitsGallery(next) ? null : next
   }
   /** Tiles changed (`null` takes one out of the gallery); `now` is each crop as it is, which a run's crops take. */
   function patch(change, now = change) {
@@ -1933,7 +1944,7 @@
       kept += (result.unchanged ?? []).length
       for (const item of part) if (byId[item.id]) {
         before[item.id] = item
-        const next = now[item.id] = correctedRecord(item, byId[item.id])
+        const next = now[item.id] = correctedRecord(item, byId[item.id], target)
         after[item.id] = (flagged && !waiting(next.state)) || !fitsGallery(next) ? null : next
       }
     }
@@ -2432,7 +2443,7 @@
    * address bar keeps what the view had moved on to; a link to the address the page was first loaded at
    * keeps that page, and with it this view. The view follows the address bar.
    */
-  function followAddress() {
+  function followAddress(hideUnlessNamed = false) {
     const { path } = delocalize(location.pathname)
     if (path + location.search === shownAddress() && !picking()) return
     const named = galleryPage(path), wanted = new URLSearchParams(location.search)
@@ -2450,7 +2461,8 @@
       }
     }
     let withheldChanged = false, reviewedChanged = false, reportedChanged = false
-    const nextReviewed = askedDisplay.reviewed === 'hide'
+    // An address opened without the option keeps the reader's choice; an entry gone Back to without it showed them all.
+    const nextReviewed = askedDisplay.reviewed ? askedDisplay.reviewed === 'hide' : hideUnlessNamed
     if (nextReviewed !== hideReviewed) { hideReviewed = nextReviewed; reviewedChanged = true }
     const nextReported = askedDisplay.reported === 'show'
     if (nextReported !== showReported) { showReported = nextReported; reportedChanged = true }
@@ -2506,7 +2518,7 @@
   // shuffle alone, and deals the same crops again; a read on its way is kept as not asked, and asked again.
   const HOME_PREVIEW_KEY = 'atlas.homePreview'
   let previewing = $state(false)
-  let growing = false, current = entry()
+  let growing = $state(false), current = entry()
   const capture = () => ({ data, items, error, refused, grapheme, work, layerG, layerSt, layerFm, ids, matched, flagged, showReported, seed, deal, orderedRows, query, filter, picked, expand, structure, form, local, corpus, visual, analysis,
     familyTotal, unassignedCount, corpusTotal, corpusFault, localAfter, corpusAfter, localAnswered, style, styled, dateOrder, bookSort, bookPer, galleryWork, galleryBooks, booksAfter,
     yearRange, decadeCounts, decadesFor: decadeCounts ? decadesFor : '', localStyles, corpusStyles, localStylesReviewed, corpusStylesReviewed, localStylesFlagged, corpusStylesFlagged, corpusAnswered, split, sample, sampleFault,
@@ -2535,7 +2547,7 @@
     countsAsked = back.countsAsked; runs = back.runs; runsFailed = back.runsFailed; runsFor = back.runsFor;
     runKind = back.runKind; homeRuns = back.homeRuns; scattered = back.scattered; scatteredFor = back.scatteredFor;
     charRuns = back.charRuns; charRunsFor = back.charRunsFor; confirmedHere = back.confirmedHere; if (back.roles) roles = back.roles; if (back.hideReviewed !== undefined) hideReviewed = back.hideReviewed;
-    selecting = back.selecting ?? false
+    selecting = back.selecting ?? false; releaseChoice()
     if (back.selected) setSelection(new Set(back.selected), new Map(back.selectedRecords ?? []))
     else clearSelection()
     loading = false; reach = untrack(() => display.length)
@@ -2557,7 +2569,13 @@
     current = entry()
     if (!addressed) return
     const view = navigation.type === 'popstate' ? keptView() : null
-    if (!view || view.partial || view.showWithheld !== showWithheld) { followAddress(); return }
+    if (!view || view.partial || view.showWithheld !== showWithheld) {
+      const linked = navigation.type !== 'popstate'
+      followAddress(linked && stored(REVIEWED_COOKIE, hideReviewed))
+      // The entry of a link then says what is shown, as the one the view opened on does.
+      if (linked && shownAddress().split('?')[0] === delocalize(location.pathname).path) showInAddress('replace')
+      return
+    }
     // Reads the view had on their way answer for what it showed before.
     requestId += 1; pickId += 1; runsRequest += 1; catalogueRequest?.abort()
     clearTimeout(searchTimer); choosing = false
@@ -2571,7 +2589,7 @@
   let wasInspecting = untrack(() => Boolean(page.state.inspect))
   $effect(() => {
     const inspecting = Boolean(page.state.inspect)
-    if (wasInspecting && !inspecting && addressed) followAddress()
+    if (wasInspecting && !inspecting && addressed) followAddress(untrack(() => hideReviewed))
     wasInspecting = inspecting
   })
   // A character's page, and the collection's when no search or filter narrows it, come without the
@@ -2602,6 +2620,9 @@
   onMount(() => { if (restored ? summarized(restored.data) : !opened && !(first && !first.result.categories?.length)) return; readSummary(); return () => summaryRequest?.abort() })
   // The crop count is read again every half minute while the tab is in view; a hidden tab waits.
   onMount(() => {
+    // A choice kept in this browser before the server could read it is sent along from now on.
+    const keptChoice = stored(REVIEWED_COOKIE, null)
+    if (keptChoice !== null) sendReviewedChoice(keptChoice)
     const redirected = !back && first ? openEmptyGrapheme(first.result) || openSplit(first.result) : false
     if (!collection) readCollection()
     if (!groupStats) readGroupStats()
@@ -2618,7 +2639,7 @@
       }
     }
     if (needsLoad) load()
-    if (addressed && !redirected) followAddress()
+    if (addressed && !redirected) followAddress(hideReviewed)
     const timer = setInterval(() => { if (!document.hidden) { readCollection(); readGroupStats() } }, 30000)
     return () => { closed = true; clearInterval(timer); clearTimeout(searchTimer); catalogueRequest?.abort() }
   })
@@ -2875,7 +2896,7 @@
       <div id={mobileFiltersId} class="toolbar-filters" class:mobile-folded={!mobileFiltersOpen}>
         <div class="deal-unit" role="group" aria-label={t('explore.browseOrder')}>
           {#if pageOrderable}<button type="button" class="shuffle list-order" aria-pressed={deal === 'page' && !unordered} title={t('explore.pageOrder.about')} onclick={() => deal !== 'page' && listIn('page')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M16 7v10M12 7v10M8 7v6"/></svg>{t('explore.order.page')}</button>{/if}
-          <button class="shuffle" onclick={shuffle} disabled={loading || Boolean(ids && !flagged)} aria-pressed={orderable || pageOrderable ? deal === 'random' || unordered : undefined} aria-label={t('explore.shuffle.aria')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h3c4 0 8 12 12 12h3M17 14l4 4-4 4M3 18h3c1.7 0 3.5-2.3 5-5M14 8c1.5-1.4 2.6-2 4-2h3M17 2l4 4-4 4"/></svg>{t('explore.shuffle')}</button>
+          <button class="shuffle" onclick={shuffle} disabled={loading && !growing || Boolean(ids && !flagged)} aria-pressed={orderable || pageOrderable ? deal === 'random' || unordered : undefined} aria-label={t('explore.shuffle.aria')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h3c4 0 8 12 12 12h3M17 14l4 4-4 4M3 18h3c1.7 0 3.5-2.3 5-5M14 8c1.5-1.4 2.6-2 4-2h3M17 2l4 4-4 4"/></svg>{t('explore.shuffle')}</button>
           {#if orderable}{#each CHARACTER_ORDERS as value}<button type="button" class="shuffle list-order" aria-pressed={deal === value && !unordered} title={t(`explore.${value}Order.about`)} onclick={() => deal !== value && listIn(value)}>{#if value === 'code'}<span class="code-mark" aria-hidden="true">U+</span>{:else if value === 'strokes'}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 6h14M12 6v12.5c0 1-.8 1.6-2.4.6"/></svg>{:else}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d={value === 'most' ? 'M4 6h16M4 12h11M4 18h6' : 'M4 6h6M4 12h11M4 18h16'}/></svg>{/if}{t(`explore.order.${value}`)}</button>{/each}{/if}
         </div>
         <div class="filter-tabs" aria-label={t('explore.filter.label')}>
@@ -3004,7 +3025,7 @@
   <!-- The toolbar's select switch scrolls away with the toolbar; a copy waits at the foot of the screen while it is out of sight. -->
   {#if reviewer && !selecting && !bulkDone && !bulkError && !bulkReport.length && toggleHidden && display.length}<div class="select-dock">{@render selectToggle(true)}</div>{/if}
   {#if selecting || bulkDone || bulkError || bulkReport.length}<BulkBar {selecting} count={selected.size} {confirmable} runs={runsChosen.length} items={selectedItems} choices={bulkChoices} structures={bulkStructInfo.items} twins={bulkStructInfo.twins} cardChar={bulkCardChar} onfind={char => bulkBasis = char} bind:target={bulkTarget} bind:style={bulkStyle} busy={bulkBusy} error={bulkError} done={bulkDone} report={bulkReport}
-    onconfirm={confirmSelected} onblank={blankSelected} onapply={() => applyBulk(false)} onapplyconfirm={() => applyBulk(true)} onunknown={markStructureUnknownBulk} onselectall={selectShown} onclear={clearSelection} onleave={stopSelecting} onundo={undoBulk} onopen={openReported}
+    onconfirm={() => saving(confirmSelected)} onblank={() => saving(blankSelected)} onapply={() => saving(() => applyBulk(false))} onapplyconfirm={() => saving(() => applyBulk(true))} onunknown={() => saving(markStructureUnknownBulk)} onselectall={selectShown} onclear={clearSelection} onleave={stopSelecting} onundo={undoBulk} onopen={openReported}
     ondismiss={() => { bulkDone = null; bulkError = ''; bulkReport = [] }} />{/if}
   {#if hasMore && !loading && !error && moreByHand}
     <div class="book-more"><button class="quiet-link" onclick={() => { roleLoads = 0; more() }}>{t('nav.more')}</button></div>

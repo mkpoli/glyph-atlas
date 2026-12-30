@@ -42,6 +42,7 @@ creates them.
 
     python3 scripts/atlas3/publish.py <catalogue.sqlite> --dry-run
     python3 scripts/atlas3/publish.py <catalogue.sqlite>
+    python3 scripts/atlas3/publish.py --finish    # only complete a publish that stopped on the way
 
 The catalogue is what `export_cloudflare.py` and `export_cloudflare_corpus.py` already write
 (`units`, and when present `corpus_units`, `media`, `unit_ngrams`, `pages`, `document_dating`).
@@ -77,7 +78,8 @@ only `seal_cloudflare.py` and `export_graphemes.py --catalogue` read the referen
   copy's revision. The publish deletes the live ones in D1 first, under their revision guard, and
   reads them back; only a crop D1 no longer holds goes on. It is retired, its bundle entry keeps only
   its id and cut, and the images its entry named (its earlier cuts' too) leave the image key map,
-  except those another entry names; its reviews and claims stay with its number. A retired entry
+  except those another entry names (`withdrawn_list.py` tells the Worker of them, so that no copy in
+  Cloudflare's cache is served); its reviews and claims stay with its number. A retired entry
   that named it as its replacement names the next live crop on its redirect chain. A crop reviewed
   on the site since keeps its row, record and images, and the publish ends listing it
   (`refused-withdrawals.txt`); a fresh `withdraw.py` catalogue takes it at its new revision. A retired crop the new layout never had (the first
@@ -126,6 +128,11 @@ only `seal_cloudflare.py` and `export_graphemes.py --catalogue` read the referen
   and one a person reviewed (any state but pending or seen) are left out (`held`, `changed`, `reviewed` in
   `flags.json`); in D1 each flag waits on the crop's revision, kind, state and character, and the
   read-back is the corpus flags'.
+- `pieces.py plan <list.json> <folder> --name <name>` takes the pieces of split characters off the site
+  without erasing them: a piece listed `into` its whole character is merged as the page editor merges
+  crops, and its old number leads there; any other is flagged `removed`. `pieces.py apply <folder>`
+  sends the plan and `pieces.py undo <folder>` brings every piece back. No publish may run between
+  `plan` and `apply`.
 - A catalogue's `book_styles` (document, style), which `styles.py` writes from
   `data/vocab/document-styles.yaml`, gives every collected crop and corpus glyph of each book that
   style, guarded and read back like the other review-owned columns, and moves each changed crop's
@@ -144,6 +151,8 @@ only `seal_cloudflare.py` and `export_graphemes.py --catalogue` read the referen
   each object as it goes up. A retired crop's votes go with it, and a reader takes an entry only while
   its cut is the crop's. A rebuilt layout has its own build id, so its objects start a new folder.
 - A crop facts load left unfinished (`crop_facts.py --send`) stops the publish until it is finished.
+- An unfinished publish of another catalogue stops it too, with nothing written: its rows are not in this
+  publish's estimate. `--finish` completes that one first, under an approval of its own.
 - A statement over 90 KB stops the publish before anything is allocated.
 - A crop's runs are replaced when the catalogue lists runs for it; one with no rows in `unit_ngrams`
   keeps its runs; a run whose crops change in place is updated, not replaced. Every run is written down
