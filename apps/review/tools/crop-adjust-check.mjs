@@ -125,6 +125,32 @@ try {
   await browser.screenshot(join(screenshots, 'recrop-pending-light.png'))
   console.log('PASS a saved box awaiting its cut is named and shown')
 
+  // A form chosen with the redrawn box is claimed on that box: the review goes first, the form after it.
+  // The first claim is refused here, and saving again sends the form alone.
+  await browser.send('Fetch.disable')
+  await browser.goto(`${service.base}/en/crop/${encodeURIComponent(id)}`, { waitFor: '!!document.querySelector("dialog[open] .form-add-ids:not(:disabled)") && document.querySelector("dialog[open] .crop-viewport")?.dataset.ready === "true"', timeout: 90000 })
+  await browser.key('b')
+  await browser.waitFor('document.querySelectorAll("dialog[open] .box-editor .handle").length === 8', 30000)
+  await browser.key('ArrowLeft')
+  await browser.evaluate('document.querySelector("dialog[open] .form-add-ids").click()')
+  await browser.waitFor('!!document.querySelector("dialog[open] .ids-field input")', 30000)
+  await browser.evaluate(`(() => { const i = document.querySelector('dialog[open] .ids-field input'); i.focus(); i.value = '⿰糸⿱幺土'; i.dispatchEvent(new Event('input', { bubbles: true })); i.blur() })()`)
+  await browser.waitFor(`document.querySelector('dialog[open] .ids-field input').value === '⿰糸⿱幺土'`)
+  await browser.evaluate(`(() => { window.sent = []; const send = window.fetch; window.fetch = (input, init) => {
+    const name = init?.method === 'POST' ? new URL(input.url ?? input, location.href).pathname.split('/').at(-1) : null
+    if (name) window.sent.push(name)
+    if (name === 'form' && window.sent.filter(each => each === 'form').length === 1) return Promise.resolve(Response.json({ detail: 'refused' }, { status: 500 }))
+    return send(input, init) } })()`)
+  await browser.evaluate('document.querySelector(".save-character").click()')
+  await browser.waitFor(`window.sent.includes('form') && !document.querySelector('.save-character')?.disabled && document.querySelector('dialog[open]')?.innerText.includes('refused')`, 30000)
+  await browser.evaluate('document.querySelector(".save-character").click()')
+  await browser.waitFor('document.querySelector("dialog[open]") === null', 30000)
+  const order = (await browser.evaluate('window.sent')).filter(name => name === 'form' || decodeURIComponent(name) === id)
+  assert(order.length === 3 && order[1] === 'form' && order[2] === 'form', `the form was not claimed alone after the redrawn box: ${JSON.stringify(order)}`)
+  const redrawn = await (await fetch(`${service.base}/atlas/characters/${encodeURIComponent(id)}`)).json()
+  assert(redrawn.form?.values?.some(value => value.text === '⿰糸⿱幺土'), 'the form chosen with a redrawn box was lost: ' + JSON.stringify(redrawn.form))
+  console.log('PASS a form chosen with the redrawn box stays on the crop')
+
   assert(!errors.length, 'page errors: ' + errors.join('; '))
   console.log('PASS crop adjust')
 } finally {
