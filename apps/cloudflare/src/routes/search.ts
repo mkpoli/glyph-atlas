@@ -8,7 +8,7 @@
 import { characterObject, characterIds, componentMatches, familyCards, familySummaries, nameIndex, readingKanji as readingObject, structureSource, type NameIndex, type Structure } from '../atlas3Reference';
 import { charactersOfDescription, structureCanonMatches, structureOfCharacter, structureOfDescription } from '../structureCanon';
 import { normaliseParts } from '../customParts';
-import { compatibility, isSequence, structureKey, written } from '../representation';
+import { FORM_TEXT_LONGEST, compatibility, isSequence, structureKey, written } from '../representation';
 import { boardFormsOf, claimedStructures, dissociatedFormsOf, foldGraphOf, formLinksOf, legacyStructuresFor, standingOf, structureOrderOf } from './claims';
 import { catalogueVersion } from '../atlas3Stamps';
 import { Problem } from '../busy';
@@ -245,7 +245,7 @@ async function hydrateGrouped(env: Env, index: NameIndex, codes: string[], rank:
 }
 
 export async function suggest(env: Env, q: URLSearchParams, ctx?: ExecutionContext) {
-  const asked = (q.get('q') || '').slice(0, 128).trim(), typed = normaliseCodePoint(unified(asked));
+  const asked = (q.get('q') || '').slice(0, FORM_TEXT_LONGEST).trim(), typed = normaliseCodePoint(unified(asked));
   if (!typed) return { items: [], total: 0, status: 'idle' };
   const limit = integer(q, 'limit', 8, 48);
   // A Rare Character Compendium code (R+1929) is the character its record describes.

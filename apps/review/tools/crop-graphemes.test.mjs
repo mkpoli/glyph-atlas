@@ -58,6 +58,7 @@ describe('a crop\'s grapheme claim', () => {
     expect(defaultFormForGraphemeClaim('前後', claim, '石')).toBe('後')
     expect(defaultFormForGraphemeClaim('後\u{E0100}', claim, '石')).toBe('後\u{E0100}')
     expect(defaultFormForGraphemeClaim('石', claim, '石')).toBeNull()
+    expect(defaultFormForGraphemeClaim('⿰礻密', { grapheme: 'U+7955', char: '祕' }, '石')).toBe('⿰礻密')
     expect(defaultFormForGraphemeClaim('後', claim, '後')).toBeNull()
     expect(defaultFormForGraphemeClaim('後', null, '石')).toBeNull()
   })

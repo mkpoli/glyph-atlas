@@ -1,6 +1,6 @@
 import { yaoSpelling } from '../../../cloudflare/src/idsOperators.ts'
 import { drawnForm } from './drawnForms.js'
-import { arity, descriptionEnd, isDescription, isPart, isTianComponent, units } from './ids.js'
+import { arity, descriptionEnd, isDescription, isPart, isSingle, isTianComponent, units } from './ids.js'
 import { graphemeText } from './reviewRounds.js'
 
 /** A transcription bucket cannot identify the character written in its image. */
@@ -153,8 +153,6 @@ export function readAs(item) {
 
 export { cropPixels } from './cropPixels.js'
 
-const isSingleChar = text => [...graphemes.segment(String(text ?? ''))].length === 1
-
 /**
  * Single-character wrong-character candidates to offer inside the top grapheme picker,
  * deduplicated and excluding the crop's own label and any characters already shown as grapheme chips.
@@ -166,7 +164,7 @@ export function graphemeSuggestions({ result = null, contextResult = null, label
   const tangut = script === 'tangut' || ((!script || script === 'unknown') && Boolean(label) && scriptInfo(label).key === 'tangut')
   for (const cand of [...(result?.candidates ?? []), ...(contextResult?.candidates ?? [])]) {
     const text = cand?.text
-    if (!text || !isSingleChar(text) || skip.has(text) || seen.has(text)) continue
+    if (!text || !isSingle(text) || skip.has(text) || seen.has(text)) continue
     if (tangut && scriptInfo(text, cand.script ?? '').key !== 'tangut') continue
     seen.add(text)
     out.push({ text, script: cand.script ?? '' })
@@ -222,7 +220,7 @@ export function dedupeGraphemeItems(items) {
  */
 export function defaultFormForGraphemeClaim(chosenChar, claim, currentChar = '') {
   if (!claim) return null
-  const picked = (chosenChar && isSingleChar(chosenChar) ? chosenChar : null) ?? claim.char ?? null
+  const picked = (chosenChar && isSingle(chosenChar) ? chosenChar : null) ?? claim.char ?? null
   if (!picked || picked === currentChar) return null
   return picked
 }

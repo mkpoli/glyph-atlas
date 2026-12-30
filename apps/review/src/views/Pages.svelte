@@ -872,7 +872,6 @@
                   <rect data-unit={unit.id} data-role={unitRole(unit)} class="unit-box"
                         class:damaged={!!damageCause(unit)}
                         class:auxiliary={tagged && isAuxiliary(unit)}
-                        class:manual={unit.manual || (unit.detected && !unit.proposed)}
                         class:proposed={unit.proposed}
                         class:unidentified={!effectiveChar(unit)}
                         class:focused={!editing && unit.id === focus}
@@ -1119,7 +1118,6 @@
                          onchange={() => toggleSelected(unit.id)} />
                 {/if}
                 <button data-list-unit={unit.id} data-role={unitRole(unit)} title={origin(unit)} onclick={e => choose(unit, e)}
-                        class:manual={onPage(unit) && !unit.proposed}
                         class:proposed={unit.proposed}
                         class:focused={highlighted && selectedUnits.length <= 1}
                         class:merge-selected={editing && selectedUnits.length >= 2 && selectedSet.has(unit.id)}
@@ -1228,12 +1226,11 @@
   .page-sheet.blank{background:light-dark(#fbfaf7, #fbfaf7);box-shadow:0 0 0 1px var(--line)}
   .page-sheet img{display:block;width:100%;height:100%;user-select:none;pointer-events:none;image-orientation:none}
   .page-sheet svg{position:absolute;inset:0;width:100%;height:100%}
-  .unit-box{fill:light-dark(#d0890014, #d0890014);stroke:light-dark(#c07c00, #c07c00);stroke-width:1.5;cursor:pointer}
+  .unit-box{fill:light-dark(#00736814, #00736814);stroke:light-dark(#007368, #007368);stroke-width:2;cursor:pointer}
   .page-roles{padding:0 0 8px}
   .unit-box[data-role="headword"]{stroke-width:2}
   .page-boxes button[data-role] .box-glyph{outline:2px solid var(--role-color);outline-offset:-2px}
   .unit-box.auxiliary{stroke-dasharray:1 2}
-  .unit-box.manual{fill:light-dark(#6356e51f, #6356e51f);stroke:var(--accent-solid);stroke-width:2}
   .unit-box.unidentified{stroke-dasharray:5 3}
   .unit-box.focused{fill:light-dark(#6356e533, #6356e533);stroke:var(--accent-solid);stroke-width:3}
   .unit-box.proposed{fill:light-dark(#0e8a7a2e, #0e8a7a2e);stroke:light-dark(#0e8a7a, #0e8a7a);stroke-width:2.5;stroke-dasharray:3 2}
@@ -1282,7 +1279,6 @@
   .box-none{color:var(--muted)}
   .box-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .page-boxes small{color:var(--muted);font-size:10px}
-  .page-boxes .manual small{color:var(--accent)}
   .page-boxes .proposed small,.proposed-count{color:var(--proposed)}
   .proposed-count::before{content:'·';margin:0 6px;color:var(--muted)}
   .order-badge{pointer-events:none}

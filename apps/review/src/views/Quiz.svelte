@@ -24,6 +24,7 @@
   import StyleQueuePanel from '../components/StyleQueuePanel.svelte'
   import QuizFocus from '../components/QuizFocus.svelte'
   import CopyId from '../components/CopyId.svelte'
+  import FeedbackButton from '../components/FeedbackButton.svelte'
   import FormBar from '../components/FormBar.svelte'
   import FormText from '../components/FormText.svelte'
   import { graphemeLabel, labelParts, labelSize } from '$worker/graphemeLabel.ts'
@@ -228,6 +229,19 @@
   // A form marks the crops still to decide; one already given an answer keeps it.
   const markable = $derived(openSelection.filter(id => !choices[id]))
   const markableItems = $derived(markable.map(id => items.find(i => i.id === id)).filter(Boolean))
+  // The crop selected last, whose form a description of the selection starts from.
+  let chosenOrder = $state.raw([])
+  $effect(() => {
+    const now = selection
+    untrack(() => {
+      const fresh = now.filter(id => !chosenOrder.includes(id))
+      chosenOrder = [...chosenOrder.filter(id => now.includes(id)), ...fresh.filter(id => id !== anchor), ...fresh.filter(id => id === anchor)]
+    })
+  })
+  const lastMarkable = $derived.by(() => {
+    const last = [anchor, ...chosenOrder.toReversed()].find(id => markable.includes(id))
+    return markableItems.find(item => item.id === last) ?? markableItems.at(-1)
+  })
   const selectedItems = $derived(selection.map(id => items.find(i => i.id === id))
     .filter(item => item && !failed[item.id]))
   const queue = $derived(selectedItems)
@@ -466,7 +480,7 @@
   // not a verdict, so nothing is assigned here, and a crop taken out of the selection gives up the
   // answer it had. Shift-click selects every crop from the last one clicked (stored by id so loading
   // more crops into an earlier form section never shifts the anchor).
-  let anchor = null
+  let anchor = $state(null)
   const selectable = id => loaded[id] && !failed[id] && !decidedHere(id) && !skipped[id]
   function toggle(id, event) {
     if (saving || loading || !loaded[id] || failed[id] || decidedHere(id)) return
@@ -1330,6 +1344,8 @@
     }
     anchor = null; at = 0
   }
+  // What a message sent from here is about: the round, and the crop on show in the second step.
+  const feedbackSubject = $derived(['Quick Review', graphemeChar, step === 'select' ? '' : current?.id].filter(Boolean).join(' · '))
   const compactTitle = item => {
     const lines = cropDetails(item)
     return [item.label, ...lines].filter(Boolean).join(' · ')
@@ -1388,7 +1404,7 @@
 {#if styleMode}
   <StyleQueuePanel />
 {:else}
-  <div class="quiz-heading"><div class="target-character" class:pair={labelSize(graphemeChar) === 2} class:trio={labelSize(graphemeChar) === 3} aria-label={t('quiz.targetGrapheme', { grapheme: graphemeName })}>{#if graphemeChar}<ScriptText {...labelParts(graphemeChar)} />{:else}<span lang="ja">字</span>{/if}</div><div class="quiz-title"><div class="quiz-heading-row"><h1>{step === 'select' ? t('quiz.heading.select') : t('quiz.heading.issue')}</h1>{#if step === 'select'}<QuizGuide />{/if}</div>{#if step === 'select'}<p>{around('quiz.selectHint', 'grapheme')[0]}<b>{#if graphemeChar}<ScriptText {...labelParts(graphemeChar)} />{:else}…{/if}</b>{around('quiz.selectHint', 'grapheme')[1]}</p>{/if}{#if members.length > 1}<p class="round-members">{#each members as member, i (i)}{#if i}{' '}{/if}<ScriptText text={member} />{/each}</p>{/if}</div><div class="round-switch"><button class="category-toggle" disabled={saving || loading} onclick={() => categoryOpen = !categoryOpen}>{t('quiz.changeCharacter')}</button><button class="quiet-link" disabled={saving || loading || (!canNext && !recordable)} onclick={pass}>{t('quiz.nextCharacterArrow')}</button></div></div>
+  <div class="quiz-heading"><div class="target-character" class:pair={labelSize(graphemeChar) === 2} class:trio={labelSize(graphemeChar) === 3} aria-label={t('quiz.targetGrapheme', { grapheme: graphemeName })}>{#if graphemeChar}<ScriptText {...labelParts(graphemeChar)} />{:else}<span lang="ja">字</span>{/if}</div><div class="quiz-title"><div class="quiz-heading-row"><h1>{step === 'select' ? t('quiz.heading.select') : t('quiz.heading.issue')}</h1>{#if step === 'select'}<QuizGuide />{/if}<FeedbackButton subject={feedbackSubject} kind="bug" compact /></div>{#if step === 'select'}<p>{around('quiz.selectHint', 'grapheme')[0]}<b>{#if graphemeChar}<ScriptText {...labelParts(graphemeChar)} />{:else}…{/if}</b>{around('quiz.selectHint', 'grapheme')[1]}</p>{/if}{#if members.length > 1}<p class="round-members">{#each members as member, i (i)}{#if i}{' '}{/if}<ScriptText text={member} />{/each}</p>{/if}</div><div class="round-switch"><button class="category-toggle" disabled={saving || loading} onclick={() => categoryOpen = !categoryOpen}>{t('quiz.changeCharacter')}</button><button class="quiet-link" disabled={saving || loading || (!canNext && !recordable)} onclick={pass}>{t('quiz.nextCharacterArrow')}</button></div></div>
   {#if categoryOpen}<div class="round-categories"><input aria-label={t('quiz.findCategory.aria')} placeholder={t('quiz.findCategory.placeholder')} bind:value={search}/><div class="category-options">{#each categories as c (c.label)}<button disabled={saving} onclick={() => chooseCategory(c.label)}><span class:pair={labelSize(c.char) === 2} class:trio={labelSize(c.char) === 3}><ScriptText {...labelParts(c.char)} /></span>{#if c.members.length > 1}<small class="category-members"><ScriptText text={c.members.map(m => m.label).join('')} /></small>{/if}<small>{c.pending}</small></button>{/each}</div></div>{/if}
   <div class="review-options">
     <WorkFilter {works} value={work} loading={worksLoading} failed={worksFailed} onprepare={() => loadWorks()} onretry={() => loadWorks(true)} onchange={changeWork} />
@@ -1441,6 +1457,7 @@
       onApply: next => {
         const updated = {}
         for (const id of next) updated[id] = true
+        anchor = [...next].findLast(id => !selected[id]) ?? anchor
         selected = updated
       },
     })}>
@@ -1519,7 +1536,7 @@
   {/if}
 
   {#if step === 'select' && !loading && !items.length}<div class="empty"><span class="empty-mark">字</span><h2>{categories.length ? t('quiz.empty.chooseCharacter') : t('quiz.empty.allCaughtUp')}</h2>{#if categories.length}<button class="primary" onclick={() => categoryOpen = true}>{t('quiz.chooseCharacterButton')}</button>{:else}<a href={localize('/flagged')} class="primary">{t('quiz.reviewFlagged')}</a>{/if}</div>
-  {:else}<div class="quiz-actionbar">{#if step === 'select' && (markable.length || formDone || formError)}<FormBar count={markable.length} {confirmable} items={markableItems} forms={barForms} grapheme={graphemeChar} busy={saving} error={formError} done={formDone} bind:style={formStyle}
+  {:else}<div class="quiz-actionbar">{#if step === 'select' && (markable.length || formDone || formError)}<FormBar count={markable.length} {confirmable} items={markableItems} forms={barForms} grapheme={graphemeChar} start={lastMarkable ? cropSectionForm(lastMarkable, graphemeChar) : ''} busy={saving} error={formError} done={formDone} bind:style={formStyle}
     onconfirm={confirmSelection} onassign={markSelection} onunknown={markSelectionUnknown} onstyle={styleSelection} onclear={clearSelection} onundo={() => undoForm()} ondismiss={() => { formDismissed = true; formError = '' }} />{/if}<div class="round-selection"><span class="selection-dot" class:has-flags={decided > 0}></span><strong>{t('quiz.decided', { count: decided })}</strong>{#if undecided}<span>{t('quiz.undecided', { count: undecided })}</span>{/if}{#if Object.keys(skipped).length}<small>{t('quiz.skippedNotSaved', { count: Object.keys(skipped).length })}</small>{/if}{#if Object.keys(failed).length}<small>{t('quiz.unavailableCount', { count: Object.keys(failed).length })}</small>{/if}</div><div class="quiz-submit">
     <span class="keyboard-hint">{step === 'select' ? t('quiz.keyboardHint.select') : t('quiz.keyboardHint.forms') + ' · ' + (offersSuggestions(currentIssue) ? t('quiz.keyboardHint.correct') + ' · ' + t('quiz.keyboardHint.issues') : t('quiz.keyboardHint.issues'))}</span>
     {#if step === 'select'}<button class="quiet-link skip-selected" disabled={loading || saving || exhausted || (!decidable.length && !selection.length)} onclick={() => skip(selection.length ? selection : decidable.map(i => i.id))} title={skipHint()}>{selection.length ? t('quiz.skipSelected', { skip: skipLabel() }) : skipLabel()}</button>{/if}

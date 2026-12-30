@@ -53,6 +53,32 @@ const INTERNAL = ['slot', 'id', 'image_place', 'context_image_place', 'record_pl
 const MARK_STATES = new Set(['seen', 'hard']);
 // A review saved before the issue was renamed names it `reading`; a record calls it `character`.
 export const recordIssue = (issue: string | null) => issue === 'reading' ? 'character' : issue;
+/** The event kind a publication flags a crop with. */
+export const FLAG_KIND = 6;
+/**
+ * What a flagged crop stands flagged for: `issues`, the main problem first and a bad crop beside it; the
+ * characters written for a joined crop (`correction`); and for a flag no person has confirmed, `proposed`
+ * and the publication's `note`. What a reviewer wrote with an answer stays with the review.
+ *
+ * `row.flag` holds the crop's answers, the latest first. A batch correction judges the character alone and
+ * carries another problem on (`kept`), so the flag is the one of the answer before it, unless the batch
+ * names that problem itself.
+ */
+export function standingFlag(row: Pick<RecordRow, 'state' | 'issue' | 'flag'>): Json | null {
+  const issue = recordIssue(row.issue);
+  if (row.state !== 'flagged' || !issue) return null;
+  const answers = row.flag ? JSON.parse(row.flag) as Json[] : [], carried = (answer: Json) => Boolean(answer.batch) && answer.kept !== null && answer.kept !== answer.issue;
+  const by = answers.find(answer => !carried(answer)) ?? null;
+  const settled = answers.slice(0, by ? answers.indexOf(by) : 0).some(answer => answer.kind === 0 || answer.named !== null);
+  // The crop's last event holds the open issue; an older flag that names another says nothing of it.
+  if (!by || recordIssue(by.kept ?? by.issue) !== issue) return { issues: [issue] };
+  const main = recordIssue(by.issue);
+  // A wrong character or joined characters stay open beside the bad crop unless the answer named the character.
+  const beside = by.kept === 'crop' && by.named === null && (main === 'merged' || main === 'character' && !settled);
+  const issues = beside ? [main, 'crop'] : [issue];
+  return { issues, ...(issues[0] === 'merged' && by.text ? { correction: by.text } : {}),
+    ...(by.kind === FLAG_KIND ? { proposed: true, ...(by.note ? { note: by.note } : {}) } : {}) };
+}
 export const recordState = (state: string | null) => state === null || MARK_STATES.has(state) ? 'pending' : state;
 // The values of `data/vocab/style.yaml`. A row may still carry a code from the old site (`formal`,
 // `printed`); one the vocabulary cannot name is read as unassessed, as a crop with no style is.
@@ -61,8 +87,8 @@ const recordStyle = (style: string | null) => style !== null && STYLE_KEYS.has(s
 
 export type RecordRow = DamageRow & { id: number; kind: number; book: number; state: string | null; revision: number; cut: number;
   category: string | null; char: string | null; head: string | null; production: string | null; rev: number; page_key: string;
-  document: string; x: number | null; y: number | null; w: number | null; h: number | null; issue: string | null;
-  reviewed: number; written: number; settled: number; redrawn_at: number | null; cluster_key: string | null; form_row: number; glyph_set: number; form: string | null; form_issue: string | null;
+  document: string; x: number | null; y: number | null; w: number | null; h: number | null; issue: string | null; flag: string | null;
+  reviewed: number; written: number; relabelled?: number; settled: number; redrawn_at: number | null; cluster_key: string | null; form_row: number; glyph_set: number; form: string | null; form_issue: string | null;
   form_character: string | null; written_family: string | null; style: string | null; own_style: number | null; base_style: string | null;
   locked_fields?: string | null;
   bbox_version?: string | null; grapheme_version?: string | null; form_version?: string | null; style_version?: string | null };
@@ -84,6 +110,9 @@ export const MARKS = (c: string) => `(SELECT count(*) FROM events e WHERE e.crop
 // Whether a standing review explicitly named the crop's written character.
 export const WRITTEN = (crop: string) => `EXISTS(SELECT 1 FROM events e WHERE e.crop=${crop} AND e.named IS NOT NULL
   AND NOT EXISTS(SELECT 1 FROM events u WHERE u.reverses=e.id))`;
+/** Whether the publisher filed the crop under another character than its source names (`relabel.py`). A corpus
+ *  glyph's published record keeps the source's own transcription, so its row says what it is written as. */
+export const RELABELLED = (c: string) => `EXISTS(SELECT 1 FROM pipeline_runs pr WHERE pr.id=${c}.grapheme_run AND pr.source GLOB '*relabel.py')`;
 // One crop's row with everything its record takes from D1, every join a key lookup and every event read a
 // range of `events` (crop, revision). Each event holds the crop's values after it, undos (`reverses`) included, so a
 // flagged crop's issue is its last event's: the one a batch correction left it with (`kept_issue`), else its
@@ -102,10 +131,14 @@ export const recordQuery = () => `SELECT c.id,${DAMAGE_COLUMNS},c.kind,c.book,s.
   h.text AS head,p.key AS production,pg.rev,pg.key AS page_key,b.key AS document,r.x,r.y,r.w,r.h,
   CASE WHEN s.key='flagged' THEN (SELECT i.key FROM events e LEFT JOIN codes i ON i.field='issue' AND i.code=coalesce(e.kept_issue,e.issue)
     WHERE e.crop=c.id ORDER BY e.revision DESC LIMIT 1) END AS issue,
+  CASE WHEN s.key='flagged' THEN (SELECT json_group_array(json_object('kind',j.kind,'issue',i.key,'kept',k.key,'named',j.named,'text',j.text,'note',iif(j.kind=${FLAG_KIND},j.note,NULL),
+      'batch',(SELECT q.request LIKE '%"target":"@batch"}' FROM submissions q WHERE q.id=j.submission)))
+    FROM (SELECT * FROM events e WHERE e.crop=c.id AND e.kind IN (0,1,2,${FLAG_KIND}) AND NOT EXISTS(SELECT 1 FROM events u WHERE u.reverses=e.id) ORDER BY e.revision DESC LIMIT 100) j
+    LEFT JOIN codes i ON i.field='issue' AND i.code=j.issue LEFT JOIN codes k ON k.field='issue' AND k.code=j.kept_issue) END AS flag,
   CASE WHEN r.x IS NOT NULL THEN (SELECT min(e.at) FROM events e WHERE e.crop=c.id AND e.cut=c.cut AND e.x=r.x AND e.y=r.y AND e.w=r.w AND e.h=r.h)
     END AS redrawn_at,
   EXISTS(SELECT 1 FROM events e WHERE e.crop=c.id AND e.kind<3 AND NOT EXISTS(SELECT 1 FROM events u WHERE u.reverses=e.id)) AS reviewed,
-  ${WRITTEN('c.id')} AS written,
+  ${WRITTEN('c.id')} AS written,${RELABELLED('c')} AS relabelled,
   c.revision-${MARKS('c')} AS settled,
   ${FORM_COLUMNS},st.key AS style,
   (SELECT e.style IS NOT NULL FROM events e WHERE e.crop=c.id AND e.kind=${STYLE_KIND} ORDER BY e.revision DESC LIMIT 1) AS own_style,
@@ -137,11 +170,15 @@ const scriptOf = (written: string): string => drawnForm(written) ? drawnForm(wri
   : isSeal(written) ? 'seal' : isGugyeol(written) ? 'gugyeol' : 'symbol';
 
 /** A human reading takes precedence over an older forms-tool decision. */
-export function writtenRecord(record: Json, written: string, head: string | null): Json {
+export function writtenRecord(record: Json, written: string, head: string | null, basis = 'human_review'): Json {
   return { ...record, label: written, char: written, code_point: codePoints(written), written_character: written,
-    identity_status: 'assigned', identity_basis: 'human_review', script: scriptOf(written),
+    identity_status: 'assigned', identity_basis: basis, script: scriptOf(written),
     grapheme: codePoints(head ?? written), visual_group: null, category: categoryOf(written) };
 }
+
+/** A corpus glyph's published record under the character the publisher relabelled it to (`RELABELLED`), if it did. */
+export const relabelledRecord = (record: Json, row: { char: string | null; head?: string | null; relabelled?: number } | null | undefined): Json =>
+  row?.relabelled && row.char ? writtenRecord(record, row.char, row.head ?? null, 'relabel') : record;
 
 // Texts of `graphemes` with the head each is filed under, null for one no table files yet.
 export const filedQuery = () => `SELECT g.text,h.text AS head FROM graphemes g LEFT JOIN graphemes h ON h.id=g.head WHERE g.text IN (SELECT value FROM json_each(?))`;
@@ -175,7 +212,7 @@ export const styleFields = (row: Pick<RecordRow, 'style' | 'own_style' | 'base_s
 export function cropRecord(row: RecordRow, base: Json, source: string): Json {
   const corpus = row.kind === 1;
   let record: Json = Object.fromEntries(Object.entries(base).filter(([key]) => !INTERNAL.includes(key)));
-  if (corpus) record = formed(record, formRow(row), { codePoints });
+  if (corpus) record = formed(relabelledRecord(record, row), formRow(row), { codePoints });
   Object.assign(record, { id: publicId(row.id), source_id: source, ...(corpus ? { origin: 'corpus' } : {}) });
   if (!corpus) Object.assign(record, { label: row.char ?? record.label, production: row.production ?? 'unknown', page_id: row.page_key });
   const fieldStatus = fieldStatusFromLocked(row.locked_fields);
@@ -200,6 +237,8 @@ export function cropRecord(row: RecordRow, base: Json, source: string): Json {
   // A review keeps the crop's category on its record, and the issue it stands flagged for.
   if (row.reviewed) record.category = row.category ?? categoryOf(record.label ?? '');
   if (row.reviewed || row.issue !== null) record.issue = record.state !== 'flagged' ? null : recordIssue(row.issue);
+  const flag = standingFlag(row);
+  if (flag) record.flag = flag;
   if (row.written && row.char) record = writtenRecord(record, row.char, row.head);
   // A redrawn box is the crop's until the next publication cuts it; the image shown is still the old cut.
   if (row.x !== null) Object.assign(record, { box: { x: row.x, y: row.y, w: row.w, h: row.h }, box_pending: true });

@@ -1,7 +1,7 @@
 id: ancientdoc-zhuanji
 corpus: ancientdoc-zhuanji
 prefix: ad-zhj
-name: AncientDoc古籍語料・傳記類（ByteDance/AncientDoc，哈佛燕京圖書館藏善本）
+name: AncientDoc古籍語料・傳記類（ByteDance/AncientDoc）
 publisher: ByteDance / AncientDoc (Hugging Face Datasets)
 holder: Harvard-Yenching Library / ByteDance AncientDoc
 kind: transcription-corpus
@@ -39,11 +39,15 @@ works:
     work: 陶淵明集
   魏氏世稿:
     short_id: weishishigao
-    title: 魏氏世稿（AncientDoc 哈佛藏刻本）
+    title: 魏氏世稿（AncientDoc 資料集）
+    holder: ByteDance AncientDoc
+    attribution: ByteDance/AncientDoc (CC0 1.0)
     work: 魏氏世稿
   諸葛忠武侯全書-20卷:
     short_id: zhugezhongwuhouquanshu-20juan
-    title: 諸葛忠武侯全書-20卷（AncientDoc 哈佛藏刻本）
+    title: 諸葛忠武侯全書-20卷（AncientDoc 資料集）
+    holder: ByteDance AncientDoc
+    attribution: ByteDance/AncientDoc (CC0 1.0)
     work: 諸葛忠武侯全書-20卷
   集千家註批點杜工部詩集-20卷-附年譜:
     short_id: jiqianjiazhupidiandugongbushiji-20juan-funianpu
@@ -58,6 +62,7 @@ works:
     title: 諸史將略（AncientDoc 哈佛藏刻本）
     work: 諸史將略
 notes:
+  - "Works that name ByteDance AncientDoc as holder show no Harvard-Yenching seal and no edition evidence that ties them to a Harvard record (checked 2026-12-28)."
   - "Category 传记类 (187 pages across 10 books) from ByteDance/AncientDoc (CC0-1.0)."
   - "Character boxes detected on GPU (models/detector/artifacts/detector.onnx @ 1.5x) and aligned to label.csv OCR text using models/classifier/artifacts/classifier.onnx with align-v1 equivalence."
   - "All detected boxes are kept under the keep-all-cuts policy; unmatched or low-confidence boxes remain unlabelled."

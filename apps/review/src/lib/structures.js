@@ -1,5 +1,7 @@
 import { character as readCard, ids as readIds, structures as readStructures } from './layers.js'
-import { isDescription, unalias } from './ids.js'
+import { isComponent, isDescription, unalias } from './ids.js'
+import { decomposable } from './decompose.js'
+import { isFigure } from './mjFigures.js'
 import { cardTiers, isSeal, structureForms } from './cardTiers.js'
 import { sortForms } from './formOffers.js'
 import { isForm, standsFor } from '../../../cloudflare/src/representation.ts'
@@ -79,6 +81,23 @@ export function groupsFromStanding(known, names, orderedIds = null) {
 export const NAMES = 48
 /** A written value that can have a 構形: any form, whatever its script or scheme. */
 export const composable = isForm
+/** The forms among `forms` a description can start from, once each: `start` is what the composer opens with, and
+ *  `ids` the description shown beside the form. `structureOf` names the 構形 of each. */
+export function composerTemplates(forms, structureOf = new Map()) {
+  const seen = new Set(), out = []
+  for (const form of forms) {
+    if (!composable(form.char) || seen.has(form.char)) continue
+    seen.add(form.char)
+    const stands = structureOf.get(form.char)
+    const useGroupLabel = !isFigure(form.char) && (isSeal(form.char) || !decomposable(form.char))
+    const ids = isDescription(form.char) ? form.char : form.ids || (useGroupLabel ? (stands?.part ?? stands)?.label || '' : '')
+    const start = isDescription(ids) ? ids : form.char
+    // A description can start only from one, or from a character it may hold as a part.
+    if (!isDescription(start) && !isComponent([...start][0])) continue
+    out.push({ key: form.char, char: form.char, script: form.script ?? '', lang: form.lang ?? '', ids: isDescription(ids) ? ids : '', start, title: ids && ids !== form.char ? `${form.char} · ${ids}` : form.char })
+  }
+  return out
+}
 /** Whether a form stands under its 構形 as a proposal: a small seal character has that of its modern
  *  CJK equivalent until a reader files it (decision 0012). `by` is who filed it there. */
 export const proposed = (char, by) => isSeal(char) && !by

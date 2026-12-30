@@ -224,7 +224,7 @@
           <input
             id="page-merge-char-input"
             type="text"
-            maxlength="32"
+            maxlength="640"
             autofocus
             disabled={busy}
             value={character}

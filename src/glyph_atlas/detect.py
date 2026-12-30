@@ -86,6 +86,13 @@ CLEAR = 0.1
 # A box of a resized page that holds this many separate boxes of the page at its own size is a run of
 # characters. Two are not enough: the page at its own size also finds a large character in two parts.
 BLOCK = 3
+# A box of a second pass is added where no standing box shares more than this of the smaller of the two.
+ROOM = 0.1
+# A box of a second pass more than this many times as tall as it is wide is a ruling line.
+THIN = 3.0
+# The share of a second-pass box that is dark. On 21 pages each of 曹氏墨林, 四庫全書總目 and 物類称呼, paper
+# between two rulings holds under 0.06 and every character that pass adds holds 0.12 or more.
+WRITTEN = 0.1
 
 
 def tile_origins(length: int, tile: int = TILE, overlap: int = OVERLAP) -> list[int]:
@@ -168,6 +175,27 @@ def inked(page: Image.Image, boxes: Sequence[Box], share: float = INK) -> list[b
     inks = [ink(grey, box) for box in boxes]
     typical = float(np.percentile(inks, INK_REFERENCE))
     return [value >= share * typical for value in inks]
+
+
+def written(page: Image.Image, standing: Sequence[Box], boxes: Sequence[Box], share: float = WRITTEN) -> list[bool]:
+    """Whether dark pixels cover at least `share` of each of `boxes`.
+
+    A pixel is dark when it falls below the box's own paper by `INK` of the page's typical ink, which
+    is read from the `standing` boxes. `inked` asks how dark the darkest stroke is and keeps a box of
+    bare paper with a ruling along its edge; this asks how much of the box is stroke.
+    """
+    if not boxes:
+        return []
+    from PIL import ImageFilter
+
+    grey = np.asarray(page.convert("L").filter(ImageFilter.MedianFilter(3)), dtype=np.float32)
+    typical = float(np.percentile([ink(grey, box) for box in standing], INK_REFERENCE))
+    out = []
+    for box in boxes:
+        region = grey[box.y : box.y + box.h, box.x : box.x + box.w]
+        dark = region < np.percentile(region, PAPER_PERCENTILE) - INK * typical if region.size else np.zeros(1)
+        out.append(float(dark.mean()) >= share)
+    return out
 
 
 def _area(boxes: np.ndarray) -> np.ndarray:
@@ -386,6 +414,20 @@ class Detector:
         found = tiles(page.width, page.height, self.tile, self.overlap)
         return self._collect(page, found)
 
+    def boxes_twice(
+        self, image: Image.Image | str | Path, lower: float
+    ) -> tuple[list[tuple[Box, float]], list[tuple[Box, float]]]:
+        """The page's boxes at `score`, as `boxes` gives them, and its boxes at the score `lower`.
+
+        The model runs once. `fill_empty` picks from the second list the boxes that stand in the gaps
+        of the first.
+        """
+        if not 0.0 <= lower <= self.score:
+            raise ValueError(f"lower must lie in [0, {self.score}], got {lower}")
+        page = _open(image)
+        raw = self._raw(page, tiles(page.width, page.height, self.tile, self.overlap), lower)
+        return self._settle(page, *raw, self.score), self._settle(page, *raw, lower)
+
     def boxes_sized(self, image: Image.Image | str | Path) -> list[tuple[Box, float]]:
         """The page's boxes, found on the page enlarged when its writing is smaller than the detector knows.
 
@@ -464,27 +506,40 @@ class Detector:
 
     def _collect(self, page: Image.Image, wanted: Iterable[Box]) -> list[tuple[Box, float]]:
         """Run every tile, map the detections to page coordinates and suppress duplicates."""
+        return self._settle(page, *self._raw(page, wanted, self.score), self.score)
+
+    def _raw(
+        self, page: Image.Image, wanted: Iterable[Box], score: float
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Every tile's detections at `score` in page coordinates, with their scores and border-cut flags."""
         found: list[np.ndarray] = []
         scores: list[float] = []
         clipped: list[bool] = []
         for tile in wanted:
-            boxes, tile_scores = self._detect_tile(page, tile)
+            boxes, tile_scores = self._detect_tile(page, tile, score)
             cut = self._clipped(boxes, tile, page)
-            for box, score, is_cut in zip(boxes, tile_scores, cut, strict=True):
+            for box, value, is_cut in zip(boxes, tile_scores, cut, strict=True):
                 found.append([box[0] + tile.x, box[1] + tile.y, box[2] + tile.x, box[3] + tile.y])
-                scores.append(float(score))
+                scores.append(float(value))
                 clipped.append(bool(is_cut))
-        if not found:
-            return []
-        stack = np.asarray(found, dtype=np.float32)
-        score_array = np.asarray(scores, dtype=np.float32)
+        stack = np.asarray(found, dtype=np.float32).reshape(-1, 4)
         # One clamp before suppression, so that a box the padding pushed past the page does not
         # suppress a real one through the clipped part.
         stack[:, 0] = np.clip(stack[:, 0], 0.0, page.width)
         stack[:, 1] = np.clip(stack[:, 1], 0.0, page.height)
         stack[:, 2] = np.clip(stack[:, 2], 0.0, page.width)
         stack[:, 3] = np.clip(stack[:, 3], 0.0, page.height)
-        keep = suppress(stack, score_array, self.nms, clipped=np.asarray(clipped, dtype=bool))
+        return stack, np.asarray(scores, dtype=np.float32), np.asarray(clipped, dtype=bool)
+
+    def _settle(
+        self, page: Image.Image, stack: np.ndarray, score_array: np.ndarray, clipped: np.ndarray, score: float
+    ) -> list[tuple[Box, float]]:
+        """The boxes of `_raw` that reach `score`, one for each character, with those that hold no ink dropped."""
+        reach = score_array >= np.float32(score)
+        stack, score_array, clipped = stack[reach], score_array[reach], clipped[reach]
+        if not len(stack):
+            return []
+        keep = suppress(stack, score_array, self.nms, clipped=clipped)
         out: list[tuple[Box, float]] = []
         for index in keep:
             box = _to_box(stack[index], page.width, page.height)
@@ -499,8 +554,8 @@ class Detector:
     def _clipped(boxes: np.ndarray, tile: Box, page: Image.Image) -> np.ndarray:
         return clipped_by_border(boxes, tile, page.width, page.height)
 
-    def _detect_tile(self, page: Image.Image, tile: Box) -> tuple[np.ndarray, np.ndarray]:
-        """Detections of one tile as pixel `x1, y1, x2, y2` on the tile and their scores."""
+    def _detect_tile(self, page: Image.Image, tile: Box, score: float | None = None) -> tuple[np.ndarray, np.ndarray]:
+        """Detections of one tile at `score`, the detector's own if None, as pixel `x1, y1, x2, y2` and their scores."""
         outputs = self._session.run(None, {self.input_name: tile_array(page, tile)})
         boxes, scores = self._decode(outputs, max(tile.w, tile.h))
         if boxes.size == 0:
@@ -509,7 +564,9 @@ class Detector:
         boxes[:, 0::2] = np.clip(boxes[:, 0::2], 0.0, tile.w)
         boxes[:, 1::2] = np.clip(boxes[:, 1::2], 0.0, tile.h)
         # Suppression waits for the page-wide pass, where the boxes of every tile are together.
-        boxes, scores, _ = post_process(boxes, scores, score=self.score, max_per_tile=self.max_per_tile)
+        boxes, scores, _ = post_process(
+            boxes, scores, score=self.score if score is None else score, max_per_tile=self.max_per_tile
+        )
         return boxes.astype(np.float32), scores.astype(np.float32)
 
     def _output_names(self, outputs: Sequence[np.ndarray]) -> list[str]:
@@ -597,3 +654,29 @@ def _to_box(box: np.ndarray, width: int, height: int) -> Box | None:
         return None
     x, y = round(left), round(top)
     return Box(x=x, y=y, w=max(1, round(right) - x), h=max(1, round(bottom) - y))
+
+
+def fill_empty(
+    page: Image.Image,
+    standing: Sequence[tuple[Box, float]],
+    lower: Sequence[tuple[Box, float]],
+) -> list[tuple[Box, float]]:
+    """The boxes of `lower` that hold writing where `standing` has no box.
+
+    `lower` is the same page's boxes at a lower score, in the same coordinates (`Detector.boxes_twice`).
+    A box is taken where no standing or taken box shares more than `ROOM` of the smaller of the two, so
+    a standing box is never moved, split or replaced. A box more than `THIN` times as tall as it is wide
+    is a ruling line, and one that fails `written` is bare paper; both are left out. A page without a
+    standing box has no ink to measure by and takes none.
+    """
+    if not standing:
+        return []
+    writing = written(page, [box for box, _ in standing], [box for box, _ in lower])
+    taken: list[tuple[Box, float]] = []
+    for (box, score), holds in zip(lower, writing, strict=True):
+        if not holds or box.h > THIN * box.w:
+            continue
+        others = [other for other, _ in (*standing, *taken)]
+        if all(_meet(box, other) <= ROOM * min(box.w * box.h, other.w * other.h) for other in others):
+            taken.append((box, score))
+    return taken

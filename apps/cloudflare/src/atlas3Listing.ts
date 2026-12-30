@@ -1,4 +1,4 @@
-import { WRITTEN, pendingPreviewFromBundle, resolveDerivedContext, underHeads, writtenRecord } from './cropRecords';
+import { RELABELLED, WRITTEN, pendingPreviewFromBundle, relabelledRecord, resolveDerivedContext, underHeads, writtenRecord } from './cropRecords';
 import { cropForms } from './cropPanels';
 import { validBox } from './cropRecords';
 // Listing items on the new storage layout: each crop's bundle record under its row's values
@@ -105,11 +105,11 @@ export async function datingOf(env: Env, documents: (string | null | undefined)[
 // What reviews have set on a crop since its cut: a redrawn box (`reviews`), which the crop shows until the
 // next publication cuts it, and the issue its last event flagged it with. One primary-key probe and one
 // `events` (crop, revision) range per crop.
-export const reviewedQuery = () => `SELECT j.value AS crop,r.x,r.y,r.w,r.h,g.text AS char,h.text AS head,${WRITTEN('c.id')} AS written,
+export const reviewedQuery = () => `SELECT j.value AS crop,r.x,r.y,r.w,r.h,g.text AS char,h.text AS head,${WRITTEN('c.id')} AS written,${RELABELLED('c')} AS relabelled,
   (SELECT coalesce(e.kept_issue,e.issue) FROM events e WHERE e.crop=j.value ORDER BY e.revision DESC LIMIT 1) AS issue
   FROM json_each(?) j JOIN crops c ON c.id=j.value LEFT JOIN reviews r ON r.crop=c.id
   LEFT JOIN graphemes g ON g.id=c.char LEFT JOIN graphemes h ON h.id=g.head`;
-type Reviewed = { crop: number; x: number | null; y: number | null; w: number | null; h: number | null; issue: number | null; char: string | null; head: string | null; written: number };
+type Reviewed = { crop: number; x: number | null; y: number | null; w: number | null; h: number | null; issue: number | null; char: string | null; head: string | null; written: number; relabelled: number };
 // A review saved before the issue was renamed names it `reading`; a record calls it `character`.
 const issueName = (name: string | undefined) => name === 'reading' ? 'character' : name ?? null;
 
@@ -239,7 +239,7 @@ export async function listingItems(env: Env, ids: number[], reads: CropReads = {
   const since = new Map(reviewed.results.map(row => [row.crop, row]));
   let names = await codeNames(env);
   if (reviewed.results.some(row => row.issue !== null && !names.has(`issue:${row.issue}`))) names = await codeNames(env, true);
-  const shown = items.map((item, i) => item.origin === 'corpus' ? formed(item, forms.get(listed[i]) ?? null, { codePoints }) : item);
+  const shown = items.map((item, i) => item.origin === 'corpus' ? formed(relabelledRecord(item, since.get(listed[i])), forms.get(listed[i]) ?? null, { codePoints }) : item);
   const filed = await underHeads(env, shown.map((record, i) => ({ record, char: since.get(listed[i])?.char ?? null, head: since.get(listed[i])?.head ?? null })));
   const pendingRows = reviewed.results.filter(row => row.x !== null);
   let pendingPreviews = new Map<number, Record<string, unknown>>();
