@@ -42,6 +42,10 @@ builds still waiting, so a series of merges goes live in stages.
 - A change to `scripts/`, `src/`, `data/` or `docs/` alone deploys nothing.
 - The way back is `bunx wrangler rollback <version id>` in `apps/cloudflare`, followed by a pull request
   that reverts the change, since the next merge deploys `main` again. A rollback leaves D1 and R2 as they are.
+- The similarity timer (`scripts/systemd/glyph-atlas-similar.*`) runs the code of a checkout of its own at
+  `~/.local/share/glyph-atlas-sync`, which has to exist before the unit is installed
+  (`git worktree add --detach ~/.local/share/glyph-atlas-sync <commit>`). It stays at that commit until
+  `git checkout --detach <commit>` in it.
 - `publish-atlas-index.yml` and `publish-datasets.yml` publish from `main` every Sunday, at 02:00 and
   04:00 UTC.
 

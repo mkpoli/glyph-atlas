@@ -3,7 +3,7 @@ import { writtenLabel } from './identity.js'
 import { styleParam } from './style.js'
 import { TYPESET_CONCURRENCY, TYPESET_POOL_LIMIT, poolCacheKey } from './typeset.js'
 
-/** Fetch all available crops (collection + corpus) for one character code point. */
+/** Fetch all available crops (collection + corpus) for one character code point; `complete` is false when one of the two failed. */
 export async function fetchCharacterPool(codePoint, { style = '', expand = 'none', limit = TYPESET_POOL_LIMIT } = {}, options = {}) {
   const cleanStyle = styleParam(style)
   const scope = expand === 'grapheme' ? 'grapheme' : 'character'
@@ -18,7 +18,6 @@ export async function fetchCharacterPool(codePoint, { style = '', expand = 'none
       style: cleanStyle || undefined,
     }, options).catch(() => null),
   ])
-  if (!localRes && !corpusRes) throw new Error(`Failed to fetch pool for ${codePoint}`)
 
   const seen = new Set()
   const items = []
@@ -32,12 +31,15 @@ export async function fetchCharacterPool(codePoint, { style = '', expand = 'none
     seen.add(item.id)
     items.push({ ...item, label: writtenLabel(item), origin: 'corpus' })
   }
-  return items
+  // An empty answer counts only when both collections gave one.
+  if (!items.length && (!localRes || !corpusRes)) throw new Error(`Failed to fetch pool for ${codePoint}`)
+  return { items, complete: Boolean(localRes && corpusRes) }
 }
 
 /**
  * Fetch candidate pools for a list of unique characters with bounded concurrency,
- * invoking `onChar(codePoint, items)` as each resolves.
+ * invoking `onChar(codePoint, items, complete)` as each resolves; `items` is null for one that failed to load,
+ * and `complete` is false when either collection failed.
  */
 export async function loadPoolsForChars(
   uniqueChars,
@@ -47,7 +49,7 @@ export async function loadPoolsForChars(
   for (const { codePoint } of uniqueChars) {
     const key = poolCacheKey(codePoint, { style, expand })
     if (cache.has(key)) {
-      onChar?.(codePoint, cache.get(key))
+      onChar?.(codePoint, cache.get(key), true)
     } else {
       queue.push({ codePoint, key })
     }
@@ -60,13 +62,13 @@ export async function loadPoolsForChars(
       if (signal?.aborted) return
       const job = queue[cursor++]
       try {
-        const items = await fetchCharacterPool(job.codePoint, { style, expand }, { signal })
+        const { items, complete } = await fetchCharacterPool(job.codePoint, { style, expand }, { signal })
         if (signal?.aborted) return
-        cache.set(job.key, items)
-        onChar?.(job.codePoint, items)
+        if (complete) cache.set(job.key, items)
+        onChar?.(job.codePoint, items, complete)
       } catch {
         if (signal?.aborted) return
-        onChar?.(job.codePoint, [])
+        onChar?.(job.codePoint, null, false)
       }
     }
   })

@@ -78,3 +78,7 @@ export async function sharedForms(chars) {
   const card = await headCard(point)
   return card ? cardForms(card) : null
 }
+
+/** The bar's choices with the character of the last save among them, at the end when it is not one already. */
+export const withLastChoice = (choices, last) => !last || choices.some(choice => choice.char === last) ? choices
+  : [...choices, { char: last, ...([...last].length === 1 ? { code_point: `U+${last.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}` } : {}) }]

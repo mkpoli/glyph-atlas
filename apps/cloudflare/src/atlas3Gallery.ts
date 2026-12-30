@@ -3,6 +3,7 @@
 import { cropOf, publicId } from './atlas3';
 import { answer, currentPointer, deltasVersion } from './atlas3Answers';
 import { catalogueKey, catalogueStamps, claimsStampVersion } from './atlas3Stamps';
+import { yearSpec, type YearsFilter } from './dating';
 import { keyHeads } from './ledger';
 
 type Json = any;
@@ -272,7 +273,7 @@ export async function filedClaims(env: Env): Promise<FiledAt[]> {
 /** A filed crop's count cell, `sign` 1 where a claim adds it and -1 where it takes it away. */
 export const filedCell = (r: Filed, sign: number): Cell => ({ kind: r.kind, style: r.style, state: r.state, quiz: r.quiz,
   decade: r.decade === -1 ? null : r.decade, visual_group: r.visual_group, n: sign });
-export type Years = { from: number; to: number } | 'undated' | null;
+export type Years = YearsFilter;
 export type GalleryQuery = {
   kind: 0 | 1;
   // Listed one after another; the sources of one segment are merged in the gallery's order.
@@ -302,15 +303,20 @@ type Turn = { style: number; from: number; side: '>=' | '<' } | { from: number }
 export type Phase = 'S' | 'Y' | 'U' | 'R' | 'C' | 'K' | 'N';
 export function phasesOf(q: GalleryQuery): Phase[] {
   const year = q.order === 'year', composed = q.axis === 'composed';
-  if (q.years === 'undated') return [composed ? 'N' : 'U'];
-  if (q.years) return composed ? [year ? 'C' : 'K'] : [year ? 'Y' : 'R'];
+  const spec = yearSpec(q.years);
+  if (spec) {
+    const datedPhase: Phase = composed ? (year ? 'C' : 'K') : (year ? 'Y' : 'R');
+    const undatedPhase: Phase = composed ? 'N' : 'U';
+    if (spec.ranges.length && spec.undated) return [datedPhase, undatedPhase];
+    return spec.undated ? [undatedPhase] : [datedPhase];
+  }
   if (year) return composed ? ['C', 'N'] : ['Y', 'U'];
   return ['S'];
 }
 // The books a composed range reads: those dated in the years asked for, or all.
 export function composedBooks(q: GalleryQuery): [number, number][] {
-  const years = q.years && q.years !== 'undated' ? q.years : null;
-  return [...(q.composed ?? new Map())].filter(([, y]) => !years || (y >= years.from && y <= years.to)).sort((a, b) => a[0] - b[0]);
+  const ranges = yearSpec(q.years)?.ranges ?? [];
+  return [...(q.composed ?? new Map())].filter(([, y]) => !ranges.length || ranges.some(r => y >= r.from && y <= r.to)).sort((a, b) => a[0] - b[0]);
 }
 const caseYear = (books: [number, number][]) => books.length ? `CASE book ${books.map(([b, y]) => `WHEN ${b} THEN ${y}`).join(' ')} END` : 'NULL';
 
@@ -324,12 +330,18 @@ export function rangeQuery(q: GalleryQuery, phase: Phase, source: Source, after:
   // A composed range with no book in it holds nothing.
   if ((phase === 'C' || phase === 'K') && !books.length) return null;
   const kind = q.kind === 1 ? 1 : 0, char = source.by === 'char', { where, values } = sourceWhere(source, kind);
-  const years = q.years && q.years !== 'undated' ? q.years : null;
+  const ranges = yearSpec(q.years)?.ranges ?? [];
   let lead = 'style', index = char ? 'crop_char' : 'crop_family';
   if (phase === 'S') { if (char) where.push('kind<2'); }
   else if (phase === 'Y' || phase === 'R') {
     where.push(...(char ? ['kind<2'] : []), 'year IS NOT NULL');
-    if (years) { where.push('year>=?', 'year<=?'); values.push(years.from, years.to); }
+    if (ranges.length === 1) { where.push('year>=?', 'year<=?'); values.push(ranges[0].from, ranges[0].to); }
+    else if (ranges.length > 1) {
+      where.push('year>=?', 'year<=?');
+      values.push(ranges[0].from, ranges[ranges.length - 1].to);
+      where.push(`(${ranges.map(() => '(year>=? AND year<=?)').join(' OR ')})`);
+      for (const r of ranges) values.push(r.from, r.to);
+    }
     index = char ? 'crop_year' : 'crop_family_year';
     if (phase === 'Y') lead = 'year';
   } else if (phase === 'U') {
