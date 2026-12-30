@@ -231,7 +231,7 @@ def render_html_report(
             fq_badge = ""
             if w.get("ocr_fanqie"):
                 fq_ok = bool(ref_fq) and w["ocr_fanqie"] == ref_fq
-                fq_suffix = html.escape(str(w.get("ocr_fanqie_suffix") or "切"))
+                fq_suffix = html.escape(str(w.get("ocr_fanqie_suffix") or ""))
                 fq_badge = f'<span class="fq {"ok" if fq_ok else "diff"}">{html.escape(w["ocr_fanqie"])}{fq_suffix}</span>'
             img_tag = f'<img src="strips/{html.escape(w["strip_file"])}" alt="{html.escape(entry["char"])} {html.escape(ed_name)}" loading="lazy" />' if w.get("strip_file") else ""
             crop_url = f'{html.escape(base)}/zh-Hant/crop/{html.escape(w["crop_id"])}'
