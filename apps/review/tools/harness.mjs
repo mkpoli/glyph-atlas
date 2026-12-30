@@ -161,12 +161,21 @@ export async function boot(config) {
     }
     if (!up) throw new Error(`the service did not answer on ${api} within 45 s:\n${log.join('')}`)
 
+    // The service reads its reference tables at the first character asked for, some ten seconds in which
+    // it answers nothing else. They are read here, so that no check waits for them behind a save.
+    for (const path of ['/layers/characters/U%2B3042?expand=none', '/layers/structures?c=%E3%81%82']) {
+      const answer = await fetch(api + path, { signal: AbortSignal.timeout(120000) })
+      if (!answer.ok) throw new Error(`the service answered ${path} with ${answer.status}`)
+      await answer.arrayBuffer()
+    }
+
     // The page server renders the interface and forwards API paths to the service. It serves the
     // last build of `apps/review`, so a check runs against what `bun run build` produced.
     if (!existsSync(join(APP, '.svelte-kit', 'output'))) throw new Error('apps/review has no build; run `bun run build` there first')
     // Vite itself: killed outright, `bunx` would leave it running.
     web = Bun.spawn([join(APP, 'node_modules', '.bin', 'vite'), 'preview', '--port', String(webPort), '--strictPort', '--host', '127.0.0.1'], {
-      cwd: APP, env: { ...process.env, ATLAS_REVIEW_API: api }, stdout: 'pipe', stderr: 'pipe',
+      // Workers AI and Vectorize are billed and answer only over the network, so the checks leave them out.
+      cwd: APP, env: { ...process.env, ATLAS_REVIEW_API: api, ATLAS_REMOTE_BINDINGS: 'off' }, stdout: 'pipe', stderr: 'pipe',
     })
     for (const stream of [web.stdout, web.stderr]) {
       ;(async () => {

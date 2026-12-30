@@ -153,11 +153,29 @@ async function matchUserByDisplayName(env: Env, creditName: string): Promise<str
   return res.results.length === 1 ? res.results[0].id : null;
 }
 
+/** A library record can spell 類 as the compatibility ideograph U+F9D0, which a search for U+985E misses. Each one is
+ *  stored as its unified ideograph; the twelve unified ideographs of the compatibility block (﨑 U+FA11) stay, and so
+ *  does a web address in the text, with or without its scheme: another spelling is another address. Neither pattern
+ *  has the `u` flag, with which Bun misses a match beside U+F9D0. */
+const WEB_ADDRESS = /((?:[a-z][a-z0-9+.-]*:\/\/|(?:(?:[a-z0-9-]+\.)+[a-z]{2,}|\d{1,3}(?:\.\d{1,3}){3})(?=[\/:?#]))[^\s，。；：、！？（）「」『』《》〈〉【】]+)/i;
+const unifiedIdeographs = (value: string) => value.split(WEB_ADDRESS).map((part, i) => i % 2 ? part
+  : part.replace(/[\uF900-\uFAFF]|\uD87E[\uDC00-\uDE1F]/g, c => c.normalize('NFC'))).join('');
+
 function cleanOptionalText(raw: unknown, maxLen: number): string | null {
   if (raw == null) return null;
   const s = String(raw).trim();
   if (!s) return null;
-  return s.slice(0, maxLen);
+  // Unifying halves a character at most, so twice the length holds all that can be kept.
+  return unifiedIdeographs(s.slice(0, maxLen * 2)).slice(0, maxLen);
+}
+
+/** Other titles of a work: a list that replaces the one before it; an empty list clears it. */
+function parseAliases(raw: unknown, workTitle?: string | null): string[] {
+  if (!Array.isArray(raw) || raw.length > 20 || raw.some(alias => typeof alias !== 'string' || alias.trim().length > 300)) {
+    throw new RoadmapSubmissionError(400, 'aliases must be a list of at most 20 titles, each up to 300 characters.');
+  }
+  const titles = raw.map(alias => cleanOptionalText(alias, 300)).filter((alias): alias is string => alias !== null && alias !== workTitle);
+  return [...new Set(titles)];
 }
 
 /** An edition date: `1501`, a span `1573/1620`, or either with a trailing `?` when uncertain. */
@@ -171,6 +189,33 @@ function parseYear(raw: unknown): string | null {
     throw new RoadmapSubmissionError(400, 'Year must be a year (1501), a span (1573/1620), or either with a trailing ? when uncertain.');
   }
   return value;
+}
+
+function parsePart(raw: unknown): string {
+  if (raw != null && typeof raw !== 'string') throw new RoadmapSubmissionError(400, 'part must be the name of one part of the book.');
+  return cleanOptionalText(raw, 100) ?? '';
+}
+
+/** The images of a scan that hold the part taken in, counted from 1: `3-8`, or `3-8,12`. */
+function parseScanPages(raw: unknown): string {
+  if (raw != null && typeof raw !== 'string' && typeof raw !== 'number') {
+    throw new RoadmapSubmissionError(400, 'pages must be text such as 3-8 or 3-8,12.');
+  }
+  const value = String(raw ?? '').trim();
+  if (!value) return '';
+  const ranges = value.split(',').map(range => /^(\d{1,5})(?:\s*[-–]\s*(\d{1,5}))?$/.exec(range.trim()));
+  let last = 0;
+  const out = ranges.map(match => {
+    const start = Number(match?.[1]);
+    const end = Number(match?.[2] ?? match?.[1]);
+    if (!match || start <= last || end < start) {
+      throw new RoadmapSubmissionError(400, 'pages must be image numbers of the scan in ascending order, such as 3-8 or 3-8,12.');
+    }
+    last = end;
+    return start === end ? String(start) : `${start}-${end}`;
+  });
+  if (out.length > 20) throw new RoadmapSubmissionError(400, 'pages takes at most 20 ranges.');
+  return out.join(',');
 }
 
 function parseStage(raw: unknown): RoadmapStage {
@@ -547,14 +592,14 @@ export async function createRoadmapSubmission(
     });
   }
 
-  const title = cleanOptionalText(input.title, 300) ?? preview.title;
+  const title = cleanOptionalText(input.title, 300) ?? cleanOptionalText(preview.title, 1000) ?? preview.title;
   const edition = cleanOptionalText(input.edition, 300);
   const year = parseYear(input.year);
   const rawHolder = cleanOptionalText(input.holder, 200);
   if (rawHolder && isUrlLikeHolder(rawHolder)) {
     throw new RoadmapSubmissionError(400, 'Holder must be an institution name, not a URL or domain.');
   }
-  const holder = rawHolder ?? (isUrlLikeHolder(preview.holder) ? null : preview.holder);
+  const holder = rawHolder ?? (isUrlLikeHolder(preview.holder) ? null : cleanOptionalText(preview.holder, 200));
   const stage = parseStage(input.stage);
   const note = cleanOptionalText(input.note, 1000);
   assertNotModernCopyrighted([title, edition, note], stage);
@@ -792,6 +837,7 @@ function sanitizeOverridePatch(
     if (Object.hasOwn(src, 'desc')) out.desc = cleanOptionalText(src.desc, 1000) ?? '';
     if (Object.hasOwn(src, 'credit')) out.credit = cleanOptionalText(src.credit, 100) ?? '';
     if (Object.hasOwn(src, 'lang')) out.lang = cleanOptionalText(src.lang, 32) ?? '';
+    if (Object.hasOwn(src, 'aliases')) out.aliases = parseAliases(src.aliases, workTitle);
     assertNotModernCopyrighted([workTitle, typeof out.desc === 'string' ? out.desc : null], String(out.stage));
     return out;
   }
@@ -831,6 +877,10 @@ function sanitizeOverridePatch(
       const next = cleanOptionalText(src.volumes, 100) ?? '';
       if (next) out.volumes = next;
     }
+    const part = parsePart(src.part);
+    if (part) out.part = part;
+    const pages = parseScanPages(src.pages);
+    if (pages) out.pages = pages;
     if (Object.hasOwn(src, 'credit')) {
       const next = cleanOptionalText(src.credit, 100) ?? '';
       if (next) out.credit = next;
@@ -855,6 +905,7 @@ function sanitizeOverridePatch(
     if (Object.hasOwn(src, 'credit')) out.credit = cleanOptionalText(src.credit, 100) ?? '';
     if (Object.hasOwn(src, 'lang')) out.lang = cleanOptionalText(src.lang, 32) ?? '';
     if (Object.hasOwn(src, 'stage')) out.stage = parseStage(src.stage);
+    if (Object.hasOwn(src, 'aliases')) out.aliases = parseAliases(src.aliases, typeof out.title === 'string' ? out.title : workTitle);
   } else {
     if (Object.hasOwn(src, 'edition')) {
       const next = cleanOptionalText(src.edition, 300);
@@ -880,6 +931,8 @@ function sanitizeOverridePatch(
       out.iiif = next;
     }
     if (Object.hasOwn(src, 'brief')) out.brief = cleanOptionalText(src.brief, 1000) ?? '';
+    if (Object.hasOwn(src, 'part')) out.part = parsePart(src.part);
+    if (Object.hasOwn(src, 'pages')) out.pages = parseScanPages(src.pages);
     if (Object.hasOwn(src, 'volumes')) out.volumes = cleanOptionalText(src.volumes, 100) ?? '';
     if (Object.hasOwn(src, 'credit')) out.credit = cleanOptionalText(src.credit, 100) ?? '';
     if (Object.hasOwn(src, 'status')) {

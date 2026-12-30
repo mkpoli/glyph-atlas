@@ -60,7 +60,7 @@ describe('the composer', () => {
   it('names the operators it draws beyond the composer, and credits KanjiVG only for its pieces', async () => {
     const source = sourceOf()
     expect((await compose(source, '⿾⿰木口')).approximate).toEqual(['⿾'])
-    expect((await compose(source, '㇯⿼口木木')).approximate.toSorted()).toEqual(['㇯', '⿼'].toSorted())
+    expect((await compose(source, '㇯⿼口木木')).approximate).toEqual(['⿼'])
     const plain = await compose(source, '⿰木口')
     expect(plain.approximate).toEqual([])
     expect(plain.kanjivg).toBe(false)

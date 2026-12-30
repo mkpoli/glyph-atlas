@@ -122,11 +122,16 @@ describe('display options in addresses', () => {
     const parsed = readCollectionParams(new URLSearchParams('work=couvreur-1911%3Amain&order=page&unknown=structure&group=kanji&style=cursive&q=%E6%B2%99'))
     expect(parsed).toEqual({
       q: '沙', grapheme: '', work: 'couvreur-1911:main', group: 'kanji',
-      style: 'running,cursive', order: 'page', unknown: 'structure', g: '', st: 'unknown', fm: '', ids: '', flagged: false, reported: 'hide',
+      style: 'cursive', order: 'page', unknown: 'structure', g: '', st: 'unknown', fm: '', ids: '', flagged: false, reported: 'hide',
     })
     const url = collectionAddress({ ...parsed, reviewed: 'hide' })
-    expect(url).toBe('/?q=%E6%B2%99&work=couvreur-1911%3Amain&group=kanji&style=running%2Ccursive&order=page&st=unknown&reviewed=hide')
+    expect(url).toBe('/?q=%E6%B2%99&work=couvreur-1911%3Amain&group=kanji&style=cursive&order=page&st=unknown&reviewed=hide')
     expect(readCollectionParams(new URLSearchParams(url.split('?')[1]))).toEqual({ ...parsed, unknown: '' })
+
+    // Multi-select script groups and fine styles round-trip cleanly.
+    const multiFilter = readCollectionParams(new URLSearchParams('group=kanji,kana&style=seal,clerical'))
+    expect(multiFilter).toMatchObject({ group: 'kana,kanji', style: 'clerical,seal' })
+    expect(collectionAddress(multiFilter)).toBe('/?group=kana%2Ckanji&style=clerical%2Cseal')
 
     // Composable multi-layer params round-trip cleanly (e.g. grapheme yes, no form).
     const multi = readCollectionParams(new URLSearchParams('work=couvreur-1911%3Amain&g=has&fm=none'))

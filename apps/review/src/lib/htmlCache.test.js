@@ -28,6 +28,11 @@ describe('htmlCache', () => {
     }
   })
 
+  test('leaves the collection out, whose first rows follow the reader\'s own cookie', () => {
+    expect(isCacheableHtmlRequest(req('https://glyphatlas.org/en/?work=a', { headers: { cookie: 'atlas.hideReviewed=1' } }), '/')).toBe(false)
+    expect(isCacheableHtmlRequest(req('https://glyphatlas.org/en?work=a'), '/')).toBe(false)
+  })
+
   test('allows non-auth preference cookies (theme, typeface, fontSource, locale)', () => {
     const r = req('https://glyphatlas.org/zh-Hant/books', { headers: { cookie: 'atlas.theme=dark; atlas.typeface=serif; atlas.fontSource=system; atlas.locale=zh-Hant' } })
     expect(isCacheableHtmlRequest(r, '/books')).toBe(true)

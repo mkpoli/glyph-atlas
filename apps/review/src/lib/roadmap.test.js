@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { DIVISIONS, STAGES, tally, detailedTally, editionManifests, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus, ZHENGSHI_ORDER, zhengshiRank } from './roadmap.js'
+import { DIVISIONS, STAGES, tally, detailedTally, editionManifests, editionStats, editionVolumes, editionYearTargets, filterStagesByQuery, groupStagesByDivision, isPartOfBook, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus, ZHENGSHI_ORDER, zhengshiRank } from './roadmap.js'
 
 describe('roadmap stats', () => {
   test('all six contributor uploads from #3162 are tracked with verified metadata and no private Reference IDs', () => {
@@ -104,11 +104,11 @@ describe('roadmap stats', () => {
     const xiaoxue = STAGES.filter(stage => ['dictionaries', 'vulgarForms'].includes(stage.key)).flatMap(stage => stage.works)
     const vulgarForms = STAGES.find(stage => stage.key === 'vulgarForms').works
     const ziku = vulgarForms.find(work => work.title === '字庫·異體字表')
-    expect(ziku).toMatchObject({ by: '建新出版社編', credit: '渚' })
+    expect(ziku).toMatchObject({ by: '鍾紀主編，謝唯敬、吳楚、徐秉丞編輯', credit: '渚' })
     expect(ziku.sources).toContain('#3117 (渚, 2026-12-21)')
     expect(ziku.sources).toContain('Reference ID: f8147423-4786-4551-ba4a-602685dcda59-Files')
     expect(ziku.editions).toHaveLength(1)
-    expect(ziku.editions[0]).toMatchObject({ pageCount: 17, credit: '渚', status: 'planned' })
+    expect(ziku.editions[0]).toMatchObject({ year: '1952', pageCount: 17, credit: '渚', status: 'planned' })
 
     const titles3116 = [
       '平民字典', '宋元以來俗字譜', '國音常用字彙', '字辨（顧雄藻）', '小朋友字辨',
@@ -697,9 +697,19 @@ describe('roadmap stats', () => {
     const edition = work.editions.find(edition => edition.href === 'https://archive.org/details/02076801.cn')
     expect(edition.holder).toBe('北京大學圖書館')
     expect(edition.source).toBe('zihuibu-hyl')
-    expect(edition.status).toBe('published')
+    // Cut in part and mostly unread, so it is not shown as finished (#3436).
+    expect(edition.status).toBe('underway')
     const counts = { books: 12, pages: 100, crops: 1000 }
     expect(editionStats(edition, { by_prefix: { 'zihuibu-hyl': counts } })).toEqual(counts)
+  })
+
+  test('the seven Yupian Commons scans retain their Siku Huiyao edition identity (#3618)', () => {
+    const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '大廣益會玉篇')
+    const editions = work.editions.filter(edition => edition.source === 'yupian-songben')
+    expect(editions).toHaveLength(1)
+    expect(editions[0].edition).toBe('欽定四庫全書薈要本（清乾隆間摛藻堂寫本影印，三十卷，七冊）')
+    expect(decodeURIComponent(editions[0].href)).toBe('https://commons.wikimedia.org/wiki/File:玉篇卷一~卷三.pdf')
+    expect(editions[0].status).toBe('published')
   })
 
   test('新修累音引證群籍玉篇 lists the NLC 11540 Jin print alongside the published ZHSY edition (#2273)', () => {
@@ -1011,7 +1021,7 @@ describe('roadmap stats', () => {
       '字考啟蒙',
       '古今字考',
       '字辨',
-      '經籍簒詁',
+      '經籍纂詁',
       '古今文字通釋',
       '經典文字辨證書',
       '金石文字辨異',
@@ -1451,6 +1461,13 @@ describe('roadmap stats', () => {
     }
   })
 
+  test('no curated text holds a compatibility ideograph a search would miss (#3390)', () => {
+    const texts = value => typeof value === 'string' ? [value] : value && typeof value === 'object' ? Object.values(value).flatMap(texts) : []
+    const stray = text => [...text].filter(c => /[\uF900-\uFAFF\u{2F800}-\u{2FA1F}]/u.test(c) && c.normalize('NFC') !== c)
+    expect(stray('\uF9D0合﨑')).toEqual(['\uF9D0'])
+    expect(texts(STAGES).filter(text => stray(text).length)).toEqual([])
+  })
+
   test('facsimiles carry the year of the edition they reproduce and quote the page that names it', () => {
     const works = STAGES.flatMap(stage => stage.works)
     for (const [title, label, year, quote] of [
@@ -1482,6 +1499,38 @@ describe('roadmap stats', () => {
       expect(edition.year).toBe(year)
       expect(edition.sources.some(s => s.includes('（') && s.includes(quote))).toBe(true)
     }
+  })
+
+  test('圖註八十一難經 links the four volumes of the 1510 printing in order (#3603)', () => {
+    const works = mergeSubmissions(STAGES).find(stage => stage.key === 'medicine').works
+    expect(works.filter(w => w.title === '圖註八十一難經')).toHaveLength(1)
+    const [edition] = works.find(w => w.title === '圖註八十一難經').editions
+    expect(edition).toMatchObject({ year: '1510', holder: '不列顛哥倫比亞大學圖書館', pageCount: 344, status: 'planned' })
+    expect(edition.links.map(l => [l.label, l.href.split('/').at(-1)])).toEqual([
+      ['卷一至二', '1.0368541'], ['卷三至四', '1.0368542'], ['卷五至六', '1.0368522'], ['卷七至八', '1.0368536']])
+  })
+
+  test('宋史 lists the printings of its 宗室世系表 in date order', () => {
+    const work = mergeSubmissions(STAGES).flatMap(stage => stage.works).find(w => w.title === '宋史')
+    expect(work.editions.map(e => e.year)).toEqual(['1346', '1346', '1480', '1522/1566', '1392/1897'])
+    const [, zhizheng, chenghua, yongle, korean] = work.editions
+    // 表二十五, the only table of this fragment, is 卷234.
+    expect(zhizheng).toMatchObject({ part: '宗室世系表（卷234）', holder: '中國國家圖書館', pageCount: 27 })
+    expect(decodeURIComponent(chenghua.href)).toContain('NCL-01592_34_宋史')
+    expect(yongle.links.map(l => l.label)).toEqual(['卷13017', '卷13018', '卷13019', '卷13020'])
+    for (const { label, href } of yongle.links) expect(href).toContain(label.slice(1))
+    // The archive counts the tables: 表四 is 卷213, so a file's first table is 209 less than its first 卷.
+    for (const { label, href } of korean.links) {
+      const [from, to] = label.match(/\d+/g).map(Number)
+      expect(decodeURIComponent(href)).toContain(`表第${from - 209}-${to - 209}.pdf`)
+    }
+    // Each is taken in for the clan tables alone, so none of them finishes the work.
+    expect([zhizheng, chenghua, yongle, korean].every(isPartOfBook)).toBe(true)
+    // 表六 to 表三十二 are 卷215 to 卷241; 卷227 to 卷229 are handwritten and stay out.
+    const spans = korean.links.map(l => l.label.match(/\d+/g).map(Number))
+    expect([spans[0][0], spans.at(-1)[1]]).toEqual([213, 241])
+    const covered = spans.flatMap(([from, to]) => Array.from({ length: to - from + 1 }, (_, i) => from + i))
+    expect(covered).toEqual(Array.from({ length: 29 }, (_, i) => 213 + i).filter(n => n < 227 || n > 229))
   })
 
   test('the 三國志 Wuyingdian edition links the Harvard scan (#2248)', () => {
@@ -1946,7 +1995,7 @@ describe('roadmap stats', () => {
 
     // 龍龕手鏡: NLC 卷二汲古閣鈔補 note + NPM Song copy + NLK (新修)龍龕手鑑 (#2230 neutral label)
     const longkan = dicts.find(w => w.title === '龍龕手鏡')
-    const longkanNlk = longkan.editions.find(e => e.source === 'longkan-nlk')
+    const longkanNlk = longkan.editions.find(e => e.source === 'longkan-cnts')
     expect(longkanNlk).toMatchObject({ edition: '(新修)龍龕手鑑（三冊，CNTS-00047969657）', holder: '국립중앙도서관', status: 'published' })
     expect(longkanNlk.edition).not.toContain('朝鮮')
     expect(longkan?.editions.some(e => e.source === 'longkan-song' && e.edition.includes('汲古閣'))).toBe(true)
@@ -2269,10 +2318,25 @@ describe('roadmap stats', () => {
     })
   })
 
-  test('書學正韻 lists the 再造善本 copy and not the Nanjing Library one (#2339)', () => {
+  test('說文通詁 names its author and its manuscript in the Shanghai Library', () => {
+    const work = STAGES.flatMap(s => s.works).find(w => w.title === '說文通詁')
+    expect(work.by).toBe('杜肇綸')
+    expect(work.editions).toHaveLength(1)
+    expect(work.editions[0]).toMatchObject({ year: '1949/1958', holder: '上海圖書館', volumes: '4冊', pageCount: 346, status: 'planned' })
+    expect(decodeURIComponent(work.editions[0].href)).toBe('https://commons.wikimedia.org/wiki/File:Shanghai_說文通詁十四卷.pdf')
+  })
+
+  test('書學正韻 names the Nanjing Library copy as the base, with two copies for its gaps (#2339)', () => {
     const work = STAGES.find(s => s.key === 'dictionaries').works.find(w => w.title === '書學正韻')
-    expect(work.editions.some(e => e.holder === '南京圖書館')).toBe(false)
     expect(work.editions[0]).toMatchObject({
+      holder: '南京圖書館',
+      href: 'https://guji.nlc.cn/resource/resourceDetail?id=1401372&type=ziyuan',
+      volumes: '16冊',
+      status: 'planned',
+    })
+    expect(work.editions[0].brief).toContain('擬作裁切底本')
+    expect(work.editions[1]).toMatchObject({ holder: '静嘉堂文庫', volumes: '36冊', pageCount: 1741 })
+    expect(work.editions[2]).toMatchObject({
       href: 'https://commons.wikimedia.org/wiki/File:ZHSY000538_%E6%9B%B8%E5%AD%B8%E6%AD%A3%E9%9F%BB_%E4%BA%8C%E5%8D%81%E5%9B%9B%E5%86%8A_%E5%85%83%E6%A5%8A%E6%A1%93%E6%92%B0_%E5%85%83%E5%88%BB%E6%98%8E%E4%BF%AE%E6%9C%AC.pdf',
       volumes: '24冊',
       status: 'planned',
@@ -2474,7 +2538,7 @@ describe('roadmap stats', () => {
     expect(handwritten.editions.find(e => e.edition === '清道光十五年殿試卷')).toMatchObject({ holder: '早稲田大学図書館', pageCount: 17 })
     expect(dicts.find(w => w.title === '字學指南').editions[0].href).toContain('CADAL02046193')
     expect(dicts.find(w => w.title === '音聲紀元').editions[0]).toMatchObject({ holder: '國家圖書館（臺北）', pageCount: 158 })
-    expect(STAGES.find(s => s.key === 'glossaries').works.find(w => w.title === '經籍簒詁')).toMatchObject({ by: '阮元', volumes: '106卷', credit: '千千结' })
+    expect(STAGES.find(s => s.key === 'glossaries').works.find(w => w.title === '經籍纂詁')).toMatchObject({ by: '阮元', volumes: '106卷', credit: '千千结' })
     expect(STAGES.find(s => s.key === 'medicine').works.find(w => w.title === '本草綱目')).toMatchObject({ by: '李時珍', volumes: '52卷', credit: '千千结' })
     expect(misc.find(w => w.title === '群芳譜')).toMatchObject({ by: '王象晉', volumes: '30卷', credit: '千千结' })
     expect(misc.find(w => w.title === '廣群芳譜')).toMatchObject({ by: '汪灝等', volumes: '100卷', credit: '千千结' })
@@ -2568,6 +2632,30 @@ describe('roadmap stats', () => {
     expect(renamed.editions.some(e => e.edition === '明南京國子監本（已改）')).toBe(true)
   })
 
+  test('a work is found by its other titles, which an override replaces, clears, or carries into a merge', () => {
+    const stages = [{ key: 'dictionaries', works: [
+      { title: '甲書', aliases: ['甲書舊題'], editions: [] },
+      { title: '乙書', editions: [] },
+    ] }]
+    const work = (target, op, patch) => ({ target_type: 'work', work_title: target, edition_match: '', op, patch })
+    const found = (overrides, query) => filterStagesByQuery(mergeSubmissions(stages, [], null, overrides), query)
+      .flatMap(s => s.works).map(w => w.title)
+    expect(found([], '甲书旧题')).toEqual(['甲書'])
+    expect(found([work('甲書', 'patch', { aliases: ['甲書提要'] })], '甲書提要')).toEqual(['甲書'])
+    expect(found([work('甲書', 'patch', { aliases: ['甲書提要'] })], '舊題')).toEqual([])
+    expect(found([work('甲書', 'patch', { aliases: [] })], '舊題')).toEqual([])
+    expect(found([work('甲書', 'patch', { desc: '簡介' })], '舊題')).toEqual(['甲書'])
+    expect(found([work('甲書', 'merge_work', { merge_into: '乙書' })], '舊題')).toEqual(['乙書'])
+    expect(found([work('丙書', 'add_work', { stage: 'dictionaries', aliases: ['丙書別題'] })], '別題')).toEqual(['丙書'])
+    const [renamed] = mergeSubmissions(stages, [], null, [work('甲書', 'patch', { title: '甲書舊題' })])[0].works
+    expect(renamed).toMatchObject({ title: '甲書舊題' })
+    expect(renamed).not.toHaveProperty('aliases')
+    const submitted = { id: 's', title: '丁書', stage: 'dictionaries', manifest_url: 'https://a.example/manifest.json', status: 'planned' }
+    const proposed = mergeSubmissions(stages, [submitted], null, [work('丁書', 'patch', { aliases: ['丁書別題'] })])
+    expect(filterStagesByQuery(proposed, '丁書別題')[0].works[0].title).toBe('丁書')
+    expect(stages[0].works[0].aliases).toEqual(['甲書舊題'])
+  })
+
   test('graduates live-only D1 submissions, links 6 Commons scans, and adds IRG WS2024 + Nom OCR Dataset', () => {
     const byStage = key => STAGES.find(s => s.key === key).works
     const dicts = byStage('dictionaries')
@@ -2579,7 +2667,7 @@ describe('roadmap stats', () => {
     const histories = byStage('histories')
 
     // 6 newly linked Wikimedia Commons scans
-    expect(byStage('glossaries').find(w => w.title === '經籍簒詁').editions[0].href).toContain('CADAL06211223')
+    expect(byStage('glossaries').find(w => w.title === '經籍纂詁').editions[0]).toMatchObject({ year: '1812', href: 'https://guji.nlc.cn/resource/resourceDetail?id=1003376&type=ziyuan' })
     expect(byStage('vulgarForms').find(w => w.title === '經典文字辨證書').editions[0]).toMatchObject({ holder: '上海圖書館', pageCount: 102 })
     expect(byStage('vulgarForms').find(w => w.title === '金石文字辨異').editions[0].href).toContain('%E9%87%91%E7%9F%B3%E6%96%87%E5%AD%97%E8%BE%A8%E7%95%B0')
     expect(dicts.find(w => w.title === '六書音韻表').editions[0].links).toHaveLength(2)
@@ -2754,6 +2842,78 @@ describe('edition override on empty editions (#2986)', () => {
 
 
 describe('add_work and add_edition roadmap overrides', () => {
+  test('a part stands beside the whole book and other parts of the same scan', () => {
+    const href = 'https://a.example/scan'
+    const edition = (op, patch, edition_match = '') => ({ target_type: 'edition', work_title: '甲書', edition_match, op, patch })
+    const stages = () => [{ key: 'dictionaries', works: [
+      { title: '甲書', editions: [{ edition: '明刻本', holder: '', href, status: 'planned' }] },
+      { title: '乙書', editions: [{ edition: '明刻本', holder: '', href, part: '隸書序', status: 'planned' }] },
+    ] }]
+    const parts = result => result[0].works[0].editions.map(e => e.part ?? '')
+    const adds = [
+      edition('add_edition', { edition: '明刻本', href, part: '隸書序', pages: '3-8' }),
+      edition('add_edition', { edition: '明刻本', href, part: '隸書跋' }),
+      edition('add_edition', { edition: '明刻本', href, part: '隸書跋', pages: '90' }),
+    ]
+    const listed = mergeSubmissions(stages(), [], null, adds)
+    expect(parts(listed)).toEqual(['', '隸書序', '隸書跋'])
+    const work = listed[0].works[0]
+    expect(new Set(work.editions.map(e => roadmapItemKey(work, e))).size).toBe(3)
+    const targets = editionYearTargets(listed)
+    const matches = work.editions.map(e => targets.get(e).edition_match)
+    expect(matches).toEqual(['明刻本', '明刻本（隸書序）', '明刻本（隸書跋）'])
+    matches.forEach((match, index) => {
+      const dated = mergeSubmissions(stages(), [], null, [...adds, edition('patch', { year: '1501' }, match)])[0].works[0]
+      expect(dated.editions.filter(e => e.year === '1501').map(e => e.part ?? '')).toEqual([['', '隸書序', '隸書跋'][index]])
+    })
+    const merge = (from, into) => ({ target_type: 'work', work_title: from, edition_match: '', op: 'merge_work', patch: { merge_into: into } })
+    expect(parts(mergeSubmissions(stages(), [], null, [merge('乙書', '甲書')]))).toEqual(['', '隸書序'])
+    expect(parts(mergeSubmissions(stages(), [], null, [merge('甲書', '乙書')]))).toEqual(['隸書序', ''])
+    const partOnly = [{ key: 'dictionaries', works: [stages()[0].works[1]] }]
+    const whole = { id: 's', title: '乙書', edition: '明刻本', stage: 'dictionaries', source_url: href, manifest_url: `${href}/manifest.json`, status: 'planned' }
+    expect(parts(mergeSubmissions(partOnly, [whole])).sort()).toEqual(['', '隸書序'])
+    const unnamed = mergeSubmissions(partOnly, [{ ...whole, edition: null, source_url: 'https://a.example/other' }])
+    expect(parts(unnamed).sort()).toEqual(['', '隸書序'])
+    const long = n => ({ edition: '明刻本', part: '序', href: `https://a.example/${'a'.repeat(230)}${n}` })
+    const keys = [1, 2].map(n => roadmapItemKey({ title: '甲書' }, long(n)))
+    expect(new Set(keys).size).toBe(2)
+    expect(Math.max(...keys.map(key => key.length))).toBe(240)
+    const narrowed = edition('patch', { part: '隸書序' }, '明刻本')
+    expect(parts(mergeSubmissions(stages(), [{ ...whole, title: '甲書' }], null, [narrowed]))).toEqual(['隸書序'])
+  })
+
+  test.each([
+    ['another edition bears the label of a part', [{ edition: '明刻本' }, { edition: '明刻本', part: '序' }, { edition: '明刻本（序）' }], ['明刻本', 'https://a.example/1', '明刻本（序）']],
+    ['two copies share a label and a part', [{ edition: '刊本', part: '序' }, { edition: '刊本', part: '序' }], ['https://a.example/0', 'https://a.example/1']],
+    ['the label with its part is too long to store', [{ edition: '刊'.repeat(250) }, { edition: '刊'.repeat(250), part: '序'.repeat(60) }], ['刊'.repeat(250), 'https://a.example/1']],
+    ['its label alone is too long to store', [{ edition: '刊'.repeat(301) }], ['刊'.repeat(300)]],
+  ])('a new year reaches its own edition when %s', (_, rows, names) => {
+    const stages = () => [{ key: 'dictionaries', works: [
+      { title: '甲書', editions: rows.map((row, i) => ({ holder: '', href: `https://a.example/${i}`, status: 'planned', ...row })) },
+    ] }]
+    const listed = stages()
+    const targets = editionYearTargets(listed)
+    expect(listed[0].works[0].editions.map(e => targets.get(e)?.edition_match)).toEqual(names)
+    names.forEach((edition_match, index) => {
+      const year = { target_type: 'edition', work_title: '甲書', edition_match, op: 'patch', patch: { year: '1501' } }
+      expect(mergeSubmissions(stages(), [], null, [year])[0].works[0].editions.filter(e => e.year === '1501').map(e => e.href)).toEqual([`https://a.example/${index}`])
+    })
+  })
+
+  test('an edition limited to one part keeps its range and does not finish the work', () => {
+    const edition = (op, patch, edition_match = '') => ({ target_type: 'edition', work_title: '甲書', edition_match, op, patch })
+    const stages = [{ key: 'dictionaries', works: [{ title: '甲書', editions: [] }] }]
+    const add = edition('add_edition', { edition: '明刻本', part: '隸書序', pages: '3-8', status: 'published' })
+    const partial = mergeSubmissions(stages, [], null, [add])
+    expect(partial[0].works[0].editions[0]).toMatchObject({ part: '隸書序', pages: '3-8' })
+    expect(detailedTally(partial)).toMatchObject({ editions: { published: 1 }, works: { published: 0, underway: 1 } })
+    expect(filterStagesByQuery(partial, '隶书序')[0].works[0].title).toBe('甲書')
+    const whole = mergeSubmissions(stages, [], null, [add, edition('patch', { part: '', pages: '' }, '明刻本')])
+    expect(whole[0].works[0].editions[0]).not.toHaveProperty('part')
+    expect(whole[0].works[0].editions[0]).not.toHaveProperty('pages')
+    expect(detailedTally(whole).works).toMatchObject({ published: 1, underway: 0 })
+  })
+
   test('adds a new planned work and attaches non-IIIF editions without duplicating', () => {
     const merged = mergeSubmissions(STAGES, [], null, [
       {
@@ -2841,7 +3001,9 @@ describe('published sources coverage and 四部 categorization', () => {
       ['rare-compendium', 'corpora', 'published'],
       ['ndl', 'collections', 'published'],
       ['daio-kokushi-goroku', 'miscellanies', 'published'],
-      ['ancientdoc-chuci', 'anthologies', 'published'],
+      ['ancientdoc-chuci:chuci-zhuzhu', 'anthologies', 'published'],
+      ['ancientdoc-chuci:chuci-jizhu', 'anthologies', 'published'],
+      ['ancientdoc-chuci:chuci-xinzhu', 'anthologies', 'published'],
       ['ancientdoc-bieji', 'collections', 'published'],
       ['ancientdoc-zongji', 'anthologies', 'published'],
       ['ancientdoc-shiwenping', 'criticism', 'published'],
@@ -2852,7 +3014,10 @@ describe('published sources coverage and 四部 categorization', () => {
       ['ancientdoc-rujia', 'miscellanies', 'published'],
       ['ancientdoc-bingjia', 'miscellanies', 'published'],
       ['ancientdoc-zajia', 'miscellanies', 'published'],
-      ['ancientdoc-leishu', 'miscellanies', 'published'],
+      ['ancientdoc-leishu:yiwenleiju', 'miscellanies', 'published'],
+      ['ancientdoc-leishu:cefuyuangui', 'miscellanies', 'published'],
+      ['ancientdoc-leishu:yuhaizuan', 'miscellanies', 'published'],
+      ['ancientdoc-leishu:boyabeikao', 'miscellanies', 'published'],
       ['ancientdoc-pulu', 'miscellanies', 'published'],
       ['ancientdoc-xiaoshuo', 'miscellanies', 'published'],
     ]
@@ -2861,6 +3026,36 @@ describe('published sources coverage and 四部 categorization', () => {
       expect(hit, `missing source ${src}`).toBeTruthy()
       expect(hit.stage).toBe(stage)
       expect(hit.ed.status).toBe(status)
+    }
+  })
+
+  test('lists verified Harvard-Yenching editions for ancientdoc-chuci and ancientdoc-leishu (#3620)', () => {
+    const bySource = new Map()
+    for (const stage of STAGES) {
+      for (const work of stage.works) {
+        for (const ed of work.editions ?? []) {
+          if (ed.source) bySource.set(ed.source, { stage: stage.key, work, ed })
+        }
+      }
+    }
+    const verified = [
+      ['ancientdoc-chuci:chuci-zhuzhu', '楚辭章句', '1465/1620', 'T 5240 1133', '990077790690203941'],
+      ['ancientdoc-chuci:chuci-jizhu', '楚辭集註', '1465/1620', 'T 5240 2943', '990077794380203941'],
+      ['ancientdoc-chuci:chuci-xinzhu', '楚辭新註', '1738', 'T 5240 7724', '990080703310203941'],
+      ['ancientdoc-leishu:yiwenleiju', '藝文類聚', '1527/1528', 'T 9296 7870', '990079059000203941'],
+      ['ancientdoc-leishu:cefuyuangui', '冊府元龜', '1754', 'T 9297 1184', '990080842120203941'],
+      ['ancientdoc-leishu:yuhaizuan', '玉海纂', '1647?', 'T 9297 1100.7', '990080845150203941'],
+      ['ancientdoc-leishu:boyabeikao', '博雅備考', '1726?', 'T 9155 1301', '990080818550203941'],
+    ]
+    for (const [src, title, year, shelf, hollis] of verified) {
+      const hit = bySource.get(src)
+      expect(hit, `missing ${src}`).toBeTruthy()
+      expect(hit.work.title).toBe(title)
+      expect(hit.ed.year).toBe(year)
+      expect(hit.ed.edition).toContain(shelf)
+      expect(hit.ed.edition).not.toContain('AncientDoc 哈佛藏刻本')
+      expect(hit.ed.href).toMatch(/^https:\/\/nrs\.lib\.harvard\.edu\/URN-3:FHCL:\d+$/)
+      expect((hit.ed.sources ?? []).join(' ')).toContain(hollis)
     }
   })
 })
@@ -3094,5 +3289,155 @@ describe('美華書館 and #3228 Roadmap additions', () => {
     expect(merged.find(s => s.key === 'miscellanies').works.filter(w => w.title === '耶蘇降世伝')).toHaveLength(1)
     expect(merged.find(s => s.key === 'dictionaries').works.filter(w => w.title === '附釋文互註禮部韻略')).toHaveLength(1)
     expect(merged.find(s => s.key === 'dictionaries').works.find(w => w.title === '附釋文互註禮部韻略').editions).toHaveLength(3)
+  })
+
+  test('names the dated print of 鮑氏國策 beside the later print of 戰國策', () => {
+    const work = STAGES.flatMap(s => s.works).find(w => w.title === '戰國策')
+    expect(work.editions).toHaveLength(2)
+    const print = work.editions.find(e => e.href.includes('id=1402677'))
+    expect(print).toMatchObject({ year: '1191', holder: '中國國家圖書館', volumes: '8冊', pageCount: 842, credit: 'allen', status: 'planned' })
+    expect(print.brief).toContain('刊之會稽郡齋')
+  })
+})
+
+describe('類篇', () => {
+  test('gives the 再造善本 reproduction to the library that holds the manuscript', () => {
+    const { editions } = STAGES.find(stage => stage.key === 'dictionaries').works.find(work => work.title === '類篇')
+    const holder = source => editions.find(edition => edition.source === source).holder
+    expect(holder('leipian-zhsy')).toBe('上海圖書館')
+    expect(holder('leipian-zhsy')).toBe(holder('leipian-shanghai'))
+  })
+})
+
+describe('皇明經世實用編', () => {
+  test('takes in the pages on 書學 alone and stays unfinished once they are published (#3463)', () => {
+    const work = STAGES.find(stage => stage.key === 'institutions').works.find(w => w.title === '皇明經世實用編')
+    expect(work.editions).toHaveLength(1)
+    const [edition] = work.editions
+    expect(edition).toMatchObject({ part: '卷二十四書學', pages: '2-59', year: '1604', holder: '国立公文書館（内閣文庫）', credit: '小隹', status: 'planned' })
+    expect(edition.iiif).toContain('/4406867/')
+    const published = [{ key: 'institutions', works: [{ ...work, editions: [{ ...edition, status: 'published' }] }] }]
+    expect(detailedTally(published).works.published).toBe(0)
+  })
+})
+
+describe('春秋左傳 NLC 宋刻本 and live submission overrides (#3622)', () => {
+  const ZHSY_URL = 'https://commons.wikimedia.org/wiki/File:ZHSY000042_%E6%98%A5%E7%A7%8B%E7%B6%93%E5%82%B3%E9%9B%86%E8%A7%A3%E4%B8%89%E5%8D%81%E5%8D%B7_%28%E6%99%89%29%E6%9D%9C%E9%A0%90_%E6%92%B0%28%E5%94%90%29%E9%99%B8%E5%BE%B7%E6%98%8E_%E9%87%8B%E6%96%87_%E5%AE%8B%E5%88%BB%E6%9C%AC.pdf'
+  const NLC_URL = 'https://guji.nlc.cn/resource/resourceDetail?id=1011115&type=ziyuan'
+  const liveSubmission = {
+    id: '889c0229-29e6-4437-8be4-565ce35fdddc',
+    manifest_url: ZHSY_URL,
+    canonical_url: ZHSY_URL,
+    source_url: ZHSY_URL,
+    title: '春秋左傳',
+    edition: '宋刻本',
+    holder: '中國國家圖書館（中華再造善本影印）',
+    stage: 'classics',
+    status: 'planned',
+    note: '杜預集解、陸德明釋文，三十卷，764 頁',
+    created_at: '2026-12-19T06:03:34.167Z',
+    credit: { name: '千千结' },
+  }
+
+  test('lists the verified NLC 1011115 Song edition and deduplicates the ZHSY000042 submission', () => {
+    const merged = mergeSubmissions(STAGES, [liveSubmission])
+    const work = merged.find(s => s.key === 'classics').works.find(w => w.title === '春秋左傳')
+    const song = work.editions.filter(e => e.edition.includes('宋刻本'))
+    expect(song).toHaveLength(1)
+    expect(song[0].href).toBe(NLC_URL)
+    expect(song[0].holder).toBe('中國國家圖書館')
+    expect(song[0].edition).toContain('08641')
+    expect(song[0].brief).toContain('09926')
+    expect(song[0].year).toBe('960/1279')
+  })
+
+  test('applies post-creation edition delete and patch overrides to live submissions', () => {
+    const overrides = [
+      {
+        target_type: 'edition',
+        work_title: '春秋左傳',
+        edition_match: '宋刻本',
+        op: 'delete',
+        patch: {},
+        updated_at: '2026-12-30T04:38:42.303Z',
+      },
+      {
+        target_type: 'edition',
+        work_title: '春秋左傳',
+        edition_match: '',
+        op: 'add_edition',
+        patch: {
+          edition: '宋刻本（三十卷，附《春秋總要》一卷，三十冊）',
+          holder: '中國國家圖書館',
+          href: NLC_URL,
+          brief: '國家珍貴古籍名錄號09926；索書號08641。',
+          credit: '千千结',
+          status: 'planned',
+        },
+        updated_at: '2026-12-30T04:56:20.676Z',
+      },
+    ]
+    const merged = mergeSubmissions(STAGES, [liveSubmission], null, overrides)
+    const work = merged.find(s => s.key === 'classics').works.find(w => w.title === '春秋左傳')
+    const song = work.editions.filter(e => e.edition.includes('宋刻本'))
+    expect(song).toHaveLength(1)
+    expect(song[0].href).toBe(NLC_URL)
+    expect(song[0].holder).toBe('中國國家圖書館')
+    expect(work.editions.some(e => e.holder.includes('中華再造善本影印'))).toBe(false)
+  })
+
+  test('patches live submissions when a newer edition patch override matches, and ignores older deletes', () => {
+    const sub = {
+      ...liveSubmission,
+      id: 'sub-2',
+      manifest_url: 'https://example.org/unknown-book',
+      canonical_url: 'https://example.org/unknown-book',
+      source_url: 'https://example.org/unknown-book',
+      created_at: '2026-12-30T05:00:00.000Z',
+      title: '未知古籍',
+      edition: '明刻本',
+    }
+    const merged = mergeSubmissions(STAGES, [sub], null, [
+      { target_type: 'edition', work_title: '未知古籍', edition_match: '明刻本', op: 'delete', patch: {}, updated_at: '2026-12-30T04:00:00.000Z' },
+      { target_type: 'edition', work_title: '未知古籍', edition_match: '明刻本', op: 'patch', patch: { holder: '中國國家圖書館', href: 'https://example.org/unknown-book-nlc' }, updated_at: '2026-12-30T06:00:00.000Z' },
+    ])
+    const work = merged.find(s => s.key === 'classics').works.find(w => w.title === '未知古籍')
+    expect(work.editions).toHaveLength(1)
+    expect(work.editions[0].holder).toBe('中國國家圖書館')
+    expect(work.editions[0].href).toBe('https://example.org/unknown-book-nlc')
+  })
+
+  test('preserves exact-match precedence over substring matches and deduplicates URL-patched submissions', () => {
+    const customStages = [{
+      key: 'classics',
+      works: [{
+        title: '甲書',
+        editions: [{ edition: '宋刻本', holder: 'Original', href: 'https://example.org/static', status: 'planned' }],
+      }],
+    }]
+    const sub = {
+      id: 'sub-3',
+      stage: 'classics',
+      title: '甲書',
+      edition: '覆宋刻本',
+      holder: 'Other',
+      source_url: 'https://example.org/live',
+      manifest_url: 'https://example.org/live',
+      canonical_url: 'https://example.org/live',
+      status: 'planned',
+      created_at: '2026-12-19T00:00:00.000Z',
+    }
+    // Exact-label patch for 宋刻本 must not bleed onto live 覆宋刻本.
+    const exactOnly = mergeSubmissions(customStages, [sub], null, [
+      { target_type: 'edition', work_title: '甲書', edition_match: '宋刻本', op: 'patch', patch: { holder: 'Changed' }, updated_at: '2026-12-30T00:00:00.000Z' },
+    ])
+    expect(exactOnly[0].works[0].editions.find(e => e.edition === '宋刻本').holder).toBe('Changed')
+    expect(exactOnly[0].works[0].editions.find(e => e.edition === '覆宋刻本').holder).toBe('Other')
+
+    // Patching a live submission's href to match an existing static edition deduplicates it.
+    const urlPatched = mergeSubmissions(customStages, [sub], null, [
+      { target_type: 'edition', work_title: '甲書', edition_match: '覆宋刻本', op: 'patch', patch: { href: 'https://example.org/static' }, updated_at: '2026-12-30T00:00:00.000Z' },
+    ])
+    expect(urlPatched[0].works[0].editions).toHaveLength(1)
   })
 })

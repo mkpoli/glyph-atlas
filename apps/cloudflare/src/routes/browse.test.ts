@@ -234,7 +234,7 @@ describe('site values', () => {
       ATLAS: {
         ...env.ATLAS,
         prepare: (sql: string) => {
-          if (sql.includes('GROUP BY sg')) styleQueries++;
+          if (sql.includes('GROUP BY style')) styleQueries++;
           return basePrepare(sql);
         },
       },
@@ -786,14 +786,15 @@ describe('the browse page', () => {
     expect(narrowed.withheld_count).toBeNull();
     expect((await get(env, '/atlas?character=は&limit=1')).withheld_count).toBe(1);
     // A book of corpus glyphs is browsed like any other: its glyphs, less the one this site may not serve.
+    const sumFine = (s: Record<string, number>) => Object.values(s).reduce((a, b) => a + b, 0);
     const glyphs = await get(env, '/atlas?seed=5&document=codh:c&limit=20');
     expect([glyphs.total, glyphs.items.length, new Set(glyphs.items.map((item: any) => item.origin))]).toEqual([10, 9, new Set(['corpus'])]);
-    expect((glyphs.styles.cursive ?? 0) + (glyphs.styles.unassessed ?? 0) + (glyphs.styles.formal ?? 0)).toBe(10);
+    expect(sumFine(glyphs.styles)).toBe(10);
     const mixed = await get(env, '/atlas?seed=5&document=hk:b,codh:c&limit=50');
     expect(mixed.total).toBe(15);
-    expect((mixed.styles.cursive ?? 0) + (mixed.styles.unassessed ?? 0) + (mixed.styles.formal ?? 0)).toBe(15);
+    expect(sumFine(mixed.styles)).toBe(15);
     const mixedFormal = await get(env, '/atlas?seed=5&document=hk:b,codh:c&style=formal&limit=50');
-    expect(mixedFormal.total).toBe(mixed.styles.formal);
+    expect(mixedFormal.total).toBe((mixed.styles.regular ?? 0) + (mixed.styles.ming ?? 0) + (mixed.styles.gothic ?? 0) + (mixed.styles.clerical ?? 0) + (mixed.styles.seal ?? 0));
     expect(mixedFormal.styles).toEqual(mixed.styles);
     const named = await get(env, '/atlas?seed=5&document=codh:c&character=は&limit=20');
     expect([named.total, named.items.length, new Set(named.items.map((item: any) => item.label))]).toEqual([4, 3, new Set(['は'])]);
@@ -816,30 +817,44 @@ describe('the browse page', () => {
   });
 
   it('narrow by script style group across listings, books, graphemes, flagged view, group stats and homepage gallery', async () => {
-    const { env, objects, a, b, c, crop, pub } = await setup((db, cPage) => {
+    const { env, db, objects, a, b, c, crop, pub } = await setup((db, cPage) => {
       const pageOf = (key: string) => (db.query('SELECT id FROM pages WHERE key=?').get(key) as { id: number }).id;
       const aPage = pageOf('hk:a:1'), bPage = pageOf('hk:b:1');
-      db.exec(`INSERT INTO codes VALUES('style',1,'running'),('style',2,'unassessed'),('style',6,'seal'),('style',7,'regular');`);
+      db.exec(`INSERT INTO codes VALUES('style',1,'running'),('style',2,'unassessed'),('style',6,'seal'),('style',7,'regular'),('style',8,'clerical');`);
       // Mix styles across collected crops (books a, b) and corpus glyphs (book c):
-      // a0, a1 stay cursive (0); a2 running (1); a3, a4 unassessed (2); a5, a6 formal/regular (7); a9 (HARD) formal (6); b0..b5 unassessed (2).
+      // a0, a1 stay cursive (0); a2 running (1); a3, a4 unassessed (2); a5 regular (7); a6 clerical (8); a9 (HARD) seal (6); b0..b5 unassessed (2).
       db.exec(`UPDATE crops SET style=1 WHERE id IN (${cropId(aPage, 2)}, ${cropId(cPage, 0)});
         UPDATE crops SET style=2 WHERE id IN (${cropId(aPage, 3)}, ${cropId(aPage, 4)}, ${cropId(bPage, 0)}, ${cropId(bPage, 1)}, ${cropId(bPage, 2)}, ${cropId(bPage, 3)}, ${cropId(bPage, 4)}, ${cropId(bPage, 5)}, ${cropId(cPage, 4)}, ${cropId(cPage, 5)});
-        UPDATE crops SET style=7 WHERE id IN (${cropId(aPage, 5)}, ${cropId(aPage, 6)}, ${cropId(cPage, 6)}, ${cropId(cPage, 7)});
+        UPDATE crops SET style=7 WHERE id IN (${cropId(aPage, 5)}, ${cropId(cPage, 6)}, ${cropId(cPage, 7)});
+        UPDATE crops SET style=8 WHERE id=${cropId(aPage, 6)};
         UPDATE crops SET style=6 WHERE id=${cropId(aPage, 9)};`);
     });
-    // Unnarrowed listing reports style counts for all non-withheld collected crops (15 total).
+    const sumFine = (s: Record<string, number>) => Object.values(s).reduce((x, y) => x + y, 0);
+    // Unnarrowed listing reports fine style counts for all non-withheld collected crops (15 total).
     const all = await get(env, '/atlas?seed=5&limit=50');
-    expect(all.style_groups).toEqual(['cursive', 'unassessed', 'formal']);
-    expect(all.styles.cursive + all.styles.unassessed + all.styles.formal).toBe(all.total);
-    expect(all.styles).toEqual({ cursive: 5, unassessed: 7, formal: 3 });
+    expect(all.style_groups).toEqual(['regular', 'ming', 'gothic', 'running', 'cursive', 'clerical', 'seal', 'unassessed']);
+    expect(sumFine(all.styles)).toBe(all.total);
 
-    // Filtering by each style group deals only crops of that group and matches the reported count.
-    for (const group of ['cursive', 'unassessed', 'formal'] as const) {
-      const { seen, body } = await every(env, `/atlas?seed=5&style=${group}`, 3);
-      expect(seen.length).toBe(all.styles[group]);
-      expect(body.total).toBe(all.styles[group]);
-      expect(body.styles).toEqual(all.styles);
-    }
+    // Filtering by fine styles (`clerical`, `seal`, `clerical,seal`, `regular`, `running`, `cursive`, `unassessed`) deals exact matching crops.
+    const clericalOnly = await get(env, '/atlas?seed=5&style=clerical&limit=20');
+    expect(clericalOnly.items.map((i: any) => i.id)).toEqual([publicId(crop(a, 6))]);
+    const clericalAndSeal = await get(env, '/atlas?seed=5&style=clerical,seal&limit=20');
+    expect(clericalAndSeal.items.map((i: any) => i.id).sort()).toEqual([publicId(crop(a, 6)), publicId(crop(a, 9))].sort());
+    const runningOnly = await get(env, '/atlas?seed=5&style=running&limit=20');
+    expect(runningOnly.items.map((i: any) => i.id)).toEqual([publicId(crop(a, 2))]);
+    const cursiveOnly = await get(env, '/atlas?seed=5&style=cursive&limit=20');
+    expect(cursiveOnly.items.map((i: any) => i.id)).not.toContain(publicId(crop(a, 2)));
+
+    // Legacy alias `formal` still matches regular + clerical + seal + ming + gothic.
+    const formalAll = await every(env, '/atlas?seed=5&style=formal', 3);
+    expect(formalAll.seen.sort()).toEqual([publicId(crop(a, 5)), publicId(crop(a, 6)), publicId(crop(a, 9))].sort());
+
+    // Multi-select script group (`group=kanji,kana`) combines both categories.
+    const kanjiOnly = await get(env, '/atlas?seed=5&group=kanji&limit=50');
+    const kanaOnly = await get(env, '/atlas?seed=5&group=kana&limit=50');
+    const kanjiAndKana = await get(env, '/atlas?seed=5&group=kanji,kana&limit=50');
+    expect(kanjiAndKana.total).toBe(kanjiOnly.total + kanaOnly.total);
+    expect(kanjiAndKana.items.map((i: any) => i.id).sort()).toEqual([...kanjiOnly.items, ...kanaOnly.items].map((i: any) => i.id).sort());
 
     // Combined with script group and work filter.
     const formalKanji = await get(env, '/atlas?seed=5&group=kanji&style=formal&limit=20');
@@ -854,10 +869,23 @@ describe('the browse page', () => {
     // Invalid style is rejected with 422.
     await expect(get(env, '/atlas?style=bogus')).rejects.toMatchObject({ status: 422 });
 
-    // Group stats include per-group style counts combining collected crops and corpus glyphs.
+    // EXPLAIN QUERY PLAN: fine-style and multi-category queries stay on covering indexes with zero SCAN / TEMP B-TREE.
+    for (const q of [
+      ranges({ chars: null, book: null, books: null, category: null, categories: new Set([1, 2]), style: 'formal', styleCodes: [8], state: null, withheld: false, productions: null, named: false }, 0, [0, 1, 2], [0]),
+      ranges({ chars: null, book: a, books: new Set([a]), category: null, style: 'formal', styleCodes: [8], state: null, withheld: false, productions: null, named: false }, 0, [0, 1, 2], [0]),
+    ]) {
+      for (const r of q) {
+        const plan = (db.query(`EXPLAIN QUERY PLAN SELECT id,shuffle FROM ${r.from} ORDER BY shuffle,id LIMIT 10`).all(...r.values) as { detail: string }[]).map(row => row.detail).join(' | ');
+        expect(plan).toContain('USING COVERING INDEX');
+        expect(plan).not.toContain('SCAN crops');
+        expect(plan).not.toContain('USE TEMP B-TREE FOR ORDER BY');
+      }
+    }
+
+    // Group stats include per-group fine style counts combining collected crops and corpus glyphs.
     const stats = await groupStats(env, ctx, new URL('https://glyphatlas.org/atlas/groups/stats'));
     const allGroup = stats.groups.find((g: any) => g.group === 'all');
-    expect(allGroup.styles.cursive + allGroup.styles.unassessed + allGroup.styles.formal).toBe(allGroup.total);
+    expect(sumFine(allGroup.styles)).toBe(allGroup.total);
 
     // Homepage gallery filters by style using shard style group and live D1 style.
     const entries = [
@@ -870,10 +898,10 @@ describe('the browse page', () => {
     const formalSample = await gallery(env, ctx, new URLSearchParams('limit=24&seed=0&style=formal'));
     expect(formalSample.items.map((i: any) => i.id)).toEqual([publicId(crop(c, 6))]);
     expect(formalSample.items[0].role).toBe('gloss');
-    const cursiveSample = await gallery(env, ctx, new URLSearchParams('limit=24&seed=0&style=cursive'));
-    expect(cursiveSample.items.map((i: any) => i.id)).toEqual([publicId(crop(c, 0))]);
-    // Several groups together, as Explore's style chips pick them.
-    const twoSample = await gallery(env, ctx, new URLSearchParams('limit=24&seed=0&style=cursive,formal'));
+    const runningSample = await gallery(env, ctx, new URLSearchParams('limit=24&seed=0&style=running'));
+    expect(runningSample.items.map((i: any) => i.id)).toEqual([publicId(crop(c, 0))]);
+    // Several fine styles together, as Explore's style chips pick them.
+    const twoSample = await gallery(env, ctx, new URLSearchParams('limit=24&seed=0&style=running,formal'));
     expect(twoSample.items.map((i: any) => i.id).sort()).toEqual([publicId(crop(c, 0)), publicId(crop(c, 6))].sort());
     await expect(gallery(env, ctx, new URLSearchParams('style=bogus'))).rejects.toMatchObject({ status: 422 });
   });
@@ -1218,7 +1246,7 @@ describe('review rounds', () => {
     const countsNoCursive = await get(env, '/atlas?purpose=review&limit=0&state=pending&production=all&style=not:cursive');
     const countsCursive = await get(env, '/atlas?purpose=review&limit=0&state=pending&production=all&style=cursive');
     expect(countsNoCursive.counts.pending + countsCursive.counts.pending).toBe(countsAll.counts.pending);
-    await expect(get(env, '/atlas?purpose=review&limit=0&style=not:cursive,not:unassessed,not:formal')).rejects.toMatchObject({ status: 422 });
+    await expect(get(env, '/atlas?purpose=review&limit=0&style=not:cursive,not:running,not:unassessed,not:formal')).rejects.toMatchObject({ status: 422 });
   });
 
   it('deal a member’s crops alone under its key, on every page, whatever a claim files them under', async () => {

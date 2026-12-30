@@ -137,10 +137,11 @@ def test_a_structure_folds_into_another_and_its_forms_join_that_group(dataset): 
     assert fold(client, {"structure": ABOVE.id}, None)["folds_into"] is None
     assert fold(client, {"structure": BESIDE.id}, None)["folds_into"] is None
     assert [group["chars"] for group in groups(client, "峰峯嵐")] == [["峰"], ["峯"], ["嵐"]]
-    # Readers who disagree fold the structure nowhere.
+    # Another reader's fold replaces the one that stands.
     fold(client, {"char": "峯"}, {"char": "峰"})
-    fold(client, {"char": "峯"}, {"char": "嵐"}, reviewer="bob")
-    assert [group["chars"] for group in groups(client, "峰峯嵐")] == [["峰"], ["峯"], ["嵐"]]
+    assert fold(client, {"char": "峯"}, {"char": "嵐"}, reviewer="bob") == {
+        "structure": ABOVE.id, "replaced": BESIDE.id, "folds_into": {"id": wind.id, "label": wind.label, "by": ["bob"]}}
+    assert [group["chars"] for group in groups(client, "峰峯嵐")] == [["峰"], ["峯", "嵐"]]
 
 
 def test_a_reader_written_label_takes_the_canonical_structure(dataset):  # noqa: F811

@@ -692,6 +692,42 @@ describe('roadmap IIIF submissions API', () => {
     }, 'mkpoli')).rejects.toMatchObject({ status: 400 });
   });
 
+  it('stores compatibility ideographs as unified ones and keeps addresses as written (#3390)', async () => {
+    const { atlas, env } = setup();
+    for (const file of ['0085_roadmap_overrides.sql', '0086_roadmap_overrides_add_ops.sql']) {
+      atlas.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
+    }
+    const LEI = '\uF9D0', SUPPLEMENT = '\u{2F804}';
+    const fakeFetch = (async () => new Response(JSON.stringify({
+      '@context': 'http://iiif.io/api/presentation/2/context.json',
+      '@type': 'sc:Manifest',
+      label: `新增${LEI}合`,
+      attribution: `奎章閣${LEI}`,
+      sequences: [{ canvases: [{ '@id': 'c1' }] }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } })) as typeof fetch;
+    const created = await createRoadmapSubmission(env, null, {
+      url: 'https://kokusho.nijl.ac.jp/biblio/900003/manifest', edition: `${SUPPLEMENT}﨑本`,
+    }, fakeFetch);
+    expect([created.title, created.holder, created.edition]).toEqual(['新增類合', '奎章閣類', '你﨑本']);
+    expect((await updateRoadmapSubmission(env, created.id, { note: `${LEI}合` })).note).toBe('類合');
+
+    const href = `https://example.org/${LEI}合`;
+    expect((await updateRoadmapSubmission(env, created.id, { note: `${LEI}合二冊：${href}，${LEI}` })).note).toBe(`類合二冊：${href}，類`);
+    for (const address of [`www.example.com/${LEI}`, `example.org:8080/${LEI}?q=${LEI}`, `mxc://example.org/${LEI}`, `https://example.org/a,${LEI}`, `192.0.2.7/${LEI}`]) {
+      expect((await updateRoadmapSubmission(env, created.id, { note: `${LEI}合：${address}：${LEI}` })).note).toBe(`類合：${address}：類`);
+    }
+    for (const end of ['！', '？', '（', '《']) {
+      expect((await updateRoadmapSubmission(env, created.id, { note: `${href}${end}${LEI}` })).note).toBe(`${href}${end}類`);
+    }
+    expect((await updateRoadmapSubmission(env, created.id, { note: 'a'.repeat(500_000) })).note).toHaveLength(1000);
+    expect((await updateRoadmapSubmission(env, created.id, { note: 'a'.repeat(999) + SUPPLEMENT })).note).toBe('a'.repeat(999) + '你');
+    const added = await createRoadmapOverride(env, {
+      target_type: 'edition', work_title: `新增${LEI}合`, op: 'add_edition', patch: { edition: `${LEI}合本`, brief: `版心題${LEI}合`, href },
+    }, 'fish');
+    expect(added.work_title).toBe('新增類合');
+    expect(added.patch).toMatchObject({ edition: '類合本', brief: '版心題類合', href });
+  });
+
   it('stores an edition year in overrides and rejects a malformed one', async () => {
     const { atlas, env } = setup();
     for (const file of ['0085_roadmap_overrides.sql', '0086_roadmap_overrides_add_ops.sql']) {
@@ -704,5 +740,41 @@ describe('roadmap IIIF submissions API', () => {
     expect(cleared.patch).toEqual({ year: '' });
     await expect(createRoadmapOverride(env, { ...edition, edition_match: '清刻本', op: 'patch', patch: { year: '道光' } }, 'fish'))
       .rejects.toMatchObject({ status: 400 });
+  });
+
+  it('stores other titles of a work without repeats, blanks or its own title', async () => {
+    const { atlas, env } = setup();
+    for (const file of ['0085_roadmap_overrides.sql', '0086_roadmap_overrides_add_ops.sql']) {
+      atlas.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
+    }
+    const work = { target_type: 'work', work_title: '甲書' };
+    const added = await createRoadmapOverride(env, { ...work, op: 'add_work', patch: { stage: 'dictionaries', aliases: [' 甲書別題 ', '甲書', '', '甲書別題'] } }, 'fish');
+    expect(added.patch.aliases).toEqual(['甲書別題']);
+    const renamed = await createRoadmapOverride(env, { ...work, patch: { title: '甲書全編', aliases: ['甲書', '甲書全編'] } }, 'fish');
+    expect(renamed.patch).toEqual({ title: '甲書全編', aliases: ['甲書'] });
+    expect((await createRoadmapOverride(env, { ...work, patch: { aliases: [] } }, 'fish')).patch).toEqual({ aliases: [] });
+    for (const aliases of ['甲書別題', [1], Array(21).fill('題'), ['題'.repeat(301)]]) {
+      await expect(createRoadmapOverride(env, { ...work, patch: { aliases } }, 'fish')).rejects.toMatchObject({ status: 400 });
+    }
+  });
+
+  it('stores the part of a book an edition is limited to and rejects malformed image ranges', async () => {
+    const { atlas, env } = setup();
+    for (const file of ['0085_roadmap_overrides.sql', '0086_roadmap_overrides_add_ops.sql']) {
+      atlas.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
+    }
+    const edition = { target_type: 'edition', work_title: '甲書' };
+    const added = await createRoadmapOverride(env, { ...edition, op: 'add_edition', patch: { edition: '明刻本', part: ' 隸書序 ', pages: '3 – 8, 12' } }, 'fish');
+    expect(added.patch).toMatchObject({ part: '隸書序', pages: '3-8,12' });
+    const whole = await createRoadmapOverride(env, { ...edition, op: 'add_edition', patch: { edition: '清刻本' } }, 'fish');
+    expect(whole.patch).not.toHaveProperty('part');
+    expect(whole.patch).not.toHaveProperty('pages');
+    const cleared = await createRoadmapOverride(env, { ...edition, edition_match: '明刻本', op: 'patch', patch: { part: '', pages: '' } }, 'fish');
+    expect(cleared.patch).toEqual({ part: '', pages: '' });
+    await expect(createRoadmapOverride(env, { ...edition, edition_match: '明刻本', op: 'patch', patch: { part: {} } }, 'fish')).rejects.toMatchObject({ status: 400 });
+    for (const pages of [[3, 8], '8-3', '0-2', '3-8,5', '序', '3-', '3,,4']) {
+      await expect(createRoadmapOverride(env, { ...edition, edition_match: '明刻本', op: 'patch', patch: { pages } }, 'fish'), String(pages))
+        .rejects.toMatchObject({ status: 400 });
+    }
   });
 });
