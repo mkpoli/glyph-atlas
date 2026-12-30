@@ -1,6 +1,6 @@
 """Cut published crops again in the boxes they have, for crops whose stored image is not their box.
 
-    python scripts/atlas3/recut.py CROPS.json --out DIR [--rectangles | --redrawn]
+    python scripts/atlas3/recut.py CROPS.json --out DIR [--rectangles | --redrawn | --joined]
 
 CROPS.json lists crop ids. Each crop's stored image is compared with its box on the hosted page photo or
 context cutout, scaled to the size that picture is stored at (`glyph_atlas.page_cut`):
@@ -13,6 +13,11 @@ context cutout, scaled to the size that picture is stored at (`glyph_atlas.page_
 With `--redrawn`, each crop is cut in the box a reviewer drew on the site, which D1 holds until it is cut
 (`publish.pending_boxes`); a crop with no such box is left alone. `publish.py` then settles the redraw: a lock
 set on an earlier cut is released, one set with the new box stays.
+
+With `--joined`, CROPS.json lists the pieces of characters that were cut apart, `{"keep": id, "retire": [ids]}`
+each: the kept crop is cut in the box around all its pieces, and the others are retired and redirect to it. A
+character is left alone when a piece is on another page, waits for a redrawn box, or is named twice, and when
+the joined box covers the middle of a crop that is not a piece of it.
 
 DIR gets `recut.sqlite`, the catalogue of crops cut again, with their images in `packs/`, `rectangles.sqlite`
 with `--rectangles`, and `report.json`, a line per crop. The catalogues hold every crop at a revision below
@@ -151,7 +156,49 @@ class Pictures:
         return image, None
 
 
-def catalogue(path, rows, media, based):
+def joined_box(entries):
+    """The box around the pieces of one character."""
+    x, y = (min(e["box"][k] for e in entries) for k in "xy")
+    right, bottom = (max(e["box"][k] + e["box"][side] for e in entries) for k, side in ("xw", "yh"))
+    return {"x": x, "y": y, "w": right - x, "h": bottom - y}
+
+
+def joins(groups, crops, bundles):
+    """The kept crops and their joined boxes, and what stands against each character left alone, by its kept crop.
+
+    `crops` holds the integer id of each published crop, `bundles` its page."""
+    boxes, refused, named = {}, {}, defaultdict(int)
+    for group in groups:
+        for text in (group["keep"], *group["retire"]):
+            named[text] += 1
+    for group in groups:
+        keep, texts = group["keep"], [group["keep"], *group["retire"]]
+        if not group["retire"]:
+            refused[keep] = "nothing to join"
+        elif any(named[t] > 1 for t in texts):
+            refused[keep] = "a piece is named twice"
+        elif missing := [t for t in texts if t not in crops]:
+            refused[keep] = f"not published: {missing[0]}"
+        elif len({crops[t] // PAGE for t in texts}) > 1:
+            refused[keep] = "pieces on several pages"
+        else:
+            entries = {e["slot"]: e for e in bundles[crops[keep] // PAGE]["crops"]}
+            pieces = [entries[crops[t] % PAGE] for t in texts]
+            if any(p.get("box_pending") or not p.get("box") for p in pieces):
+                refused[keep] = "a piece waits for a redrawn box or has none"
+                continue
+            box = joined_box(pieces)
+            covered = [e["id"] for e in entries.values() if e.get("box") and not e.get("retired") and e["id"] not in texts
+                       and inside({"x": e["box"]["x"] + e["box"]["w"] / 2, "y": e["box"]["y"] + e["box"]["h"] / 2, "w": 0, "h": 0},
+                                  (box["x"], box["y"], box["w"], box["h"]))]
+            if covered:
+                refused[keep] = f"the joined box covers {covered[0]}"
+            else:
+                boxes[keep] = box
+    return boxes, refused
+
+
+def catalogue(path, rows, media, based, redirects=()):
     path.unlink(missing_ok=True)
     db = sqlite3.connect(path)
     db.execute(f"CREATE TABLE units({','.join(UNITS)})")
@@ -161,6 +208,9 @@ def catalogue(path, rows, media, based):
     db.executemany("INSERT INTO media VALUES(?,?,?,?,'image/webp')", media)
     db.execute("CREATE TABLE based_on(id TEXT PRIMARY KEY, revision INTEGER NOT NULL, page_rev INTEGER NOT NULL)")
     db.executemany("INSERT INTO based_on VALUES(?,?,?)", [(row[0], *based[row[0]]) for row in rows])
+    if redirects:
+        db.execute("CREATE TABLE unit_redirects(id TEXT PRIMARY KEY, target TEXT NOT NULL)")
+        db.executemany("INSERT INTO unit_redirects VALUES(?,?)", redirects)
     db.commit()
     db.close()
 
@@ -172,6 +222,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--rectangles", action="store_true")
     mode.add_argument("--redrawn", action="store_true")
+    mode.add_argument("--joined", action="store_true")
     args = parser.parse_args()
     ids = sqlite3.connect(f"file:{OUT / 'mirror.sqlite'}?mode=ro", uri=True)
     atlas = sqlite3.connect(f"file:{OUT / 'atlas.sqlite'}?mode=ro", uri=True)
@@ -179,26 +230,41 @@ def main():
     codes = {(f, c): k for f, c, k in atlas.execute("SELECT field, code, key FROM codes")}
     pictures = Pictures(args.out / "pictures")
     by_page = defaultdict(list)
-    report, recut, rectangles, packed, places, based = [], [], [], bytearray(), {}, {}
+    report, recut, rectangles, packed, places, based, retiring = [], [], [], bytearray(), {}, {}, defaultdict(list)
 
     def name(table, column, key):
         row = atlas.execute(f"SELECT {column} FROM {table} WHERE id=?", (key,)).fetchone()
         return row and row[0]
 
-    for text in dict.fromkeys(json.loads(args.crops.read_text())):
+    asked = json.loads(args.crops.read_text())
+    groups = asked if args.joined else []
+    for text in dict.fromkeys(t for g in groups for t in (g["keep"], *g["retire"])) if args.joined else dict.fromkeys(asked):
         row = ids.execute("SELECT id FROM ids WHERE text=?", (text,)).fetchone()
         crop = row and atlas.execute("SELECT * FROM crops WHERE id=?", row).fetchone()
         if crop:
             by_page[crop["id"] // PAGE].append((text, crop))
         else:
             report.append({"id": text, "result": "not published"})
-    drawn = {}
+    # A crop taking a new box is cut whatever its picture shows.
+    redraw, drawn = args.redrawn or args.joined, {}
     if args.redrawn:
         from publish import pending_boxes
         drawn = pending_boxes([crop["id"] for crops in by_page.values() for _, crop in crops])
+
+    def bundle_of(pid):
+        return json.loads(gzip.decompress((OUT / "pages" / f"{pid}-{name('pages', 'rev', pid)}.json.gz").read_bytes()))
+
+    joined, refused, redirects = {}, {}, {}
+    if args.joined:
+        joined, refused = joins(groups, {t: crop["id"] for crops in by_page.values() for t, crop in crops},
+                                {pid: bundle_of(pid) for pid in by_page})
+        redirects = {t: g["keep"] for g in groups if g["keep"] in joined for t in g["retire"]}
+        kept = {g["keep"] for g in groups}
+        # A piece of a character left alone has no line of its own; the kept crop's line says why.
+        by_page = {pid: rows for pid, crops in by_page.items() if (rows := [c for c in crops if c[0] in kept or c[0] in redirects])}
     for n, (pid, crops) in enumerate(sorted(by_page.items()), 1):
         rev = name("pages", "rev", pid)
-        bundle = json.loads(gzip.decompress((OUT / "pages" / f"{pid}-{rev}.json.gz").read_bytes()))
+        bundle = bundle_of(pid)
         page, entries = bundle["page"] or {}, {e["slot"]: e for e in bundle["crops"]}
         for text, crop in crops:
             entry, line, moved = entries[crop["id"] % PAGE], {"id": text, "crop": crop["id"], "page": bundle["key"]}, False
@@ -209,6 +275,19 @@ def main():
                     continue
                 moved = entry.get("box") != drawn[crop["id"]]
                 entry = {k: v for k, v in entry.items() if k != "box_pending"} | {"box": drawn[crop["id"]]}
+            if text in refused:
+                line["result"] = f"left alone: {refused[text]}"
+                continue
+            if text in redirects:
+                # Written once its character has its picture.
+                line |= {"result": "retired", "for": redirects[text]}
+                based[text] = (crop["revision"], rev)
+                retiring[redirects[text]].append((
+                    text, "retired", None, None, None, None, None, crop["revision"], crop["quiz"], name("books", "key", crop["book"]),
+                    None, json.dumps({"page_id": bundle["key"]}, ensure_ascii=False)))
+                continue
+            if args.joined:
+                moved, entry = True, {**entry, "box": joined[text]}
             if entry.get("box_pending") or not entry.get("box"):
                 line["result"] = "waits for a redrawn box" if entry.get("box") else "no box"
                 continue
@@ -224,13 +303,13 @@ def main():
             scale = entry.get("source_scale") or [1, 1]
             data = {k: v for k, v in entry.items() if k not in OWN}
             data |= {"page_id": bundle["key"], "crop_box": {k: entry["box"][k] * scale[i % 2] for i, k in enumerate("xywh")}}
-            if line["difference"] <= SAME and not args.redrawn:
+            if line["difference"] <= SAME and not redraw:
                 line["result"] = "image right"
                 data["image_size"] = list(stored.size)
                 if not any(data[k] != entry.get(k) for k in ("crop_box", "image_size")):
                     continue
                 target = rectangles
-            elif line["difference"] < OTHER and not args.redrawn:
+            elif line["difference"] < OTHER and not redraw:
                 line["result"] = "unclear, left alone"
                 continue
             else:
@@ -264,7 +343,14 @@ def main():
     if recut:
         (args.out / "packs").mkdir(exist_ok=True)
         (args.out / pack).write_bytes(packed)
-    catalogue(args.out / "recut.sqlite", recut, [(k, pack, at, size) for k, (at, size) in places.items()], based)
+    # A piece goes only when the character it belongs to was cut.
+    done = {row[0] for row in recut}
+    for line in report:
+        if line.get("for") and line["for"] not in done:
+            line["result"] = "left alone: its character could not be cut"
+    recut += [row for keep in done for row in retiring[keep]]
+    catalogue(args.out / "recut.sqlite", recut, [(k, pack, at, size) for k, (at, size) in places.items()], based,
+              [(t, keep) for t, keep in redirects.items() if keep in done])
     if args.rectangles:
         catalogue(args.out / "rectangles.sqlite", rectangles, [], based)
     (args.out / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n")

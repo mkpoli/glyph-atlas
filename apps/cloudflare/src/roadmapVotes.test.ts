@@ -46,6 +46,7 @@ describe('roadmap priority votes', () => {
   test('normalizeVoteKey rejects empty, unprefixed, control chars, and overly long keys', () => {
     expect(normalizeVoteKey('  work:說文解字注  ')).toBe('work:說文解字注');
     expect(normalizeVoteKey('src:yupian-ncl')).toBe('src:yupian-ncl');
+    expect(normalizeVoteKey('part:隸書序|ed:甲書|明刻本|')).toBe('part:隸書序|ed:甲書|明刻本|');
     expect(() => normalizeVoteKey('')).toThrow(RoadmapVoteError);
     expect(() => normalizeVoteKey('   ')).toThrow(RoadmapVoteError);
     expect(() => normalizeVoteKey('arbitrary-key')).toThrow(RoadmapVoteError);

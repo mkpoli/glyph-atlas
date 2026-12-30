@@ -462,6 +462,13 @@ describe('a gallery of the collection', () => {
       [crop(PAGE_A, 1), crop(PAGE_A, 0), crop(PAGE_B, 0), crop(PAGE_B, 1)]);
     const composed = await get('/layers/occurrences?code_point=U%2B6642&axis=composed&years=undated');
     expect([ids(composed.body.items), composed.body.total]).toEqual([[crop(PAGE_B, 0), crop(PAGE_B, 1)], 2]);
+    // Multi-select years: multiple disjoint ranges and range + undated.
+    const multiYears = await get('/layers/occurrences?code_point=U%2B6642&years=1700-1799,1801-1900');
+    expect(ids(multiYears.body.items).sort()).toEqual([crop(PAGE_A, 0), crop(PAGE_A, 1), crop(PAGE_B, 0), crop(PAGE_B, 1)].sort());
+    expect(multiYears.body.total).toBe(4);
+    const composedMulti = await get('/layers/occurrences?code_point=U%2B6642&axis=composed&years=1600-1699,undated');
+    expect(ids(composedMulti.body.items).sort()).toEqual([crop(PAGE_A, 0), crop(PAGE_A, 1), crop(PAGE_B, 0), crop(PAGE_B, 1)].sort());
+    expect(composedMulti.body.total).toBe(4);
   });
 
   it('asks a tab paging by offset to reload, and refuses a cursor it did not write', async () => {

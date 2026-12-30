@@ -229,6 +229,38 @@ describe('a crop\'s record', () => {
     expect(record.form).toBeNull();
   });
 
+  it('says why a publication flagged a crop, and keeps a reviewer\'s note with the review', async () => {
+    const { db, get, ids } = setup();
+    db.exec("UPDATE events SET note='seen by a reader' WHERE id=3");
+    const read = async () => await (await get(`/atlas/characters/${publicId(ids.b)}`)).json() as any;
+    expect((await read()).flag).not.toHaveProperty('note');
+    db.exec("UPDATE events SET kind=6,reverses=NULL,issue=3,note='Empty page: no character in this box.' WHERE id=3");
+    expect(await read()).toMatchObject({ state: 'flagged', issue: 'blank',
+      flag: { issues: ['blank'], proposed: true, note: 'Empty page: no character in this box.' } });
+  });
+
+  it('names both problems a reviewer left open, and not a character the answer settled', async () => {
+    const { db, get, ids } = setup();
+    const flag = async () => (await (await get(`/atlas/characters/${publicId(ids.b)}`)).json() as any).flag;
+    // Joined characters written out, beside a bad crop.
+    db.exec("UPDATE events SET kind=1,reverses=NULL,issue=1,kept_issue=2,text='アカ' WHERE id=3");
+    expect(await flag()).toEqual({ issues: ['merged', 'crop'], correction: 'アカ' });
+    db.exec('UPDATE events SET issue=0,text=NULL,named=4 WHERE id=3');
+    expect(await flag()).toEqual({ issues: ['crop'] });
+    db.exec('UPDATE events SET named=NULL WHERE id=3');
+    expect(await flag()).toEqual({ issues: ['character', 'crop'] });
+    // A batch that names or confirms the character carries the bad crop on, as whoever reported it left it.
+    db.exec(`INSERT INTO submissions(id,key,actor,request,response,at) VALUES(900,'u:batch',1,'{"input":{},"target":"@batch"}','{}',9);
+      INSERT INTO events(id,crop,revision,cut,gen,actor,submission,at,kind,label,state,kept_issue) SELECT 900,crop,revision+1,cut,gen,1,900,9,0,label,state,2 FROM events WHERE id=3;
+      UPDATE crops SET revision=revision+1 WHERE id=${ids.b}`);
+    expect(await flag()).toEqual({ issues: ['crop'] });
+    db.exec("UPDATE events SET kind=6,issue=2,kept_issue=NULL,note='Cut off' WHERE id=3; UPDATE events SET kind=1,issue=0,named=4 WHERE id=900");
+    expect(await flag()).toEqual({ issues: ['crop'], proposed: true, note: 'Cut off' });
+    // A line correction that reports the same problem is a person's word for it.
+    db.exec('UPDATE events SET issue=2,named=NULL WHERE id=900');
+    expect(await flag()).toEqual({ issues: ['crop'] });
+  });
+
   it('keeps the issue a batch correction left a reported crop with', async () => {
     const { db, get, ids } = setup();
     db.exec('UPDATE events SET kept_issue=3 WHERE id=3');

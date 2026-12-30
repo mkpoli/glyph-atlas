@@ -57,7 +57,7 @@ KEEP = {"CODH", "U", "Unicode", "HI", "Lab", "Minna", "de", "Honkoku", "JSON", "
         "PUA", "py", "Python", "roadmap", "Ruiju", "rulings", "shape", "shinjitai", "src", "SvelteKit", "ties", "Top", "TSV", "tsv",
         "two", "UCS", "UCV", "Unihan", "URL", "Wikidata", "Workshop", "yaml", "Yitizi", "ZIP",
         "API", "Blog", "datasets", "hierarchy", "lr", "NUCV", "OpenAPI", "PR", "stemma", "v", "Phông", "phông",
-        "api", "bench", "blog", "changelog", "d", "D", "f", "F", "Glyphotheca", "OCR", "r", "R", "Set", "set", "UMAP", "WebGL", "Working"}
+        "api", "bench", "blog", "changelog", "d", "D", "f", "F", "Glyphotheca", "Guji", "OCR", "Open", "r", "R", "RCC", "Set", "set", "UMAP", "WebGL", "Working"}
 # Vietnamese words with no spelling in the sources of the table; they stay in quốc ngữ.
 NO_SPELLING = {"đúp"}
 

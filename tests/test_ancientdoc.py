@@ -25,11 +25,15 @@ from glyph_atlas.schema import Box, Classification, Document, Line, Page, Unit
 
 
 class _FakeDetector:
-    def __init__(self, boxes: list[tuple[Box, float]]) -> None:
+    def __init__(self, boxes: list[tuple[Box, float]], lower: list[tuple[Box, float]] | None = None) -> None:
         self._boxes = boxes
+        self._lower = lower or []
 
     def boxes(self, image: Image.Image) -> list[tuple[Box, float]]:
         return list(self._boxes)
+
+    def boxes_twice(self, image: Image.Image, lower: float) -> tuple[list[tuple[Box, float]], ...]:
+        return list(self._boxes), [*self._boxes, *self._lower]
 
 
 class _FakeClassifier:
@@ -186,6 +190,11 @@ def test_import_ancientdoc_end_to_end(tmp_path: Path) -> None:
     units = tables.read(out_dir / "units.parquet", Unit)
 
     assert docs[0].id == "ancientdoc-chuci:chuci-jizhu"
+    assert docs[0].shelfmark == "T 5240 2943"
+    assert docs[0].source_refs["hollis"] == "990077794380203941"
+    assert docs[0].source_refs["catalogue"] == "https://nrs.harvard.edu/urn-3:FHCL:13610983"
+    assert len(docs[0].dating) == 1
+    assert (docs[0].dating[0].start, docs[0].dating[0].end) == (1465, 1620)
     assert len(pages) == 1
     assert len(lines) == 2
     assert [u.unicode for u in units if u.unicode] == ["U+85CF", "U+66F8"]
@@ -244,6 +253,48 @@ def test_relabel_ancientdoc_keeps_unit_ids(tmp_path: Path) -> None:
     assert again["changed"] == 0
 
 
+def test_a_cut_of_the_second_pass_is_marked_and_stays_marked(tmp_path: Path) -> None:
+    csv_path = tmp_path / "label.csv"
+    with csv_path.open("w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=["type", "name", "OCR"])
+        w.writeheader()
+        w.writerow({"type": "楚辞类", "name": "楚辭集註page_8.png", "OCR": "藏書"})
+    img_dir = tmp_path / "pages"
+    (img_dir / "chuci-jizhu").mkdir(parents=True)
+    page = Image.new("RGB", (300, 300), (240, 235, 215))
+    for y in (20, 80):
+        page.paste((20, 20, 20), (210, y + 10, 230, y + 30))
+    page.save(img_dir / "chuci-jizhu" / "p0008.jpg", format="JPEG")
+    source = Path("data/sources/ancientdoc-chuci.yaml")
+    out_dir = tmp_path / "out"
+    import_ancientdoc(
+        label_csv=csv_path,
+        source_yaml=source,
+        image_dir=img_dir,
+        output_dir=out_dir,
+        scale=1.0,
+        register_images=False,
+        file_map={("楚辞类", "楚辭集註page_8.png"): "imgs/楚辞类/楚辭集註/page_8.png"},
+        # The second box holds writing and stands clear; the third is bare paper.
+        detector=_FakeDetector(
+            [(Box(x=200, y=20, w=40, h=40), 0.92)],
+            [(Box(x=200, y=80, w=40, h=40), 0.018), (Box(x=200, y=180, w=40, h=40), 0.017)],
+        ),
+        classifier=_FakeClassifier(["U+8535", "U+66F8"], [0, 1], [0.95, 0.94]),
+    )
+    units = tables.read(out_dir / "units.parquet", Unit)
+    assert [(u.box.y, u.unicode, u.meta.get("detection_pass")) for u in units] == [
+        (20, "U+85CF", None),
+        (80, "U+66F8", 2),
+    ]
+
+    relabel_ancientdoc(
+        out_dir, csv_path, source, img_dir, classifier=_FakeClassifier(["U+8535", "U+66F8"], [0, 1], [0.95, 0.94])
+    )
+    after = tables.read(out_dir / "units.parquet", Unit)
+    assert [u.meta.get("detection_pass") for u in after] == [None, 2]
+
+
 def test_align_boxes_to_ocr_writes_the_printed_form_the_reading_sees() -> None:
     # The text gives simplified 参; the block prints 參, which the classifier knows only as 参.
     classes = ["U+53C2"]
@@ -298,3 +349,24 @@ def test_ancientdoc_categories_are_wired() -> None:
             assert re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", work["short_id"])
             short_ids.append(work["short_id"])
     assert len(short_ids) == len(set(short_ids)) == 132
+
+
+def test_a_work_states_its_own_production(tmp_path: Path) -> None:
+    csv_path = tmp_path / "label.csv"
+    csv_path.write_text("type,name,OCR\n兵家类,兵法集要page_4.png,兵\n兵家类,兵鏡page_9.png,兵\n", encoding="utf-8-sig")
+    for book, page in (("bingfajiyao", "p0004"), ("bingjing", "p0009")):
+        (tmp_path / "pages" / book).mkdir(parents=True)
+        Image.new("RGB", (300, 300), (240, 235, 215)).save(tmp_path / "pages" / book / f"{page}.jpg")
+    import_ancientdoc(
+        label_csv=csv_path,
+        source_yaml=Path("data/sources/ancientdoc-bingjia.yaml"),
+        image_dir=tmp_path / "pages",
+        output_dir=tmp_path / "out",
+        scale=1.0,
+        register_images=False,
+        file_map={("兵家类", "兵法集要page_4.png"): "a.png", ("兵家类", "兵鏡page_9.png"): "b.png"},
+        detector=_FakeDetector([(Box(x=200, y=20, w=40, h=40), 0.92)]),
+        classifier=_FakeClassifier(classes=["U+5175"], top_indices=[0], top_probs=[0.95]),
+    )
+    made = {d.id.split(":")[1]: d.production for d in tables.read(tmp_path / "out" / "documents.parquet", Document)}
+    assert made == {"bingfajiyao": "handwritten", "bingjing": "printed/woodblock"}

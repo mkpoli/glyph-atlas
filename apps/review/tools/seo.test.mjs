@@ -162,7 +162,7 @@ describe('search indexing', () => {
     const paths = await pagePaths(() => {})
     expect(BLOG_POSTS.length).toBeGreaterThan(0)
     expect(paths).toEqual(['/', '/about', '/blog', ...BLOG_POSTS.map(post => `/blog/${post.slug}`), '/changelog', '/contact', '/datasets', '/graphemes', '/hierarchy', '/privacy', '/ranking', '/roadmap',
-      '/stemma', '/style-space', '/timeline', '/typeset', '/forms/%E3%81%8B'])
+      '/stemma', '/style-space', '/timeline', '/typeset', '/unencoded', '/forms/%E3%81%8B'])
     const body = await urlset('https://atlas.test', paths, LOCALES.map(locale => locale.tag)).text()
     for (const tag of LOCALES.map(locale => locale.tag)) {
       for (const path of paths) expect(body).toContain(`<loc>https://atlas.test${localize(path, tag)}</loc>`)

@@ -3708,6 +3708,30 @@ documents:
         model: "glyph-style/v0.4"
         crops: 16
         suggested: regular
+  "longkan-cnts:1":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-11
+        note: "the same copy, confirmed as longkan-nlk:1"
+  "longkan-cnts:2":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-11
+        note: "the same Song print in another reproduction, confirmed as longkan-koten:2"
+  "longkan-cnts:3":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "the same copy, confirmed as longkan-nlk:3"
+  "longkan-cnts:4":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-11
+        note: "the same copy, confirmed as longkan-nlk:4"
   "longkan-goryeo:1":
     style: regular
     evidence:

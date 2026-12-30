@@ -217,11 +217,19 @@ export function runPage(crops: Json[], page?: Json | null): { image: string; box
 // type. A run's page lists them in this order and narrows to one (`hand`).
 export const HAND_ORDER: Record<string, number> = { hand: 0, unknown: 1, type: 2 };
 const HAND_NAMES = Object.keys(HAND_ORDER);
-function handGroup(q: URLSearchParams): number | null {
+function handGroups(q: URLSearchParams): number[] | null {
   const value = q.get('hand');
   if (!value || value === 'all') return null;
-  if (!Object.hasOwn(HAND_ORDER, value)) throw new Problem(422, 'Invalid group.');
-  return HAND_ORDER[value];
+  const picked = new Set<number>();
+  for (const raw of value.split(',')) {
+    const term = raw.trim();
+    if (!term) continue;
+    if (term === 'all') return null;
+    if (!Object.hasOwn(HAND_ORDER, term)) throw new Problem(422, 'Invalid group.');
+    picked.add(HAND_ORDER[term]);
+  }
+  if (!picked.size || picked.size === HAND_NAMES.length) return null;
+  return [...picked].sort((a, b) => a - b);
 }
 const RUN_FORMS_MAX = 24, RUN_MAX = 8, RUN_PAGE_CROPS = 192, RUN_COUNT_MAX = 2000, RUN_PROBE_MAX = 5000, RUN_WORKS_MAX = 60, RUN_NEAR_MAX = 12;
 const RUN_COLUMNS = ['first', 'second', 'third'];
@@ -251,11 +259,12 @@ export function runFrom(size: number, anchor: number, book = false) {
 const writtenAs = (crop: string) => `coalesce((SELECT char FROM run_written WHERE crop=${crop}),?)`;
 // A written form (`form`) narrows a run of two or three to the rows written so, each crop tested on each
 // row the run's graphemes key reads, by the crop's key.
-const runWhere = (book: boolean, hand = false, form = 0) => `${book ? "a.book=? AND a.graphemes<>'' AND " : ''}a.size=? AND a.graphemes=?`
-  + Array.from({ length: form }, (_, i) => ` AND ${writtenAs(`a.${RUN_COLUMNS[i]}`)}=?`).join('') + `${hand ? ' AND a.hand=?' : ''}`;
+const runWhere = (book: boolean, hand: boolean | number = false, form = 0) => `${book ? "a.book=? AND a.graphemes<>'' AND " : ''}a.size=? AND a.graphemes=?`
+  + Array.from({ length: form }, (_, i) => ` AND ${writtenAs(`a.${RUN_COLUMNS[i]}`)}=?`).join('')
+  + (hand === false || hand === 0 ? '' : hand === true || hand === 1 ? ' AND a.hand=?' : ` AND a.hand IN (${Array.from({ length: hand }, () => '?').join(',')})`);
 // A group of how the letterforms were made (`hand`) and a book narrow the run; `sort=source` lists a
 // run by book instead, in the order of the books' ids.
-export function runOccurrencesQuery(size: number, anchor: number, book: boolean, hand = false, sort: 'hand' | 'source' = 'hand', form = false) {
+export function runOccurrencesQuery(size: number, anchor: number, book: boolean, hand: boolean | number = false, sort: 'hand' | 'source' = 'hand', form = false) {
   const { from, members } = runFrom(size, anchor, book);
   return `SELECT ${members.map((crop, i) => `${crop} AS m${i}`).join(',')},a.book AS book
     ${from} WHERE ${runWhere(book, hand, form ? size : 0)}
@@ -390,7 +399,7 @@ async function runOccurrences(env: Env, ctx: ExecutionContext, url: URL, timing:
   if (parts.length < 2 || parts.length > RUN_MAX) throw new Problem(422, `A run is two to ${RUN_MAX} characters.`);
   const document = text(q.get('document'), 256, 'document');
   const most = Math.floor(RUN_PAGE_CROPS / parts.length);
-  const offset = integer(q, 'offset', 0), group = handGroup(q);
+  const offset = integer(q, 'offset', 0), groups = handGroups(q);
   const sort = q.get('sort') === 'source' ? 'source' : q.get('sort') && q.get('sort') !== 'hand' ? null : 'hand';
   if (!sort) throw new Problem(422, 'Invalid sort.');
   // A written form of the run: as many characters, and a run of two or three, whose rows hold its text.
@@ -401,7 +410,7 @@ async function runOccurrences(env: Env, ctx: ExecutionContext, url: URL, timing:
   const limit = Math.min(integer(q, 'limit', Math.min(48, most), most), RUN_COUNT_MAX - offset);
   const stamps = await catalogueStamps(env), version = catalogueKey(stamps);
   timing.step('version');
-  const key = new Request(`${url.origin}/atlas/runs?${new URLSearchParams({ text: value, document: document ?? '', form: form ?? '', hand: String(group ?? ''), sort, limit: String(limit), offset: String(offset), v: version })}`);
+  const key = new Request(`${url.origin}/atlas/runs?${new URLSearchParams({ text: value, document: document ?? '', form: form ?? '', hand: groups ? groups.join(',') : '', sort, limit: String(limit), offset: String(offset), v: version })}`);
   const cached = await caches.default.match(key);
   timing.step(cached ? 'cache-hit' : 'cache-miss');
   if (cached) return await cached.json() as Json;
@@ -424,7 +433,7 @@ async function runOccurrences(env: Env, ctx: ExecutionContext, url: URL, timing:
   const written = form ? runCharacters(form).flatMap((c, i) => [folded[i], c]) : [];
   const bound = [...links.map(i => span(i, 2)), ...scope, Math.min(size, 3), span(anchor, Math.min(size, 3)), ...written];
   const styled = (n: number) => [...bound, n];
-  const occurrences = db.prepare(runOccurrencesQuery(size, anchor, book !== null, group !== null, sort, Boolean(form))).bind(...(group === null ? bound : styled(group)), limit, offset);
+  const occurrences = db.prepare(runOccurrencesQuery(size, anchor, book !== null, groups ? groups.length : 0, sort, Boolean(form))).bind(...(groups === null ? bound : [...bound, ...groups]), limit, offset);
   // The first page also counts each group, which counts the run as a whole or in the group chosen, names
   // its books, and lists the written forms a run of two or three gathers, whichever form is chosen.
   const first = offset ? [] : [
@@ -459,12 +468,12 @@ async function runOccurrences(env: Env, ctx: ExecutionContext, url: URL, timing:
     return [{ crops: members.map(c => ({ ...c!.item, crop_box: c!.whole.crop_box ?? null, dating: dated ?? {} })),
       vertical: true, page: runPage(members.map(c => c!.whole), members[0]!.page), honkoku_url: honkoku }];
   });
-  const chosen = group === null ? hands : hands.slice(group, group + 1);
+  const chosen = groups === null ? hands : groups.map(g => hands[g]);
   const counted = hands.length ? { n: chosen.reduce((sum, h) => sum + h.n, 0) } : undefined;
   const listedWorks = works && works.map(row => ({ id: books.get(row.book)?.key ?? null, title: books.get(row.book)?.title ?? null, count: row.n }))
     .filter((work): work is { id: string; title: string | null; count: number } => work.id !== null)
     .sort((a, b) => b.count - a.count || byCodePoint(a.id, b.id)).slice(0, RUN_WORKS_MAX);
-  const body = { text: value, size, document, form, hand: group === null ? 'all' : HAND_NAMES[group], sort, next_offset: offset + found.length, items,
+  const body = { text: value, size, document, form, hand: groups === null ? 'all' : groups.map(g => HAND_NAMES[g]).join(','), sort, next_offset: offset + found.length, items,
     ...(counted && { total: Math.min(counted.n, RUN_COUNT_MAX), more: counted.n > RUN_COUNT_MAX, vertical: true,
       hands: Object.fromEntries(HAND_NAMES.map((name, i) => [name, Math.min(hands[i].n, RUN_COUNT_MAX)])), hand_groups: HAND_NAMES, works: listedWorks, forms }) };
   ctx.waitUntil(caches.default.put(key, Response.json(body, { headers: { 'cache-control': `public, max-age=${FACETS_TTL}` } })));

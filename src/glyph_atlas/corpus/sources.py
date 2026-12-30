@@ -153,6 +153,7 @@ UNIT_ID_PREFIXES = {
     "lk-goryeo:": "longkan-goryeo",
     "lk-koten:": "longkan-koten",
     "lk-nlk:": "longkan-nlk",
+    "lk-cnts:": "longkan-cnts",
     "lk-shanghai:": "longkan-shanghai",
     "lk-npm:": "longkan-npm",
     "yp-yuan:": "yupian-yuan",
@@ -275,6 +276,7 @@ ID_FAMILIES = {
     "longkan-goryeo": "longkan-goryeo",
     "longkan-koten": "longkan-koten",
     "longkan-nlk": "longkan-nlk",
+    "longkan-cnts": "longkan-cnts",
     "longkan-shanghai": "longkan-shanghai",
     "longkan-npm": "longkan-npm",
     "yupian-yuan": "yupian-yuan",
@@ -489,6 +491,12 @@ KNOWN: tuple[dict[str, Any], ...] = (
                 "廣韻 tables (scripts/cut_stream_headwords.py, keep-all-cuts).",
     },
     {
+        "name": "longkan-cnts",
+        "note": "(新修)龍龕手鑑（四部叢刊續編影印宋本，商務印書館 1934，三冊，韓國國立中央圖書館藏 CNTS-00047969657）headwords cut by their place on "
+                "the page and aligned against qingque-data's 龍龕手鏡 table. A label scoped to the grapheme names a printed form of that "
+                "character, or a match that is not certain.",
+    },
+    {
         "name": "longkan-nlk",
         "note": "(新修)龍龕手鑑（三冊，韓國國立中央圖書館藏 CNTS-00047969657）headwords aligned against qingque-data's 龍龕手鏡 table "
                 "(scripts/cut_table_headwords.py).",
@@ -540,7 +548,7 @@ KNOWN: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "yupian-songben",
-        "note": "大廣益會玉篇（覆宋本，三十卷七冊，Wikimedia Commons 玉篇卷一~卷三–玉篇卷二十六~卷三十）headwords aligned against HDIC's "
+        "note": "大廣益會玉篇（欽定四庫全書薈要本，摛藻堂寫本影印，三十卷七冊，Wikimedia Commons 玉篇卷一~卷三–玉篇卷二十六~卷三十）headwords aligned against HDIC's "
                 "Songben Yupian table (scripts/cut_stream_headwords.py --reader syp, keep-all-cuts).",
     },
     {
@@ -570,7 +578,7 @@ KNOWN: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "leipian-zhsy",
-        "note": "類篇（清初毛氏汲古閣影宋抄本，中國國家圖書館藏・中華再造善本影印 ZHSY100362）headwords aligned against "
+        "note": "類篇（清初毛氏汲古閣影宋抄本，上海圖書館藏・中華再造善本影印 ZHSY100362）headwords aligned against "
                 "Kanseki Repository KR1j0029 (scripts/cut_stream_headwords.py).",
     },
     {
@@ -793,7 +801,7 @@ KNOWN: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "ancientdoc-bingjia",
-        "note": "AncientDoc古籍語料・兵家類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本10種：《兵法集要》《軍事布營法規》《戰守全書》《武經七書講義全彙合參》等）"
+        "note": "AncientDoc古籍語料・兵家類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本6種、鈔本4種：《兵法集要》《軍事布營法規》《戰守全書》《武經七書講義全彙合參》等）"
                 "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
     },
     {
@@ -823,7 +831,7 @@ KNOWN: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "ancientdoc-tianwen",
-        "note": "AncientDoc古籍語料・天文算法類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本8種：《天文圖說》《靈臺儀象志》《乾坤正切序》《天文揭要》等）"
+        "note": "AncientDoc古籍語料・天文算法類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本5種、活字本1種、鈔本2種：《天文圖說》《靈臺儀象志》《乾坤正切序》《天文揭要》等）"
                 "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
     },
     {

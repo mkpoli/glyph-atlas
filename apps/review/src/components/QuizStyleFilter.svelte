@@ -5,8 +5,7 @@
    * Mirrors MaterialFilter using the native Popover API (`popover="auto"`) with CSS Anchor
    * Positioning gated in `@supports (position-area: block-end)`.
    */
-  import { t } from '../lib/i18n.svelte.js'
-  import { STYLES_IN } from '../lib/style.js'
+  import { locale, t } from '../lib/i18n.svelte.js'
   import { QUIZ_STYLES, stylesFromScope, scopeFromStyles } from '../lib/reviewRounds.js'
 
   let { value = '', disabled = false, onchange = () => {} } = $props()
@@ -16,25 +15,32 @@
   const selectedSet = $derived(new Set(selected))
   const allSelected = $derived(selected.length === QUIZ_STYLES.length)
 
-  const labelFor = group => group === 'unassessed' ? t('style.kind.unassessed') : t(`styleFilter.${group}`)
-  const membersFor = group => STYLES_IN[group].map(kind => t(`style.kind.${kind}`)).join(' · ')
+  const labelFor = style => t(`style.kind.${style}`)
+  const descFor = style => t(`styleFilter.desc.${style}`)
 
   const summary = $derived.by(() => {
     if (allSelected) return t('styleFilter.all')
     if (selected.length === QUIZ_STYLES.length - 1) {
-      const excluded = QUIZ_STYLES.find(group => !selectedSet.has(group))
+      const excluded = QUIZ_STYLES.find(style => !selectedSet.has(style))
       return t('quiz.style.except', { style: labelFor(excluded) })
     }
-    return labelFor(selected[0])
+    if (selected.length <= 2) {
+      try {
+        return new Intl.ListFormat(locale(), { style: 'short', type: 'conjunction' }).format(selected.map(labelFor))
+      } catch {
+        return selected.map(labelFor).join(' · ')
+      }
+    }
+    return `${labelFor(selected[0])} +${selected.length - 1}`
   })
 
-  function toggle(group) {
+  function toggle(style) {
     const next = new Set(selectedSet)
-    if (next.has(group)) {
+    if (next.has(style)) {
       if (next.size <= 1) return
-      next.delete(group)
+      next.delete(style)
     } else {
-      next.add(group)
+      next.add(style)
     }
     const nextScope = scopeFromStyles(next)
     if (nextScope !== value) onchange(nextScope)
@@ -60,19 +66,18 @@
   </button>
   <div id={panelId} popover="auto" class="style-scope-panel">
     <div class="style-scope-list" role="group" aria-label={t('quiz.style.aria')}>
-      {#each QUIZ_STYLES as group (group)}
-        {@const checked = selectedSet.has(group)}
+      {#each QUIZ_STYLES as style (style)}
+        {@const checked = selectedSet.has(style)}
         {@const locked = checked && selected.length === 1}
-        <label class="style-scope-option" class:checked class:locked={locked || disabled}>
+        <label class="style-scope-option" class:checked class:locked={locked || disabled} title={descFor(style)}>
           <input
             type="checkbox"
             {checked}
             disabled={disabled || locked}
-            onchange={() => toggle(group)}
+            onchange={() => toggle(style)}
           />
           <span class="style-scope-option-text">
-            <span>{labelFor(group)}</span>
-            {#if STYLES_IN[group].length > 1}<small>{membersFor(group)}</small>{/if}
+            <span>{labelFor(style)}</span>
           </span>
         </label>
       {/each}
