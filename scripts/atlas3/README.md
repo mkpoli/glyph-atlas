@@ -155,6 +155,11 @@ only `seal_cloudflare.py` and `export_graphemes.py --catalogue` read the referen
 - An unfinished publish of another catalogue stops it too, with nothing written: its rows are not in this
   publish's estimate. `--finish` completes that one first, under an approval of its own.
 - A statement over 90 KB stops the publish before anything is allocated.
+- Static book grids, global grids and forms under `v3/runs/` follow the catalogue in either mode.
+  Preserve `out/static-runs-<build>.sqlite` with the mirror. It names the windows superseding
+  mirror rows, including removals and unlabelled links. A dry run stages only a journal patch.
+  `--with-runs` hands searchable windows back to the reconciled mirror. Only that mode updates
+  D1 sequence search and follows live claim moves.
 - A crop's runs are replaced when the catalogue lists runs for it; one with no rows in `unit_ngrams`
   keeps its runs; a run whose crops change in place is updated, not replaced. Every run is written down
   the page: a catalogue run written across it stops the publish, since the layout has no column for its

@@ -3098,3 +3098,57 @@ def test_every_published_crop_joins_the_page_lists_before_a_move(tmp_path, monke
     assert json.loads((before / "complete" / "hidden.json").read_text()) == [11, 14]
     with pytest.raises(SystemExit):
         rescan.complete(live, before, ["b"])
+
+
+def test_static_answers_survive_retry_and_opt_in(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    a = unit("ex:a1", "hl:p1", {"x": 0, "y": 0, "w": 10, "h": 10}, "あ")
+    b = unit("ex:a3", "hl:p1", {"x": 0, "y": 40, "w": 10, "h": 10}, "え")
+    row = ("ex:a1", 2, "ex:a3", None, "あえ", "book:a", 1, 1, 0, "あえ")
+    cat = catalogue(tmp_path / "r.sqlite", [a, b], [row])
+    out = root / "out"
+    answers = out / "runs-answers"
+
+    def read(name):
+        return json.loads(gzip.decompress((answers / (name + ".json.gz")).read_bytes()))
+
+    run(publish, monkeypatch, cat, "--dry-run")
+    assert not list(out.glob("static-runs-*.sqlite"))
+    assert not answers.exists()
+
+    def fail(files, prefix="v3/pages/"):
+        if prefix.startswith("v3/runs/"):
+            raise RuntimeError("offline")
+        remote.upload(files, prefix)
+
+    monkeypatch.setattr(publish, "upload", fail)
+    with pytest.raises(RuntimeError, match="offline"):
+        run(publish, monkeypatch, cat)
+    monkeypatch.setattr(publish, "upload", remote.upload)
+    run(publish, monkeypatch, "--finish")
+    assert read("grid-2") == [["あえ", 1, 1, 1]]
+    assert read("forms/2-3042") == {"あえ": [1, [["あえ", 1]]]}
+    assert read("books/1-2") == [["あえ", 1, 1]]
+    assert remote.query("glyph-atlas-v3-runs", "SELECT graphemes FROM runs") == [{"graphemes": "あい"}]
+    sent = list(remote.uploaded)
+    run(publish, monkeypatch, cat)
+    assert remote.uploaded == sent
+    run(publish, monkeypatch, cat, "--with-runs")
+    assert read("grid-2") == [["あえ", 1, 1, 1]]
+    assert remote.query("glyph-atlas-v3-runs", "SELECT graphemes FROM runs") == [{"graphemes": "あえ"}]
+
+
+def test_static_unlabelled_link_and_retired_member(layout, monkeypatch, tmp_path):
+    root, publish, _remote = layout
+    a = unit("ex:a1", "hl:p1", {"x": 0, "y": 0, "w": 10, "h": 10}, "あ")
+    row = ("ex:a1", 2, "ex:a2", None, None, "book:a", 1, 1, 0, "")
+    run(publish, monkeypatch, catalogue(tmp_path / "link.sqlite", [a], [row]))
+    overlay = next((root / "out").glob("static-runs-*.sqlite"))
+    grid = root / "out/runs-answers/grid-2.json.gz"
+    assert json.loads(gzip.decompress(grid.read_bytes())) == []
+    with sqlite3.connect(overlay) as db:
+        assert db.execute("SELECT second,graphemes FROM replacements").fetchall() == [(ids(root)["ex:a2"], "")]
+    gone = unit("ex:a2", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 10}, revision=3)
+    run(publish, monkeypatch, catalogue(tmp_path / "gone.sqlite", [(gone[0], "retired", *gone[2:])]))
+    with sqlite3.connect(overlay) as db:
+        assert db.execute("SELECT book FROM replacements").fetchall() == [(None,)]
