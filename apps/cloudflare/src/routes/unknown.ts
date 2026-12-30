@@ -3,7 +3,7 @@
 // not recorded (a named structure alone, or a form state `unresolved` / `unreadable`). The lists are
 // read in crop id order, a page at a time, with each crop's claims attached for the Explore view.
 import { codeNames, publicId } from '../atlas3';
-import { STYLE_NAMES, type StyleGroup } from '../atlas3Gallery';
+import { FINE_STYLE_NAMES, styleLookup, type StyleGroup } from '../atlas3Gallery';
 import { listingItems } from '../atlas3Listing';
 import { catalogueVersion } from '../atlas3Stamps';
 import { isSeal } from '../category';
@@ -11,7 +11,7 @@ import { cropFormsFromSlots, cropGraphemesFromSlots, cropSlots, cropStructuresFr
 import { Problem } from '../busy';
 import { compose, graphemeKey, graphemeText, integer, literal, text } from '../input';
 import { ROUND_MAX } from '../rounds';
-import { familyQuery, graphemeQuery, resolveBookIds, siteValue, styleGroupsParam } from './browse';
+import { familyQuery, fineStyleGroups, fineStylesParam, graphemeQuery, parseGroupParam, resolveBookIds, siteValue } from './browse';
 
 type Json = any;
 export type UnknownLayer = 'grapheme' | 'structure' | 'form';
@@ -45,8 +45,10 @@ export type QueryFilter = {
   open: boolean;
   books?: Set<number> | null;
   category?: number | null;
+  categories?: number[] | null;
   excludeCategory?: number | null;
   styleIndices?: number[] | null;
+  styleCodes?: number[] | null;
   chars?: Set<number> | null;
 };
 
@@ -56,9 +58,27 @@ export function extraWhere(filter: QueryFilter): { sql: string; values: (number 
     if (filter.books.size === 1) { clauses.push('k.book=?'); values.push([...filter.books][0]); }
     else { clauses.push('k.book IN (SELECT value FROM json_each(?))'); values.push(JSON.stringify([...filter.books])); }
   }
-  if (filter.category != null) { clauses.push('k.category=?'); values.push(filter.category); }
+  if (filter.categories?.length) {
+    const hasNull = filter.categories.includes(-1);
+    const nonNull = filter.categories.filter(c => c !== -1);
+    if (hasNull && nonNull.length) {
+      clauses.push(`(k.category IS NULL OR k.category IN (${nonNull.map(() => '?').join(',')}))`);
+      values.push(...nonNull);
+    } else if (hasNull) {
+      clauses.push('k.category IS NULL');
+    } else {
+      clauses.push(`k.category IN (${nonNull.map(() => '?').join(',')})`);
+      values.push(...nonNull);
+    }
+  } else if (filter.category != null) {
+    if (filter.category === -1) clauses.push('k.category IS NULL');
+    else { clauses.push('k.category=?'); values.push(filter.category); }
+  }
   if (filter.excludeCategory != null) { clauses.push('(k.category IS NULL OR k.category!=?)'); values.push(filter.excludeCategory); }
-  if (filter.styleIndices?.length) {
+  if (filter.styleCodes?.length) {
+    if (filter.styleCodes.length === 1) { clauses.push('k.style=?'); values.push(filter.styleCodes[0]); }
+    else { clauses.push(`k.style IN (${filter.styleCodes.map(() => '?').join(',')})`); values.push(...filter.styleCodes); }
+  } else if (filter.styleIndices?.length) {
     if (filter.styleIndices.length === 1) { clauses.push(`(${K_STYLE_GROUP_EXPR})=?`); values.push(filter.styleIndices[0]); }
     else { clauses.push(`(${K_STYLE_GROUP_EXPR}) IN (${filter.styleIndices.map(() => '?').join(',')})`); values.push(...filter.styleIndices); }
   }
@@ -99,19 +119,25 @@ export async function resolveScopeFilter(env: Env, q: URLSearchParams, defaultWi
   const documentKey = text(q.get('document'), 1024, 'document');
   const books = documentKey ? await resolveBookIds(env, documentKey) : null;
   const rawGroup = q.get('group') && q.get('group') !== 'all' ? q.get('group')! : null;
-  const excludeGroup = rawGroup?.startsWith('not:') ? rawGroup.slice(4) : null;
-  const groupParam = excludeGroup ? null : rawGroup;
-  let category: number | null = null, excludeCategory: number | null = null;
-  if (groupParam || excludeGroup) {
+  const { groups: groupList, exclude: excludeGroup } = parseGroupParam(rawGroup);
+  const fineStyles = fineStylesParam(q);
+  const styles = fineStyleGroups(fineStyles);
+  let category: number | null = null, categories: number[] | null = null, excludeCategory: number | null = null;
+  let styleCodes: number[] | null = null;
+  if (groupList || excludeGroup || fineStyles) {
     const names = await codeNames(env);
     const code = (key: string) => {
       for (const [k, v] of names) if (v === key && k.startsWith('category:')) return Number(k.slice(9));
       return null;
     };
-    if (groupParam) category = code(groupParam) ?? -2;
+    if (groupList) {
+      const resolved = groupList.map(g => g === 'other' ? -1 : (code(g) ?? -2));
+      if (resolved.length === 1) category = resolved[0];
+      else categories = resolved;
+    }
     if (excludeGroup) excludeCategory = code(excludeGroup);
+    if (fineStyles) styleCodes = styleLookup(names).codesOf(fineStyles);
   }
-  const styles = styleGroupsParam(q);
   const styleIndices = styles ? [...styles].map(g => STYLE_GROUP_INDEX[g]) : null;
   const grapheme = graphemeKey(q.get('grapheme'));
   const searched = q.get('q') ? literal(q.get('q')!) : null;
@@ -130,7 +156,7 @@ export async function resolveScopeFilter(env: Env, q: URLSearchParams, defaultWi
     const row = await env.ATLAS.prepare(graphemeQuery()).bind(searched).first<{ id: number }>();
     narrow(row ? [row.id] : []);
   }
-  return { open, withheld, books, category, excludeCategory, styleIndices, chars };
+  return { open, withheld, books, category, categories, excludeCategory, styleIndices, styleCodes, chars };
 }
 
 const UNKNOWN_COUNTS_TTL = 300;
@@ -204,6 +230,6 @@ export async function unknownListing(env: Env, ctx: ExecutionContext, url: URL):
     counts: {}, purpose: 'browse', production: 'all', review_limit: ROUND_MAX,
     review_epoch: await siteValue(env, 'review_epoch') || 0, query: null, categories: [], documents: [],
     reported_count: 0, withheld_count: withheldCount, ...(reviewed === null ? {} : { reviewed_count: reviewed }),
-    style_groups: STYLE_NAMES, styles: null, styles_reviewed: null, styles_flagged: null,
+    style_groups: FINE_STYLE_NAMES, styles: null, styles_reviewed: null, styles_flagged: null,
     items, listed_state: open ? 'open' : 'all', unknown: layer };
 }

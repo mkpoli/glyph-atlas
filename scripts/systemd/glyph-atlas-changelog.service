@@ -1,0 +1,22 @@
+[Unit]
+Description=Glyph Atlas multi-project changelog sync (GitHub PRs -> translate -> R2 changelog/)
+
+[Service]
+Type=oneshot
+Slice=batch.slice
+MemoryHigh=2G
+MemoryMax=4G
+MemorySwapMax=0
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=25m
+TimeoutStopSec=60
+KillMode=control-group
+SuccessExitStatus=75
+WorkingDirectory=%h/projects/Philology/glyph-atlas
+Environment=PYTHONUNBUFFERED=1
+Environment=CHANGELOG_FLOCK_HELD=1
+Environment=PATH=%h/.local/bin:%h/.nix-profile/bin:%h/.bun/bin:/usr/local/bin:/usr/bin:/bin
+Environment=NODE_OPTIONS=--network-family-autoselection-attempt-timeout=3000
+Environment=NIX_SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+ExecStart=/usr/bin/flock -n -E 75 %h/projects/Philology/glyph-atlas/data/changelog/.update.lock %h/projects/Philology/glyph-atlas/scripts/changelog/update.sh

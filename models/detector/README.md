@@ -369,6 +369,18 @@ for box, score in detector.boxes(page_image):
 inside = detector.boxes_in(page_image, line_box)   # page coordinates, same geometry
 ```
 
+On some books the detector sees characters it scores just under 0.02. `detector.boxes_twice(page, 0.016)`
+returns the boxes at both scores from one run, and `fill_empty` takes from the lower ones those that
+stand in a gap, hold writing and are not a ruling line; the boxes at 0.02 stay as they are. The
+AncientDoc importer does this and marks each added cut `detection_pass: 2` in its `meta`. Against
+看典's boxes (曹氏墨林), Open Guji's proofread text (四庫全書總目) and CODH's (物類称呼), 21 pages each at IoU 0.5:
+
+| Book | Characters | Found at 0.02 | With the second pass | Boxes added | Added outside the reference |
+| --- | --- | --- | --- | --- | --- |
+| 曹氏墨林 | 2,962 | 2,762 | 2,865 | 130 | 23 |
+| 四庫全書總目 | 3,327 | 3,244 | 3,245 | 8 | 3 |
+| 物類称呼 | 7,331 | 6,479 | 6,504 | 63 | 34 |
+
 `Detector` cuts the page into the tiles the training data build trained on, runs them on
 `onnxruntime`'s CUDA provider
 when it is available, maps the detections to page coordinates and suppresses the duplicates that two

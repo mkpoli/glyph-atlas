@@ -6,7 +6,7 @@ import { localize } from '$lib/i18n.svelte.js'
 import { hasCharacterPage, pointOf } from '$lib/issues.js'
 import { KEPT, frequent } from '$lib/frequentRuns.js'
 import { REVIEWED_COOKIE, hidesReviewed } from '$lib/reviewedFilter.js'
-import { styleGroupsOf, styleParam } from '$lib/style.js'
+import { styleParam } from '$lib/style.js'
 
 /** How long the homepage waits on one of its own reads before the view loads it itself. */
 const READ_TIMEOUT = 15000
@@ -46,14 +46,14 @@ export async function load({ cookies, fetch, params, url }) {
     // The rows are on the path to the first byte, so a collection that stalls must not hold the page
     // open: the view loads and reports them itself, with the same filters.
     // An address or a kept choice that hides the reviewed crops lists those still to review alone, and says so beside its rows.
-    soleUnknown && !activeOrder ? unknownListing({ layer: soleUnknown, document: work, q: written, grapheme, group, style: styleGroupsOf(listed) || null, state: listedState, withheld: withheldShown ? 'show' : null, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
+    soleUnknown && !activeOrder ? unknownListing({ layer: soleUnknown, document: work, q: written, grapheme, group, style: listed || null, state: listedState, withheld: withheldShown ? 'show' : null, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
       .then(found => found && { ...found, listed_state: listedState }).catch(() => null)
-    : hasLayerFilter ? layerFilterListing({ g, st, fm, document: work, q: written, grapheme, group, style: styleGroupsOf(listed) || null, state: listedState, withheld: flagged || withheldShown ? 'show' : null, order: activeOrder, seed, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
+    : hasLayerFilter ? layerFilterListing({ g, st, fm, document: work, q: written, grapheme, group, style: listed || null, state: listedState, withheld: flagged || withheldShown ? 'show' : null, order: activeOrder, seed, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
       .then(found => found && { ...found, listed_state: listedState }).catch(() => null)
     // The counts by character run to megabytes, so the view reads them once the rows show; the Flagged view
     // lists its characters from them. The counts by work name the chosen work, and come only with one.
     // An IDS pattern's search is long and its memory comes on top of the page's own, so the view asks for it itself.
-    : sampled || ids ? null : catalogue({ q: written, grapheme, document: work, group, style: styleGroupsOf(listed) || null, state: listedState, reported: flagged ? reported : null, withheld: flagged || withheldShown ? 'show' : null, seed, order: activeOrder, limit: 60, facets: flagged ? null : work ? 'documents' : 'counts' }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
+    : sampled || ids ? null : catalogue({ q: written, grapheme, document: work, group, style: listed || null, state: listedState, reported: flagged ? reported : null, withheld: flagged || withheldShown ? 'show' : null, seed, order: activeOrder, limit: 60, facets: flagged ? null : work ? 'documents' : 'counts' }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
       .then(found => found && { ...found, listed_state: listedState }).catch(() => null),
     request('/atlas/collection/status', undefined, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) }).catch(() => null),
     // The most frequent pairs, shown above the collection; the view reads them itself if they do not come.

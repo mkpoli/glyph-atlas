@@ -3,7 +3,8 @@
 `ByteDance/AncientDoc` provides CC0-1.0 digitized woodblock spreads (primarily Harvard-Yenching
 Library scans) across 14 classical categories alongside page-level OCR transcriptions in
 `label.csv`. This importer downloads a chosen category (or all categories), detects character
-boxes on GPU via `glyph_atlas.detect.Detector` (at 1.5× upscale with containment NMS), classifies
+boxes on GPU via `glyph_atlas.detect.Detector` (at 1.5× upscale with containment NMS, then a second pass
+at a lower score that only fills the gaps and marks its cuts `detection_pass: 2`), classifies
 each crop via `glyph_atlas.classify.Classifier`, and aligns the column-ordered detections to the
 page's `label.csv` transcription via dynamic programming with `align-v1` character equivalence.
 
@@ -25,7 +26,7 @@ import urllib.parse
 import urllib.request
 from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -35,11 +36,12 @@ from PIL import Image
 
 from .. import images, refs, tables
 from ..classify import Classifier
-from ..detect import Detector
+from ..detect import Detector, fill_empty
 from ..schema import (
     Box,
     Classification,
     Confidence,
+    Dating,
     Document,
     Licence,
     Line,
@@ -70,6 +72,11 @@ ACCEPT_READING = 0.5
 #: the page text does not confirm.
 AGREE_CLASSIFIER = 0.5
 
+#: The lowest score of a cut, and the score a second pass takes for a cut where the first left a gap.
+#: Characters the detector sees score just under the first on some books (issue #1049).
+DETECT = 0.02
+DETECT_AGAIN = 0.016
+
 #: Another image model's reading of one cut (han2ids beams resolved to characters), best first.
 Reading = Sequence[tuple[str, float]]
 
@@ -91,6 +98,8 @@ class AlignedBox:
     #: and the reading agree with no text to confirm), or None.
     basis: str | None = None
     reading: str | None = None
+    #: The pass that found the cut: 1 at the score `DETECT`, 2 at `DETECT_AGAIN`.
+    detection_pass: int = 1
 
 
 def is_simplified_dominant(text: str) -> bool:
@@ -127,6 +136,38 @@ def suppress_contained(
         if not dropped:
             kept.append((bi, si))
     return kept
+
+
+def _unscaled(
+    found: Sequence[tuple[Box, float]], scale: float, width: int, height: int
+) -> list[tuple[Box, float]]:
+    """Boxes of the page enlarged by `scale` as boxes of the page itself, without those under 4 px a side."""
+    out: list[tuple[Box, float]] = []
+    for b, sc in found:
+        x1 = max(0, min(width - 1, round(b.x / scale)))
+        y1 = max(0, min(height - 1, round(b.y / scale)))
+        x2 = max(0, min(width, round((b.x + b.w) / scale)))
+        y2 = max(0, min(height, round((b.y + b.h) / scale)))
+        if x2 - x1 >= 4 and y2 - y1 >= 4:
+            out.append((Box(x=x1, y=y1, w=x2 - x1, h=y2 - y1), float(sc)))
+    return out
+
+
+def page_boxes(
+    detector: Any, page: Image.Image, scale: float = 1.5
+) -> tuple[list[tuple[Box, float]], list[tuple[Box, float]]]:
+    """The page's cuts, found on the page enlarged by `scale`, and the cuts a second pass adds in their gaps."""
+    width, height = page.size
+    enlarged = (
+        page.resize((round(width * scale), round(height * scale)), Image.Resampling.BICUBIC)
+        if scale != 1.0
+        else page
+    )
+    first, lower = (
+        suppress_contained(_unscaled(found, scale, width, height))
+        for found in detector.boxes_twice(enlarged, DETECT_AGAIN)
+    )
+    return first, fill_empty(page, first, lower)
 
 
 def _grapheme(char: str | None) -> str | None:
@@ -410,6 +451,8 @@ def _unit(
         "ancientdoc_page": page_no,
         "det_score": round(a.det_score, 4),
     }
+    if a.detection_pass > 1:
+        meta["detection_pass"] = a.detection_pass
     if a.top1_char:
         meta["clf_top1"] = a.top1_char
         meta["clf_top1_p"] = round(a.top1_prob, 4)
@@ -494,7 +537,7 @@ def import_ancientdoc(
         rows = rows[:limit]
 
     fmap = file_map if file_map is not None else fetch_hf_file_map(label_csv.parent / "hf_files.json")
-    det = detector if detector is not None else Detector(detector_onnx, score=0.02, nms=0.2)
+    det = detector if detector is not None else Detector(detector_onnx, score=DETECT, nms=0.2)
     clf = classifier if classifier is not None else Classifier(classifier_onnx)
 
     rows_by_book: dict[str, list[tuple[int, dict[str, str], str]]] = defaultdict(list)
@@ -522,19 +565,31 @@ def import_ancientdoc(
         doc_id = f"{source_id}:{short_id}"
         title = str(wmeta.get("title") or f"{book_name}（AncientDoc）")
 
+        doc_refs: dict[str, str] = {source_id: book_name, "dataset": DATASET_URL}
+        if wmeta.get("hollis"):
+            doc_refs["hollis"] = str(wmeta["hollis"])
+        if wmeta.get("url"):
+            doc_refs["catalogue"] = str(wmeta["url"])
+        dating = [Dating(**entry) for entry in (wmeta.get("dating") or [])]
+        work_rights = (
+            rights.model_copy(update={"attribution": str(wmeta["attribution"])}) if wmeta.get("attribution") else rights
+        )
+
         documents.append(
             Document(
                 id=doc_id,
                 title=title,
-                source_refs={source_id: book_name, "dataset": DATASET_URL},
-                holder=str(source.get("holder") or "Harvard-Yenching Library / ByteDance AncientDoc"),
-                production=str(source.get("production") or "printed/woodblock"),
+                source_refs=doc_refs,
+                holder=str(wmeta.get("holder") or source.get("holder") or "Harvard-Yenching Library / ByteDance AncientDoc"),
+                shelfmark=str(wmeta["shelfmark"]) if wmeta.get("shelfmark") else None,
+                production=str(wmeta.get("production") or source.get("production") or "printed/woodblock"),
                 origin=str(source.get("origin") or "china"),
                 genre=list(wmeta.get("genre") or source.get("genre") or ["literature"]),
                 text_register=Register(source.get("register") or "kanbun"),
+                dating=dating,
                 image_kind="flat-reproduction",
-                image_rights=rights,
-                text_rights=rights,
+                image_rights=work_rights,
+                text_rights=work_rights,
                 meta={"ancientdoc_category": target_category or "", "ancientdoc_book": book_name},
             )
         )
@@ -582,21 +637,9 @@ def import_ancientdoc(
                 )
             )
 
-            det_img = (
-                im.resize((round(iw * scale), round(ih * scale)), Image.Resampling.BICUBIC)
-                if scale != 1.0
-                else im
-            )
-            raw_boxes = det.boxes(det_img)
-            scaled_boxes: list[tuple[Box, float]] = []
-            for b, sc in raw_boxes:
-                x1 = max(0, min(iw - 1, round(b.x / scale)))
-                y1 = max(0, min(ih - 1, round(b.y / scale)))
-                x2 = max(0, min(iw, round((b.x + b.w) / scale)))
-                y2 = max(0, min(ih, round((b.y + b.h) / scale)))
-                if x2 - x1 >= 4 and y2 - y1 >= 4:
-                    scaled_boxes.append((Box(x=x1, y=y1, w=x2 - x1, h=y2 - y1), float(sc)))
-            kept = suppress_contained(scaled_boxes)
+            first, added = page_boxes(det, im, scale)
+            again = {(b.x, b.y, b.w, b.h) for b, _ in added}
+            kept = first + added
             if not kept:
                 continue
 
@@ -610,6 +653,10 @@ def import_ancientdoc(
                 clf.classes,
                 str(row.get("OCR") or ""),
             )
+            aligned = [
+                replace(a, detection_pass=2) if (a.box.x, a.box.y, a.box.w, a.box.h) in again else a
+                for a in aligned
+            ]
 
             # Re-slice aligned results back into their original columns
             cursor = 0
@@ -749,7 +796,7 @@ def relabel_ancientdoc(
         )
         for u, a in zip(page_units, aligned, strict=True):
             new = _unit(
-                a,
+                replace(a, detection_pass=int(u.meta.get("detection_pass", 1))),
                 unit_id=u.id,
                 document_id=u.document_id or "",
                 page_id=u.page_id or "",
