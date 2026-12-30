@@ -107,6 +107,7 @@ def test_yupian_songben_scans_are_the_siku_huiyao_manuscript():
         assert "四庫全書薈要" in description
         assert "古逸叢書" not in description and "覆宋本" not in description
     assert "摛藻堂寫本" in note
+    assert copy["production"] == "handwritten"
     assert len(copy["files"]) == 7
     assert copy["files"][0] == "玉篇卷一~卷三.pdf"
     assert copy["files"][-1] == "玉篇卷二十六~卷三十.pdf"
