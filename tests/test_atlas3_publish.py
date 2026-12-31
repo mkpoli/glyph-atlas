@@ -3098,3 +3098,146 @@ def test_every_published_crop_joins_the_page_lists_before_a_move(tmp_path, monke
     assert json.loads((before / "complete" / "hidden.json").read_text()) == [11, 14]
     with pytest.raises(SystemExit):
         rescan.complete(live, before, ["b"])
+
+
+def test_static_answers_survive_retry_and_opt_in(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    a = unit("ex:a1", "hl:p1", {"x": 0, "y": 0, "w": 10, "h": 10}, "あ")
+    b = unit("ex:a3", "hl:p1", {"x": 0, "y": 40, "w": 10, "h": 10}, "え")
+    row = ("ex:a1", 2, "ex:a3", None, "あえ", "book:a", 1, 1, 0, "あえ")
+    cat = catalogue(tmp_path / "r.sqlite", [a, b], [row])
+    out = root / "out"
+    answers = out / "runs-answers"
+
+    def read(name):
+        return json.loads(gzip.decompress((answers / (name + ".json.gz")).read_bytes()))
+
+    run(publish, monkeypatch, cat, "--dry-run")
+    assert not list(out.glob("static-runs-*.sqlite"))
+    assert not answers.exists()
+
+    def fail(files, prefix="v3/pages/"):
+        if prefix.startswith("v3/runs/"):
+            raise RuntimeError("offline")
+        remote.upload(files, prefix)
+
+    monkeypatch.setattr(publish, "upload", fail)
+    with pytest.raises(RuntimeError, match="offline"):
+        run(publish, monkeypatch, cat)
+    monkeypatch.setattr(publish, "upload", remote.upload)
+    run(publish, monkeypatch, "--finish")
+    assert read("grid-2") == [["あえ", 1, 1, 1]]
+    assert read("forms/2-3042") == {"あえ": [1, [["あえ", 1]]]}
+    assert read("books/1-2") == [["あえ", 1, 1]]
+    assert remote.query("glyph-atlas-v3-runs", "SELECT graphemes FROM runs") == [{"graphemes": "あい"}]
+    # A full answer refresh outside publish.py sees the same overlay.
+    translation = tmp_path / "translation.sqlite"
+    with sqlite3.connect(translation) as db:
+        db.execute("CREATE TABLE texts(first,size,text)")
+    for texts in (None, translation):
+        writer = publish.Answers(texts)
+        try:
+            writer.shards()
+            writer.grids()
+        finally:
+            writer.close()
+        assert read("grid-2") == [["あえ", 1, 1, 1]]
+    sent = list(remote.uploaded)
+    run(publish, monkeypatch, cat)
+    assert remote.uploaded == sent
+    run(publish, monkeypatch, cat, "--with-runs")
+    assert read("grid-2") == [["あえ", 1, 1, 1]]
+    assert remote.query("glyph-atlas-v3-runs", "SELECT graphemes FROM runs") == [{"graphemes": "あえ"}]
+
+
+def test_static_unlabelled_link_and_retired_member(layout, monkeypatch, tmp_path):
+    root, publish, _remote = layout
+    a = unit("ex:a1", "hl:p1", {"x": 0, "y": 0, "w": 10, "h": 10}, "あ")
+    row = ("ex:a1", 2, "ex:a2", None, None, "book:a", 1, 1, 0, "")
+    run(publish, monkeypatch, catalogue(tmp_path / "link.sqlite", [a], [row]))
+    overlay = next((root / "out").glob("static-runs-*.sqlite"))
+    grid = root / "out/runs-answers/grid-2.json.gz"
+    assert json.loads(gzip.decompress(grid.read_bytes())) == []
+    with sqlite3.connect(overlay) as db:
+        assert db.execute("SELECT second,graphemes FROM replacements").fetchall() == [(ids(root)["ex:a2"], "")]
+    gone = unit("ex:a2", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 10}, revision=3)
+    run(publish, monkeypatch, catalogue(tmp_path / "gone.sqlite", [(gone[0], "retired", *gone[2:])]))
+    with sqlite3.connect(overlay) as db:
+        assert db.execute("SELECT book FROM replacements").fetchall() == [(None,)]
+
+
+@pytest.mark.parametrize(("opt_in", "old_third"), [(True, 5), (False, 3)])
+def test_static_retirement_cannot_expose_a_superseded_window(tmp_path, opt_in, old_third):
+    import static_runs
+
+    mirror = sqlite3.connect(":memory:")
+    mirror.execute("CREATE TABLE runs(first,size,graphemes,hand,shuffle,second,third,book)")
+    mirror.execute("INSERT INTO runs VALUES(1,3,'甲乙丙',1,0,2,?,7)", (old_third,))
+    path = tmp_path / "overlay.sqlite"
+    with sqlite3.connect(path) as db:
+        db.executescript(static_runs.SCHEMA)
+        db.execute("INSERT INTO replacements VALUES(1,3,'丁丙戊',1,0,3,4,7,'丁丙戊')")
+    assert static_runs.plan(tmp_path, path, mirror, {}, set(), {3}, with_runs=opt_in)
+    assert static_runs.apply(tmp_path, path) == ([7], [[3, ord("丁")]])
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT first,size,book FROM replacements").fetchall() == [(1, 3, None)]
+
+
+def test_static_only_refresh_stamps_once_after_upload_even_on_retry(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    claim_and_move(remote, *(ids(root)[t] for t in ("ex:a1", "ex:a2")))
+    path = claimed_catalogue(tmp_path)
+    run(publish, monkeypatch, path)
+    out = root / "out"
+    assert json.loads(gzip.decompress((out / "runs-answers/grid-2.json.gz").read_bytes())) == [["あう", 1, 1, 1]]
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE unit_ngrams SET text='あう'")
+
+    def stamps():
+        return remote.query("glyph-atlas-v3", "SELECT stamp FROM imports WHERE stamp LIKE '%.static' ORDER BY rowid")
+
+    before = stamps()
+
+    def interrupted(files, prefix="v3/pages/"):
+        if prefix.startswith("v3/runs/"):
+            raise RuntimeError("before upload")
+        remote.upload(files, prefix)
+
+    monkeypatch.setattr(publish, "upload", interrupted)
+    with pytest.raises(RuntimeError, match="before upload"):
+        run(publish, monkeypatch, path)
+    assert stamps() == before
+    monkeypatch.setattr(publish, "upload", remote.upload)
+
+    def lost_reply(database, file, stamp):
+        sent = remote.send(database, file, stamp)
+        if stamp.endswith(".static"):
+            raise RuntimeError("after stamp")
+        return sent
+
+    monkeypatch.setattr(publish, "send", lost_reply)
+    with pytest.raises(RuntimeError, match="after stamp"):
+        run(publish, monkeypatch, "--finish")
+    after = stamps()
+    assert len(after) == len(before) + 1
+    monkeypatch.setattr(publish, "send", remote.send)
+    run(publish, monkeypatch, "--finish")
+    assert stamps() == after
+    assert held_runs(sqlite3.connect(out / "atlas-runs.sqlite"))[0] == [("あい",)]
+
+
+def test_static_answers_follow_a_claim_then_its_withdrawal_without_moving_the_mirror(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    claim_and_move(remote, *(ids(root)[t] for t in ("ex:a1", "ex:a2")))
+    path = claimed_catalogue(tmp_path)
+    run(publish, monkeypatch, path, "--with-runs")
+    out = root / "out"
+    grid = out / "runs-answers/grid-2.json.gz"
+    # The catalogue still says あい after the mirror was filed under あう.
+    run(publish, monkeypatch, path)
+    assert json.loads(gzip.decompress(grid.read_bytes())) == [["あう", 1, 1, 1]]
+    with remote.dbs["glyph-atlas-v3"] as atlas:
+        atlas.execute("UPDATE current_claims SET status='disputed'")
+    run(publish, monkeypatch, path)
+    assert json.loads(gzip.decompress(grid.read_bytes())) == [["あい", 1, 1, 1]]
+    assert held_runs(sqlite3.connect(out / "atlas-runs.sqlite"))[0] == [("あう",)]

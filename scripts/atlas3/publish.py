@@ -5,9 +5,8 @@
 
 The catalogue is what export_cloudflare.py / export_cloudflare_corpus.py write: `units`, and when
 present `corpus_units`, `media`, `unit_ngrams`, `runless`, `pages`, `document_dating`, `unit_redirects`, `based_on`. A `media` table also adds its
-images to the image key map (`media_map.py`). By default, `glyph-atlas-v3-runs` reads, SQL generation,
-reconciliation, and run answer uploads are skipped to avoid their D1 write cost; pass `--with-runs`
-when a publish should update runs.
+images to the image key map (`media_map.py`). Static answers follow every catalogue. Pass `--with-runs`
+to send run SQL to glyph-atlas-v3-runs and reconcile it with live reviews.
 
 - Ids come from out/mirror.sqlite. A new text id gets a page and slot once; the allocation and a
   record of the pending publish are saved in one transaction before anything is sent.
@@ -107,6 +106,7 @@ from pathlib import Path
 
 import claims
 import media_map
+import static_runs
 import unlisted
 import votes
 import withdrawn_images
@@ -1945,33 +1945,46 @@ def deliver(m, run, *, no_runs=False):
             if moved:
                 print(f"{moved} runs filed again from the grapheme claims", flush=True)
         mark(run, "reconciled")
-    # The runs' answers, once both databases hold what they count: the books and shards the publish
-    # changed or owed since (`answers_owed`), and Explore's grids, written again from the local copies;
-    # those whose bytes R2 lacks go up.
-    if not skip_runs and "run answers" not in journal(run):
-        m.runs.execute(ANSWERS_OWED)
-        owed = m.runs.execute("SELECT kind, a, b FROM answers_owed").fetchall()
-        if ((run / "run-answers.json").exists() or owed) and m.runs.execute("SELECT 1 FROM sqlite_master WHERE name='run_written'").fetchone():
-            touched = json.loads((run / "run-answers.json").read_text()) if (run / "run-answers.json").exists() \
-                else {"books": [], "shards": [], "texts": []}
-            touched["books"] = sorted(set(touched["books"]) | {a for kind, a, _ in owed if kind == "book"})
-            touched["shards"] = sorted({tuple(k) for k in touched["shards"]} | {(a, b) for kind, a, b in owed if kind == "shard"})
-            # The runs' texts, which the local copy alone holds, then the answers they count.
+    # Static run changes travel with the allocation journal in either publication mode.
+    # Only a publication to the runs database reconciles its local mirror and debts.
+    if "run answers" not in journal(run):
+        overlay = OUT / f"static-runs-{m.build}.sqlite"
+        books, shards = static_runs.apply(run, overlay)
+        if not skip_runs:
+            m.runs.execute(ANSWERS_OWED)
+        owed = [] if skip_runs else m.runs.execute("SELECT kind, a, b FROM answers_owed").fetchall()
+        scope = run / "run-answers.json"
+        if not skip_runs and scope.exists():
+            touched = json.loads(scope.read_text())
+            books.extend(touched["books"])
+            shards.extend(touched["shards"])
             m.runs.execute(RUN_TEXT)
             m.runs.executemany("DELETE FROM run_text WHERE first=? AND size=?", [t[:2] for t in touched["texts"] if t[2] is None])
             m.runs.executemany("INSERT OR REPLACE INTO run_text VALUES(?,?,?)", [t for t in touched["texts"] if t[2] is not None])
             m.runs.commit()
-            if touched["books"] or touched["shards"]:
-                written = Answers()
-                written.books(touched["books"])
-                written.shards({tuple(k) for k in touched["shards"]})
+        books = set(books) | {a for kind, a, _ in owed if kind == "book"}
+        shards = {tuple(k) for k in shards} | {(a, b) for kind, a, b in owed if kind == "shard"}
+        if books or shards:
+            written = Answers(overlay=overlay)
+            try:
+                written.books(sorted(books))
+                written.shards(shards)
                 written.grids()
+            finally:
                 written.close()
         for folder, paths in sorted(pending().items()):
             upload(paths, ANSWER_PREFIX + (folder + "/" if folder else ""))
             uploaded(paths)
-        m.runs.executemany("DELETE FROM answers_owed WHERE kind=? AND a=? AND b=?", owed)
-        m.runs.commit()
+        if owed:
+            m.runs.executemany("DELETE FROM answers_owed WHERE kind=? AND a=? AND b=?", owed)
+            m.runs.commit()
+        # A static-only edit has no page part to advance the Worker cache key.
+        part = run / "static-stamp.sql"
+        stamp = f"{run.name}.static"
+        if part.exists() and not m.atlas.execute("SELECT 1 FROM imports WHERE stamp=?", (stamp,)).fetchone():
+            if not send("glyph-atlas-v3", part, stamp):
+                sys.exit("static publication stamp did not apply, rerun to finish")
+            m.atlas.executescript("BEGIN;\n" + part.read_text() + "COMMIT;\n")
         mark(run, "run answers")
     # The vote objects go once D1 holds the model codes they name; out/votes/ takes each as it goes up.
     voted = sorted((run / "votes").glob("*.json.gz")) if (run / "votes").exists() else []
@@ -2084,9 +2097,9 @@ def main():
                         help="override human field locks and log audit rows instead of skipping locked fields")
     runs_group = parser.add_mutually_exclusive_group()
     runs_group.add_argument("--with-runs", action="store_true",
-                            help="include glyph-atlas-v3-runs reads, SQL generation, reconciliation, and run answer uploads (skipped by default)")
+                            help="include glyph-atlas-v3-runs reads, SQL generation, and reconciliation (static answers always built)")
     runs_group.add_argument("--no-runs", action="store_true",
-                            help="skip glyph-atlas-v3-runs reads, SQL generation, reconciliation, and run answer uploads (default)")
+                            help="skip glyph-atlas-v3-runs reads, SQL generation, and reconciliation (default, static answers still built)")
     parser.add_argument("--finish", action="store_true",
                         help="only finish a publish that stopped after it was recorded, then publish the answers")
     args = parser.parse_args()
@@ -3020,11 +3033,16 @@ def main():
     recut_ids = {m.known(t) for t in recut}
     if not args.no_runs and (crop_ids or off or retired):
         claimed = take_moves(m.runs)
+    if (crop_ids or off or retired) and (not args.no_runs or "unit_ngrams" in tables):
+        # The main Atlas database holds claims even when the separate runs store is skipped.
         heads = claimed_heads(m.atlas, recut_ids)
         claimed |= set(heads)
     # A crop the catalogue names in `runless` starts no run now: its runs go (relabel.py, a くの字点's lower half).
-    runless = {m.known(i) for (i,) in src.execute("SELECT id FROM runless")} - {None} if (not args.no_runs and "runless" in tables) else set()
-    if not args.no_runs and (((crop_ids or off) and "unit_ngrams" in tables) or retired):
+    runless = {m.known(i) for (i,) in src.execute("SELECT id FROM runless")} - {None} if "runless" in tables else set()
+    static_rows = {}
+    static_changed = False
+    refresh_runs = ((crop_ids or off) and "unit_ngrams" in tables) or retired or runless
+    if refresh_runs:
         # The runs of a crop taken off the site go, whether or not the catalogue still lists one.
         want, seen_firsts, missing = {}, {m.known(i) for i in stays}, 0
         if "unit_ngrams" in tables:
@@ -3043,20 +3061,26 @@ def main():
                 if (retired | off) & set(members):
                     continue
                 graphemes = refolded(r["graphemes"] or "", members, heads)
+                size = r["size"]
+                static_rows[first, size] = (first, size, graphemes, r["hand_order"], shuffle(first), members[1],
+                                            members[2] if len(members) > 2 else None, m.book(r["document"]), r["text"])
                 # Unlabelled runs (graphemes == "") are never searchable on /atlas/runs; omit them
                 # from D1 to avoid 30-45% wasted write amplification while keeping `seen_firsts`
                 # so an anchor that becomes unlabelled still removes its prior labelled rows.
-                if not graphemes:
+                if args.no_runs or not graphemes:
                     continue
                 key = (r["size"], graphemes, r["hand_order"], shuffle(first), first)
-                want[key] = (members[1], members[2] if len(members) > 2 else None, m.book(r["document"]))
-                if r["text"] is not None:
-                    texts[(first, r["size"])] = r["text"]
+                want[key] = static_rows[first, size][5:8]
+                texts[(first, size)] = r["text"]
                 m.runs_seen.add(key)
         if missing:
             sys.exit(f"{missing} runs name crops with no id; nothing published")
         # A crop's runs are replaced only when the catalogue lists runs for it: an incomplete table
         # must not read as "this crop has no runs".
+        static_changed = static_runs.plan(run, OUT / f"static-runs-{m.build}.sqlite", m.runs, static_rows,
+                                         seen_firsts | runless, retired | {numbers[i] for i in stays}, with_runs=not args.no_runs)
+        del static_rows
+    if refresh_runs and not args.no_runs:
         firsts = sorted(seen_firsts | retired | runless)
         have = {}
         for i in range(0, len(firsts), 500):
@@ -3162,7 +3186,7 @@ def main():
             (run / "runs-behind.json").write_text(json.dumps(sorted(set(behind))))
             runs_note += f"; {len(set(behind))} runs keep an old text until their first crop is published"
     else:
-        runs_note = " (runs skipped)"
+        runs_note = " (D1 runs skipped, static answers queued)" if static_changed else " (D1 runs skipped)"
         (run / "no-runs").write_text("1\n")
 
     # Pages: those whose crops or facts changed get the next revision, the bundle merged onto the last.
@@ -3296,6 +3320,9 @@ def main():
     (run / "run-answers.json").write_text(json.dumps({"books": sorted(scope["books"]), "shards": sorted(scope["shards"]),
                                                       "texts": [[*k, v] for k, v in sorted(texts.items())]}))
     statements = sum(len(g) for g in groups)
+    if static_changed and not atlas_parts:
+        (run / "static-stamp.sql").write_text(f"INSERT INTO imports(stamp, at) VALUES({lit(run.name + '.static')}, unixepoch());\n")
+        statements += 1
     (run / "stale.json").write_text(json.dumps(m.stale))
     voted = [votes.write(run / "votes", pid, m.votes[pid]) for pid in sorted(m.voted)
              if votes.encode(m.votes[pid]) != ((OUT / "votes" / f"{pid}.json.gz").read_bytes()
@@ -3363,7 +3390,7 @@ def main():
     else:
         m.runs.execute(ANSWERS_OWED)
         owed = m.runs.execute("SELECT 1 FROM answers_owed LIMIT 1").fetchone()
-    if not atlas_parts and not runs_parts and not voted and not withdraw_refused and (args.no_runs or not pending()) and not owed:
+    if not atlas_parts and not runs_parts and not voted and not withdraw_refused and not static_changed and not pending() and not owed:
         m.ids.rollback()
         mark(run, "nothing to send")
         # Nothing else is written, so the new image keys go into the local shards here.
