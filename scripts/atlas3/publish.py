@@ -99,7 +99,6 @@ import sqlite3
 import subprocess
 import sys
 import time
-import unicodedata
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -126,6 +125,7 @@ from pack_names import addressed
 from pull import real
 from run_answers import PREFIX as ANSWER_PREFIX
 from run_answers import RUN_TEXT, Answers, pending, uploaded
+from static_runs import graphemes_of
 
 from glyph_atlas import registry
 from glyph_atlas.field_locks import (
@@ -623,25 +623,6 @@ def claimed_heads(atlas, recut, crops=None, moved=None):
                             (text,)).fetchone()
         heads[r["crop"]] = row[0] if row else text
     return heads
-
-
-def joins(ch):
-    """Whether a code point belongs to the grapheme before it: a mark, a variation selector, a joiner,
-    or a conjoining vowel or final consonant jamo."""
-    point = ord(ch)
-    return (unicodedata.category(ch).startswith("M") or 0xFE00 <= point <= 0xFE0F or 0xE0100 <= point <= 0xE01EF or ch == "\u200d"
-            or 0x1160 <= point <= 0x11FF or 0xD7B0 <= point <= 0xD7FB)
-
-
-def graphemes_of(text):
-    """A run's graphemes, one crop each, as the Worker segments them for the scripts the site holds."""
-    out = []
-    for ch in text:
-        if out and (joins(ch) or out[-1].endswith("\u200d")):
-            out[-1] += ch
-        else:
-            out.append(ch)
-    return out
 
 
 def refolded(graphemes, members, heads):
