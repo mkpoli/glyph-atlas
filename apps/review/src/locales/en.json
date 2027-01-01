@@ -1957,6 +1957,8 @@
   "search.others.one": "{count} more character",
   "search.others.other": "{count} more characters",
   "search.placeholder": "Find a character…",
+  "search.recombined": "Recombined parts",
+  "search.recombinedWithin": "Holding recombined parts",
   "search.run": "Sequence",
   "search.searching": "Searching…",
   "shortcuts.forms": "Choose form",

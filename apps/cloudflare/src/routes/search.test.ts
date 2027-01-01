@@ -7,7 +7,7 @@ import { IDS_DIGITS, SUMMARY_DIGITS, componentMatches, referenceShard } from '..
 import { formNamed } from './claims';
 import { WORKING_SET_TABLE, forgetWorkingSet } from '../irgWorkingSet';
 import { TABLE } from '../irgWorkingSet.fixture';
-import { HAN_INPUT_ORIGIN, codeBucket, fold, forgetHanInputCache, partBucket, wordBucket } from '../hanInput';
+import { HAN_INPUT_ORIGIN, codeBucket, fold, forgetHanInputCache, partBucket, runBucket, wordBucket } from '../hanInput';
 import { choiceSpellingsQuery, headsQuery, namesQuery, idsOf, structuresOf, substitutesQuery, suggest, unlistedForms, wordChoices, wordChoicesQuery } from './search';
 
 // Nothing leaves the process: a test that reads a remote table answers it itself. The client holds the
@@ -512,6 +512,48 @@ describe('a character search', () => {
     } finally {
       globalThis.fetch = real;
       forgetWorkingSet();
+    }
+  });
+
+  it('recombines components across 2–3 Han characters in suggest() (部件重組: 搖木 -> 榣, 𢪮)', async () => {
+    const real = globalThis.fetch;
+    forgetHanInputCache();
+    const files: Record<string, string> = {
+      'chars.tsv.gz': '搖\t100\t13\t手\n木\t50\t4\t木\n扌\t999\t3\t手\n䍃\t999\t10\t缶\n榣\t200\t14\t木\n𢪮\t300\t7\t手\n',
+      'variants.json.gz': JSON.stringify({ component: {} }),
+      [`i/${partBucket('搖')}.gz`]: '搖\t⿰扌䍃\tGHTJKV\tsrc\n',
+      [`g/${runBucket('木䍃')}.gz`]: '木䍃\t榣\t⿰榣\n',
+      [`g/${runBucket('扌木')}.gz`]: '扌木\t𢪮\t⿰𢪮\n',
+    };
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith(`${HAN_INPUT_ORIGIN}/data/`)) {
+        const key = url.slice(`${HAN_INPUT_ORIGIN}/data/`.length);
+        if (key in files) {
+          return new Response(gzipSync(Buffer.from(files[key], 'utf8')), {
+            status: 200,
+            headers: { 'content-type': 'application/gzip' },
+          });
+        }
+      }
+      return new Response('', { status: 404 });
+    }) as typeof fetch;
+    try {
+      const res = await suggest(newEnv, ask('搖木', 8), ctx);
+      expect(res.match_kind).toBe('components');
+      expect(res.more).toBe(0);
+      expect(res.recombination).toEqual({ elements: ['搖', '木', '扌', '䍃'], exact_count: 2, within_count: 0 });
+      expect(res.items).toMatchObject([
+        { char: '榣', code_point: 'U+69A3', rank: 7, recombined: 'exact', recombined_ids: '⿰木䍃' },
+        { char: '𢪮', code_point: 'U+22AAE', rank: 7, recombined: 'exact', recombined_ids: '⿰扌木' },
+      ]);
+      // Pagination overflow sets more > 0 when additional recombined hits exist
+      const paged = await suggest(newEnv, ask('搖木', 1), ctx);
+      expect(paged.items).toHaveLength(1);
+      expect(paged.more).toBe(1);
+    } finally {
+      globalThis.fetch = real;
+      forgetHanInputCache();
     }
   });
 });

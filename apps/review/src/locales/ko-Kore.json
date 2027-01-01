@@ -1914,6 +1914,8 @@
   "search.noMatch": "一致하는 文字가 없습니다.",
   "search.others.other": "다른 文字 {count}個",
   "search.placeholder": "文字 檢索…",
+  "search.recombined": "部品 再組合",
+  "search.recombinedWithin": "再組合한 部品이 든 文字",
   "search.run": "文字列",
   "search.searching": "檢索 中…",
   "shortcuts.forms": "字形 選擇",
