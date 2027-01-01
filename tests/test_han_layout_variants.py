@@ -1,4 +1,4 @@
-"""Tests for component-anchored layout alternations (異構字 / IDS tree rotations)."""
+"""Tests for component-anchored layout alternations (異寫字 / IDS tree rotations)."""
 
 from glyph_atlas import han_component_variants as hcv
 from glyph_atlas import han_layout_variants as hlv

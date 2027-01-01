@@ -29,7 +29,11 @@ row reads "b is the <relation> of a".
                         character table puts b under a's grapheme. No gallery widens by it. The
                         equivalent can follow the structure of the seal form, so a may be the 隸定字 and
                         not the character now written: 𽀅 has 叓, which `shuowen` gives for 吏
-`reduction`             directed: an MJ figure of a reduces to b (MJ縮退マップ; detail names the table)
+`reduction`             directed: an MJ figure of a reduces to b (MJ縮退マップ; detail names the table). Its
+                        親字・正字 is the character a form is registered under in the 戸籍統一文字, of which
+                        a may be the 旧字体 (國 国), another writing (嶋 島) or another 異体字 (躰 体)
+`register`              not a variant; directed: a is filed under b in the 戸籍統一文字 and nothing else makes them
+                        one character (誥 詰; data/vocab/register-only.tsv)
 `compatibility`         directed: a is a compatibility character whose decomposition is b (UnicodeData)
 `borrowed`              not a variant: characters of like sound written for one another (cjkvi 漢語大字典
                         通假字)
@@ -62,14 +66,17 @@ import re
 import tarfile
 import zipfile
 from collections import defaultdict
-from dataclasses import dataclass
+from collections.abc import Iterable
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlencode
 
 import yaml
 
+from glyph_atlas import refs
 from glyph_atlas.net import download
+from glyph_atlas.shape_families import KIND_NOT_STATED
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGET = ROOT / "data" / "vocab" / "kanji-variants.tsv"
@@ -192,6 +199,7 @@ RELATIONS = [
     "small-seal",
     "borrowed",
     "substitute",
+    "register",
     "non-cognate",
     "spoofing",
 ]
@@ -633,6 +641,31 @@ def han_variants_edges(blocks_dir: Path) -> list[Edge]:
     return rows
 
 
+def with_stated_kinds(rows: Iterable[Edge]) -> list[Edge]:
+    """`rows` with each 新字体 row of `chd` that no other source calls 新字体 turned into a plain variant.
+
+    A block of `han-variants` lists a pair's relations and its sources apart, and the 戸籍統一文字
+    親字・正字 is among the relations it calls 新字体 (嶋→島, 誥→詰). 親字 is the character a form is
+    registered under, so what `chd` itself says of such a pair is not known (`KIND_NOT_STATED`)."""
+    rows = list(rows)
+    stated = {frozenset((row.a, row.b)) for row in rows
+              if row.relation == "shinjitai" and row.source != "chd" and "self first" not in row.detail}
+    found = []
+    for row in rows:
+        if row.source == "chd" and row.relation == "shinjitai" and frozenset((row.a, row.b)) not in stated:
+            detail = " | ".join(part for part in (row.detail, KIND_NOT_STATED) if part)
+            row = edge(row.a, row.b, "variant", "chd", detail) or row
+        found.append(row)
+    return found
+
+
+def with_register_pairs(rows: Iterable[Edge]) -> list[Edge]:
+    """`rows` with the `reduction` of each pair of data/vocab/register-only.tsv turned into `register`."""
+    pairs = refs.register_only()
+    return [replace(row, relation="register") if row.relation == "reduction" and frozenset((row.a, row.b)) in pairs
+            else row for row in rows]
+
+
 def extract_han_variants_blocks(tarball: Path, dest_dir: Path) -> Path:
     """Safely extract only regular `data/blocks/*.tsv` files from a `han-variants` tarball."""
     dest_dir.mkdir(parents=True, exist_ok=True)
@@ -766,6 +799,7 @@ def main(argv: list[str] | None = None) -> int:
             hv_blocks = blocks_cache
             hv_origin = HAN_VARIANTS_TARBALL_URL
     rows += han_variants_edges(hv_blocks)
+    rows = with_register_pairs(with_stated_kinds(rows))
 
     table = merged(rows)
     counts = {name: sum(1 for row in table if row.source == name) for name in SOURCE_IDS}

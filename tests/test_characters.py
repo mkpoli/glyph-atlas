@@ -478,6 +478,24 @@ def build(directory: Path, vocab: Path):
     return {ord(row.char): row for row in rows}
 
 
+def test_the_build_names_the_graphemes_it_joins_and_parts():
+    import importlib.util
+    import sys
+
+    spec = importlib.util.spec_from_file_location("build_character_table", BUILT_BY)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["build_character_table"] = module
+    spec.loader.exec_module(module)
+    points = {char: f"U+{ord(char):04X}" for char in "作做恫慟恸国國"}
+    table = lambda heads: {points[char]: points[head] for char, head in heads.items()}
+    before = table({"作": "作", "做": "作", "恫": "恫", "慟": "恫", "恸": "恸", "国": "国", "國": "国"})
+    after = table({"作": "作", "做": "做", "恫": "恫", "慟": "慟", "恸": "慟", "国": "國", "國": "國"})
+    named = lambda graphemes: {"".join(chr(int(point.removeprefix("U+"), 16)) for point in sides) for sides in graphemes}
+    joined, parted = module.moved(before, after)
+    assert named(joined) == {"慟恸"} and named(parted) == {"作做", "恫慟"}, "國 only took the head from 国"
+    assert module.committed_graphemes("no-such-revision") == {}
+
+
 def write_shape_tables(vocab: Path, variants: str = "", equivalents: str = "", figures: str = "") -> None:
     """The tables the shape families are read from, with the given data rows."""
     (vocab / "kanji-variants.tsv").write_text("# fixture\na\tb\trelation\tsource\tdetail\n" + variants, encoding="utf-8")
@@ -487,6 +505,7 @@ def write_shape_tables(vocab: Path, variants: str = "", equivalents: str = "", f
     (vocab / "tongyong-guifan-forms.tsv").write_text("position\tchar\tfull\tvariant\tnote\n", encoding="utf-8")
     (vocab / "headword-readings.tsv").write_text("dictionary\tentry\tchar\trole\treading\n", encoding="utf-8")
     (vocab / "grapheme-rulings.tsv").write_text("form\tfull\truling\tby\tdate\tnote\n", encoding="utf-8")
+    (vocab / "register-disputed.tsv").write_text("a\tb\tagainst\tfor\n", encoding="utf-8")
 
 
 @pytest.fixture

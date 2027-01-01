@@ -253,10 +253,13 @@ const DERIVED_IDS = 'derived-ids';
 const PART_FIGURES = 'part-figures';
 const PART_FIGURES_CITATION = 'Registered figures of a part (derived, not attested): variation sequences of the Unicode Ideographic Variation Database that Noto Sans CJK JP draws, put in a character\'s BabelStone IDS; Unicode License v3, BabelStone IDS PD';
 // The rule the answers of `variantsOf` are kept under: raised when they change for the same catalogue.
-const VARIANTS_SHAPE = 2;
+const VARIANTS_SHAPE = 3;
 // A pair any source calls simplified is kept apart even where another lists it as a plain variant
 // (refs.KEPT_APART): cjkvi pairs 干 with 乾 and 幹, which four sources give as simplifications.
-const KEPT_APART = new Set(['simplified']);
+// So is a pair only the 戸籍統一文字 files together (誥 and 詰), whose other rows mostly repeat that register.
+const KEPT_APART = new Set(['simplified', 'register']);
+// And one a dictionary is quoted against (昜 and 易), whatever source calls the two variants.
+export const keepsApart = (relation: string, source: string) => KEPT_APART.has(relation) || source === 'register-disputed';
 // Strings by code point, as Python compares them; `<` compares UTF-16 units and puts 𠀀 before 﨑.
 export const byCodePoint = (a: string, b: string) => {
   const x = [...a], y = [...b];
@@ -271,7 +274,7 @@ const edgesOf = (object: CharacterObject | null): Edge[] => (object?.variants ??
 export function writtenVariants(object: CharacterObject | null, char: string): string[] {
   const by = new Map<string, Edge[]>();
   for (const edge of edgesOf(object)) if (edge.other !== char) by.set(edge.other, [...(by.get(edge.other) ?? []), edge]);
-  const widening = [...by].filter(([, edges]) => edges.some(e => e.widens) && !edges.some(e => KEPT_APART.has(e.relation)))
+  const widening = [...by].filter(([, edges]) => edges.some(e => e.widens) && !edges.some(e => keepsApart(e.relation, e.source)))
     .map(([other, edges]) => ({ other, sources: new Set(edges.map(e => e.source)).size }))
     .sort((a, b) => b.sources - a.sources || byCodePoint(a.other, b.other)).slice(0, VARIANTS_SHOWN);
   return [char, ...widening.map(v => v.other)];
@@ -382,7 +385,7 @@ function relatedTo(object: CharacterObject | null, char: string) {
   }
   const attested = (entry: { relations: Json[] }) => new Set(entry.relations.map(r => r.source)).size;
   const ordered = [...byChar.values()].map(({ edges: pair, ...entry }) => ({ ...entry,
-    widens: pair.some(e => e.widens) && !pair.some(e => KEPT_APART.has(e.relation)), written: pair.some(e => e.written) }))
+    widens: pair.some(e => e.widens) && !pair.some(e => keepsApart(e.relation, e.source)), written: pair.some(e => e.written) }))
     .sort((a, b) => attested(b) - attested(a) || (a.char.codePointAt(0)! - b.char.codePointAt(0)!));
   return { shown: [...ordered.filter(e => e.widens).slice(0, VARIANTS_SHOWN), ...ordered.filter(e => !e.widens).slice(0, VARIANTS_SHOWN)], related: [...byChar.keys()] };
 }
@@ -458,7 +461,7 @@ async function variantsOf(env: Env, ctx: ExecutionContext, origin: string, card:
 // A family lists at most this many members' shapes and variants, each a reference object and a shard of the IDS.
 const FORMS_MEMBERS = 64;
 // Raised when graphemeForms answers differently for the same data, so no older answer is served.
-const GRAPHEME_FORMS_SHAPE = 2;
+const GRAPHEME_FORMS_SHAPE = 3;
 /** The forms a crop of a grapheme (字種) with no character of its own may be: every member with its regional
  *  shapes, the characters the sources attest as variants of any member, those related otherwise and those
  *  derived, each with the members it is one of (`via`), and the forms the grapheme's crops carry. A regional

@@ -1,4 +1,4 @@
-"""Build data/vocab/han-layout-variants.tsv: component-anchored layout alternations (異構字) the variant graph attests.
+"""Build data/vocab/han-layout-variants.tsv: component-anchored layout alternations (構件易位, among the 異寫字) the variant graph attests.
 
 Two written variant pairs whose Ideographic Description Sequences hold the same components in a
 different arrangement attest a layout rewrite anchored on the moving or spanning component:
@@ -55,7 +55,7 @@ def header(rows: list[tuple]) -> list[str]:
     stated = {source for row in rows for pair in row[7].split(" ") for source in pair.split("=", 1)[1].split("+")}
     return [
         (
-            "# Component-anchored layout alternations (異構字 / IDS tree rotations) two written variant "
+            "# Component-anchored layout alternations (異寫字 / IDS tree rotations) two written variant "
             "pairs attest, each with the pairs behind it and their sources; see "
             "scripts/build_han_layout_variants.py."
         ),

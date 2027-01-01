@@ -1,0 +1,45 @@
+# 異体字 pairs the 戸籍統一文字情報 親字・正字 files together and no other table calls writings of one character, as Glyph Atlas reads them.
+# source mj-shrink-map: 文字情報基盤 MJ縮退マップ（IPA）, CC BY-SA 2.1 JP, for the pairs; the reading is Glyph Atlas's own judgement (CC BY-SA 4.0), kept by hand.
+# basis: two readings (two independent machine-assisted readings call them writings of one character), or one reading (one does, the other knows nothing of the pair).
+#   Neither cites a dictionary entry. Any other basis is a book that files the two together, with its page. A row goes when a table states the pair.
+a	b	basis
+㒃	弐	one reading
+㒳	両	two readings
+㥁	徳	two readings
+㦡	楽	one reading
+㨾	様	one reading
+㨾	樣	two readings
+㵣	渇	one reading
+叄	参	two readings
+嬍	媄	one reading
+对	対	two readings
+抸	挟	one reading
+溙	湊	池永栄春『聯珠篆文』（享和二年序, 1802）: the seal form of 湊 stands over the 親字 溙, https://kokusho.nijl.ac.jp/biblio/100250413/canvas/49
+珋	琉	one reading
+菒	稿	two readings
+赿	越	one reading
+迏	達	two readings
+陦	㠀	one reading
+𠄷	亝	one reading
+𠴰	欧	one reading
+𡬓	寝	one reading
+𢎫	弾	one reading
+𢧌	国	one reading
+𢻯	学	one reading
+𢽟	勅	one reading
+𢿛	駆	one reading
+𢿢	乱	one reading
+𢿮	乱	one reading
+𣌭	会	one reading
+𣺯	湿	one reading
+𤔔	乱	one reading
+𤔦	乱	one reading
+𥁞	尽	one reading
+𦼼	籞	one reading
+𧣈	触	one reading
+𧳭	猨	one reading
+𨘬	逓	one reading
+𩆜	霊	one reading
+𩱳	斎	one reading
+𩴛	虚	one reading
+𪙁	齟	one reading

@@ -1,4 +1,4 @@
-# Component-anchored layout alternations (異構字 / IDS tree rotations) two written variant pairs attest, each with the pairs behind it and their sources; see scripts/build_han_layout_variants.py.
+# Component-anchored layout alternations (異寫字 / IDS tree rotations) two written variant pairs attest, each with the pairs behind it and their sources; see scripts/build_han_layout_variants.py.
 # source babelstone-ids: BabelStone IDS (Ideographic Description Sequences for CJK Unified Ideographs); PD (https://www.babelstone.co.uk/CJK/IDS.TXT); Andrew West (魏安), BabelStone IDS.TXT
 #   babelstone-ids: https://www.babelstone.co.uk/CJK/IDS.TXT, File Date 2025-06-27, sha256:cc2a0a97e6a51ed6
 # source unihan: Unicode Han Database (Unihan), Unihan_Variants.txt; Unicode-3.0 (https://www.unicode.org/license.txt); Copyright Unicode, Inc.; Unicode License v3

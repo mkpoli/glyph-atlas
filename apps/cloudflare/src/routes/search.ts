@@ -23,7 +23,7 @@ import { integer, literal } from '../input';
 import { modernSpellings } from '../kanaSpelling';
 import { rareMatchRecords, rareMatches, rareOf, rareRecord, recordId, type RareMatch } from '../rare';
 import { candidateNamed, candidateTerm, describable, irgOf, workingSet } from '../irgWorkingSet';
-import { describedCard, extJCard } from './character';
+import { describedCard, extJCard, keepsApart } from './character';
 
 type Json = any;
 const cp = (value: string) => [...value].map(c => 'U+' + c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')).join(' ');
@@ -110,7 +110,7 @@ async function searchVariants(env: Env, index: NameIndex, char: string, found: H
     const edge = others.get(other) ?? { sources: new Set<string>(), widens: false, apart: false };
     edge.sources.add(source);
     edge.widens ||= widens === 1;
-    edge.apart ||= relation === 'simplified';
+    edge.apart ||= keepsApart(relation, source);
     others.set(other, edge);
   }
   const listed = new Set(found.map(hit => hit.code));

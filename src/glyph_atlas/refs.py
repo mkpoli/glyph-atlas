@@ -57,6 +57,10 @@ MJ_KANJI_TSV = "mj-kanji.tsv"
 MJ_VERSION = re.compile(r"Ver\.(?P<version>[0-9.]+)")
 EQUIVALENTS_TSV = "kanji-equivalents.tsv"
 VARIANTS_TSV = "kanji-variants.tsv"
+YIXIE_TSV = "kanji-yixie.tsv"
+REGISTER_TSV = "register-only.tsv"
+REGISTER_ITAI_TSV = "register-itai.tsv"
+REGISTER_DISPUTED_TSV = "register-disputed.tsv"
 FAMILIES_TSV = "grapheme-families.tsv"
 VOICING_TSV = "kana-voicing.tsv"
 COMPONENT_VARIANTS_TSV = "han-component-variants.tsv"
@@ -76,6 +80,10 @@ BUILT_BY = {
     MJ_TSV: "scripts/build_mj_table.py",
     EQUIVALENTS_TSV: "scripts/build_kanji_equivalents.py",
     VARIANTS_TSV: "scripts/build_kanji_variants.py",
+    YIXIE_TSV: "scripts/build_kanji_yixie.py",
+    REGISTER_TSV: "nothing: it is kept by hand, one judgement per row",
+    REGISTER_ITAI_TSV: "nothing: it is kept by hand, one judgement per row",
+    REGISTER_DISPUTED_TSV: "nothing: it is kept by hand, one judgement per row",
     FAMILIES_TSV: "scripts/build_character_table.py",
     VOICING_TSV: "scripts/build_character_table.py",
     COMPONENT_VARIANTS_TSV: "scripts/build_han_component_variants.py",
@@ -113,7 +121,10 @@ HENTAIGANA_FIELDS = [
 RELATIONS = {
     "kana-reading": "kana forms that share one reading, katakana mapped through hiragana",
     "compatibility": "a Unicode compatibility decomposition to one CJK unified ideograph",
-    "shinji-kyuji": "a 旧字 and the 常用漢字 新字 it is unified into",
+    "shinji-kyuji": "a 旧字 and the 常用漢字 新字 a source gives for it",
+    "yixie": "a 常用漢字 and the same components in another arrangement or drawing, registered under it",
+    "itai": "a 常用漢字 and any other 異体字 registered under it",
+    "register": "a 常用漢字 and a character only the family register files under it; no 異体字",
     "itaiji": "characters JIS X 0213 places at one 面区点",
     "voicing": "a kana and its voiced or semi-voiced form",
     "small-kana": "a small kana and its full-size kana",
@@ -217,8 +228,8 @@ def _equivalence_rows() -> tuple[dict[str, str], ...]:
 
 
 #: Relations of data/vocab/kanji-variants.tsv under which one character may be written for another:
-#: every relation except `borrowed`, `substitute`, `non-cognate` and `spoofing`, which relate
-#: different characters. A `reduction` row counts only where the MJ縮退マップ names a 正字 or a JIS
+#: every relation except `borrowed`, `substitute`, `non-cognate`, `spoofing` and `register`, which
+#: relate different characters. A `reduction` row counts only where the MJ縮退マップ names a 正字 or a JIS
 #: 包摂 (REDUCTION_KINDS); its fallback reductions and 類推 relate characters for display only.
 WRITTEN_FOR = frozenset({
     "equivalent", "overlap", "semantic", "specialized-semantic", "variant", "z", "simplified",
@@ -262,14 +273,17 @@ def _written(row: dict[str, str]) -> bool:
 #: 颱, 斗 for 鬥), so a reader sees them beside the character without their crops joining its own.
 NOT_WIDENED = frozenset({"simplified", "specialized-semantic"})
 #: A pair any source calls simplified is kept apart even where another table lists it as a plain variant:
-#: cjkvi's 異体字 tables pair 干 with 乾 and 幹, which four sources give as simplifications.
-KEPT_APART = frozenset({"simplified"})
+#: cjkvi's 異体字 tables pair 干 with 乾 and 幹, which four sources give as simplifications. So is a pair judged to be filed together only by the
+#: 戸籍統一文字 (`register`), whose other rows mostly repeat that register: 誥 and 詰 under chd.
+KEPT_APART = frozenset({"simplified", "register"})
 
 
 def widens(edges: Iterable[dict[str, Any]]) -> bool:
-    """Whether a gallery widens across a pair, given all its edges: one widens and none keeps it apart."""
+    """Whether a gallery widens across a pair, given all its edges: one widens, none keeps it apart
+    and no dictionary is quoted against it (`register_disputed_edges`)."""
     edges = list(edges)
-    return any(e["widens"] for e in edges) and not any(e["relation"] in KEPT_APART for e in edges)
+    return any(e["widens"] for e in edges) and not any(
+        e["relation"] in KEPT_APART or e["source"] == REGISTER_DISPUTED for e in edges)
 
 
 @cache
@@ -284,6 +298,22 @@ def variant_edges() -> tuple[dict[str, Any], ...]:
         written = _written(row)
         edges.append({**row, "written": written, "widens": written and row["relation"] not in NOT_WIDENED})
     return tuple(edges)
+
+
+#: OpenCC's Japanese table lists a character it does not convert with itself first (`self first`).
+UNCONVERTED = "self first"
+
+
+def old_form(edges: Iterable[dict[str, Any]], sources: Iterable[str] | None = None) -> bool:
+    """Whether a source (one of `sources`, or any) gives one of a pair as the 旧字体 of the other, given its edges."""
+    return any(edge["relation"] == "shinjitai" and (sources is None or edge["source"] in sources)
+               and UNCONVERTED not in edge["detail"] for edge in edges)
+
+
+@cache
+def register_only() -> frozenset[frozenset[str]]:
+    """The pairs only the 戸籍統一文字 files together (data/vocab/register-only.tsv: 誥 and 詰)."""
+    return frozenset(frozenset((row["a"], row["b"])) for row in _read_tsv(REGISTER_TSV))
 
 
 #: The source id of the edges `seal_chain_edges` infers, and its citation.
@@ -324,19 +354,115 @@ def seal_chain_edges() -> tuple[dict[str, Any], ...]:
     return tuple(sorted(found, key=lambda edge: (edge["a"], edge["b"])))
 
 
+#: The source id of the edges `yixie_edges` infers, and its citation.
+SAME_PARTS = "same-parts"
+SAME_PARTS_CITATION = (
+    "Inferred, stated by no source: 異寫字, two characters a source of this graph gives as variants and whose "
+    "components, read from BabelStone's IDS, are the same in another arrangement or drawing; Glyph Atlas, "
+    "CC BY-SA 4.0 (LICENSE-DATA)"
+)
+
+
 @cache
-def _edges_by_char() -> dict[str, tuple[dict[str, Any], ...]]:
+def yixie_edges() -> tuple[dict[str, Any], ...]:
+    """The 異寫字 of data/vocab/kanji-yixie.tsv as edges of the `yixie` relation: 嶋 and 島 are one
+    character with its components in two arrangements. Each names the kind of a pair other sources
+    already relate, so none widens a gallery or joins a group by itself."""
+    return tuple({
+        "a": row["a"], "b": row["b"], "relation": "yixie", "source": SAME_PARTS, "detail": row["differs"],
+        "written": False, "widens": False,
+    } for row in _read_tsv(YIXIE_TSV))
+
+
+#: The source id of the edges `register_itai_edges` gives, and its citation.
+REGISTER_READING = "register-reading"
+REGISTER_READING_CITATION = (
+    "Judged: a pair the 戸籍統一文字情報 親字・正字 files together, read as two writings of one character, either in "
+    "machine-assisted readings that cite no dictionary entry or from the book named with it "
+    "(data/vocab/register-itai.tsv); "
+    "Glyph Atlas, CC BY-SA 4.0 (LICENSE-DATA)"
+)
+
+
+@cache
+def register_itai_edges() -> tuple[dict[str, Any], ...]:
+    """The pairs of data/vocab/register-itai.tsv as `variant` edges. Each names the kind of a pair the
+    register already relates, so none widens a gallery or joins a group by itself."""
+    return tuple({
+        "a": row["a"], "b": row["b"], "relation": "variant", "source": REGISTER_READING, "detail": row["basis"],
+        "written": False, "widens": False,
+    } for row in _read_tsv(REGISTER_ITAI_TSV))
+
+
+#: The source id of the edges `register_disputed_edges` gives, and its citation.
+REGISTER_DISPUTED = "register-disputed"
+REGISTER_DISPUTED_CITATION = (
+    "A dictionary that tells the two characters apart, gives one a meaning of its own or files it elsewhere, quoted with the row "
+    "(data/vocab/register-disputed.tsv); 漢籍リポジトリ Kanseki Repository (Christian Wittern), CC BY-SA 4.0; "
+    "『正字通』, 哈佛燕京圖書館藏, public domain"
+)
+
+
+@cache
+def register_disputed_edges() -> tuple[dict[str, Any], ...]:
+    """What a dictionary says against the pairs of data/vocab/register-disputed.tsv, as `non-cognate`
+    edges beside the relations their sources state (昜 and 易: 與易不同). A row stands only for a pair in
+    no common grapheme, that is no 新字体 and its 旧字体, and that the dictionary does not relate through a
+    third character; the table's head gives the examples."""
+    return tuple({
+        "a": row["a"], "b": row["b"], "relation": "non-cognate", "source": REGISTER_DISPUTED, "detail": row["against"],
+        "written": False, "widens": False,
+    } for row in _read_tsv(REGISTER_DISPUTED_TSV) if row["against"])
+
+
+#: The source id of the edges `register_quoted_edges` gives, and its citation.
+REGISTER_QUOTED = "register-quoted"
+REGISTER_QUOTED_CITATION = (
+    "A dictionary that relates the two characters, quoted with the row (data/vocab/register-disputed.tsv); "
+    "漢籍リポジトリ Kanseki Repository (Christian Wittern), CC BY-SA 4.0; HDIC Project (池田証寿), CC BY-SA 4.0; "
+    "『正字通』, 哈佛燕京圖書館藏, public domain"
+)
+
+
+@cache
+def register_quoted_edges() -> tuple[dict[str, Any], ...]:
+    """What a dictionary says for the pairs of data/vocab/register-disputed.tsv, as `variant` edges (槑: 古文某)."""
+    return tuple({
+        "a": row["a"], "b": row["b"], "relation": "variant", "source": REGISTER_QUOTED, "detail": row["for"],
+        "written": True, "widens": True,
+    } for row in _read_tsv(REGISTER_DISPUTED_TSV) if row["for"])
+
+
+@cache
+def inferred_edges() -> tuple[dict[str, Any], ...]:
+    """Every edge beside the table of the graph: the seal characters, the 異寫字, the judged register
+    pairs and what a dictionary says for or against a disputed one."""
+    return seal_chain_edges() + yixie_edges() + register_itai_edges() + register_disputed_edges() + register_quoted_edges()
+
+
+@cache
+def _table_edges_by_char() -> dict[str, tuple[dict[str, Any], ...]]:
     found: dict[str, list[dict[str, Any]]] = {}
-    for edge in (*variant_edges(), *seal_chain_edges()):
+    for edge in variant_edges():
         found.setdefault(edge["a"], []).append(edge)
         if edge["b"] != edge["a"]:
             found.setdefault(edge["b"], []).append(edge)
     return {char: tuple(edges) for char, edges in found.items()}
 
 
-def variant_edges_of(char: str) -> tuple[dict[str, Any], ...]:
-    """The edges of the 異体字 graph with `char` at either end, the inferred seal edges after them."""
-    return _edges_by_char().get(char, ())
+@cache
+def _edges_by_char() -> dict[str, tuple[dict[str, Any], ...]]:
+    found: dict[str, list[dict[str, Any]]] = {}
+    for edge in (*variant_edges(), *inferred_edges()):
+        found.setdefault(edge["a"], []).append(edge)
+        if edge["b"] != edge["a"]:
+            found.setdefault(edge["b"], []).append(edge)
+    return {char: tuple(edges) for char, edges in found.items()}
+
+
+def variant_edges_of(char: str, *, inferred: bool = True) -> tuple[dict[str, Any], ...]:
+    """The edges of the 異体字 graph with `char` at either end, the inferred edges after them."""
+    return (_edges_by_char() if inferred else _table_edges_by_char()).get(char, ())
 
 
 @cache
@@ -359,8 +485,10 @@ def _source_citations(name: str) -> dict[str, str]:
 @cache
 def variant_sources() -> dict[str, str]:
     """The citation of each source of the 異体字 graph, as the table's header states it, and of the
-    inferred seal edges."""
-    return {**_source_citations(VARIANTS_TSV), SEAL_CHAIN: SEAL_CHAIN_CITATION}
+    inferred edges."""
+    return {**_source_citations(VARIANTS_TSV), SEAL_CHAIN: SEAL_CHAIN_CITATION, SAME_PARTS: SAME_PARTS_CITATION,
+            REGISTER_READING: REGISTER_READING_CITATION, REGISTER_DISPUTED: REGISTER_DISPUTED_CITATION,
+            REGISTER_QUOTED: REGISTER_QUOTED_CITATION}
 
 
 @cache
@@ -1882,7 +2010,7 @@ def _relation(name: str) -> tuple[tuple[str, str], ...]:
         return tuple(_pairs(VOICING))
     if name == "small-kana":
         return tuple(_pairs(SMALL_KANA))
-    if name in ("compatibility", "shinji-kyuji", "itaiji"):
+    if name in ("compatibility", "shinji-kyuji", "yixie", "itai", "register", "itaiji"):
         return tuple((row["a"], row["b"]) for row in _equivalence_rows() if row["kind"] == name)
     raise KeyError(f"unknown relation {name!r}; refs.RELATIONS has {sorted(RELATIONS)}")
 

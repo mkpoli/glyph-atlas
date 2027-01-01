@@ -88,7 +88,7 @@ def test_the_graph_replaces_every_table_of_the_reference_input(tmp_path, monkeyp
     monkeypatch.setattr(sys, "argv", ["export_character_variants.py", "--input", str(path), "--described", str(listed)])
     export.main()
     db = sqlite3.connect(path)
-    edges = {(e["a"], e["b"], e["relation"], e["source"]): e for e in (*refs.variant_edges(), *refs.seal_chain_edges())}
+    edges = {(e["a"], e["b"], e["relation"], e["source"]): e for e in (*refs.variant_edges(), *refs.inferred_edges())}
     assert db.execute("SELECT count(*), sum(written), sum(widens) FROM character_variants").fetchone() == (
         len(edges), sum(e["written"] for e in edges.values()), sum(e["widens"] for e in edges.values()))
     assert db.execute("SELECT count(*) FROM character_variants WHERE a='a'").fetchone() == (0,), "an earlier row goes"

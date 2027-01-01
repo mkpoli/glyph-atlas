@@ -1,7 +1,7 @@
 # The 简体字 of the 通用规范汉字表 and the 新字体 of the 常用漢字表 that are not in the grapheme of their full
 # form, with the rules of src/glyph_atlas/shape_families.py that keep them apart; the sources of the edges as
 # in grapheme-families.tsv.
-# standard forms: 629, joined: 442, apart: 187
+# standard forms: 626, joined: 441, apart: 185
 form	full	reasons	sources
 厂	廠	OpenCC gives it for itself too | a headword of the guangyun with another reading	chd cjkvi-variants opencc tongyong-guifan unihan xinhua12 yitizi
 卜	蔔	the table gives it for itself too | OpenCC gives it for itself too | a headword of the guangyun with another reading	chd cjkvi-variants opencc tongyong-guifan unihan xinhua12
@@ -175,7 +175,6 @@ form	full	reasons	sources
 虮	蟣	a headword of the guangyun with another reading	chd cjkvi-variants opencc tongyong-guifan unihan xinhua12 yitizi
 咤	吒	the table lists the full form too: 吒	chd cjkvi-variants opencc tongyong-guifan unihan xinhua12 yitizi
 钫	鈁	a further character: 鍅	chd cjkvi-variants opencc tongyong-guifan unihan xinhua12 yitizi
-恸	慟	its full form is of the grapheme of 恫, another character of the table	chd cjkvi-variants opencc tongyong-guifan unihan xinhua12 yitizi
 铀	鈾	its full form is of the grapheme of 宙, another character of the table	chd cjkvi-variants opencc tongyong-guifan unihan xinhua12 yitizi
 疴	痾	a headword of the guangyun with another reading	chd cjkvi-variants opencc tongyong-guifan unihan xinhua12 yitizi
 埯	垵	the table lists the full form too: 垵	unihan yitizi
@@ -186,7 +185,6 @@ form	full	reasons	sources
 缧	縲	its full form is of the grapheme of 累, another character of the table	chd cjkvi-variants opencc tongyong-guifan unihan xinhua12 yitizi
 镉	鎘	its full form is of the grapheme of 鬲, another character of the table	chd cjkvi-variants opencc tongyong-guifan unihan xinhua12 yitizi
 螭	𧕮	a headword of the guangyun with another reading	chd cjkvi-variants unihan
-岙	嶴	its full form is of the grapheme of 奥, another character of the table	chd unihan xinhua12 yitizi
 苧	薴	a headword of the guangyun with another reading	chd cjkvi-variants opencc tongyong-guifan unihan yitizi
 锫	錇	a further character: 鉳	chd cjkvi-variants opencc tongyong-guifan unihan xinhua12 yitizi
 弁	瓣辨辯	several characters: 瓣辨辯 | a further character: 辮	chd cjkvi-variants opencc unihan yitizi

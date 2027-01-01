@@ -83,15 +83,21 @@
     overlap: () => t('chips.relation.overlap'), semantic: () => t('chips.relation.semantic'),
     'specialized-semantic': () => t('chips.relation.specializedSemantic'), z: () => t('chips.relation.z'),
     simplified: () => t('chips.relation.simplified'), shinjitai: () => t('chips.relation.shinjitai'),
-    regional: () => t('chips.relation.regional'), shuowen: () => t('chips.relation.shuowen'),
-    reduction: () => t('chips.relation.reduction'), compatibility: () => t('chips.relation.compatibility'),
+    yixie: () => t('chips.relation.yixie'), regional: () => t('chips.relation.regional'), shuowen: () => t('chips.relation.shuowen'),
+    reduction: () => t('chips.relation.reduction'), register: () => t('chips.relation.register'), compatibility: () => t('chips.relation.compatibility'),
     borrowed: () => t('chips.relation.borrowed'), substitute: () => t('chips.relation.substitute'),
     'non-cognate': () => t('chips.relation.nonCognate'), spoofing: () => t('chips.relation.spoofing'),
   }
   // A small seal pair reads from the card's side: the seal character on a Han card, and on a seal
   // card the Han character Unicode gives as its modern equivalent.
+  // A reduction to the 親字 a form is registered under says who files the two together, not how they differ.
+  const filed = v => v?.relations?.some(r => r.relation === 'reduction' && r.detail?.includes('親字・正字'))
+  // A chip names its relation where the gallery does not widen to it, and on every pair of the
+  // family register, by its strongest relation: 異体字 for 做 and 作, 異写字 for 曻 and 昇.
+  const labelled = v => !v.widens || filed(v)
   const relationName = (relation, v) => relation === 'small-seal'
     ? t(isSeal(v?.char) ? 'chips.relation.smallSeal' : 'chips.relation.sealEquivalent')
+    : relation === 'reduction' && filed(v) ? t('chips.relation.register')
     : RELATION_NAMES[relation]?.() ?? relation
   // A pair's relations, each once, with the sources that state it.
   const relationsOf = v => {
@@ -101,10 +107,11 @@
   }
   const relationTitle = v => [`${v.char} ${v.code_point}`, ...(sharedWriters.has(v.code_point) ? [shareLabel(v)] : []),
     ...relationsOf(v).map(r => `${r.name}: ${r.sources.join(', ')}`),
+    ...v.relations.filter(r => r.source === 'register-disputed' || r.source === 'register-quoted').map(r => r.detail),
     ...(inferred(v) ? [t('chips.derived'), ...v.relations.map(r => r.detail)] : [])].join('\n')
   // A chip names one relation, the most specific a pair has; its title lists them all with their sources.
-  const RELATION_RANK = ['simplified', 'shinjitai', 'regional', 'shuowen', 'reduction', 'compatibility', 'small-seal', 'z',
-    'variant', 'equivalent', 'specialized-semantic', 'overlap', 'semantic', 'borrowed', 'substitute', 'non-cognate', 'spoofing']
+  const RELATION_RANK = ['yixie', 'register', 'simplified', 'shinjitai', 'regional', 'shuowen', 'compatibility', 'small-seal', 'z',
+    'variant', 'equivalent', 'specialized-semantic', 'overlap', 'semantic', 'reduction', 'borrowed', 'substitute', 'non-cognate', 'spoofing']
   const rank = relation => (RELATION_RANK.indexOf(relation) + RELATION_RANK.length + 1) % (RELATION_RANK.length + 1)
   const mainRelation = v => relationsOf(v).sort((a, b) => rank(a.relation) - rank(b.relation))[0]?.name ?? ''
   // A derived chip's evidence, after the word that marks it: each route it came by, each substitution
@@ -335,7 +342,7 @@
           {:else if entry.kind === 'written'}
             {@const v = entry.item}
             <a class="variant" href={localize(characterAddress(v.code_point))} title={relationTitle(v)}
-              {@attach decomposable(v.char) ? idsCard(idsTextOf(v), { char: v.char, script: v.script || 'han', lang: 'zh' }) : idsCard('')}><ScriptText text={v.char} script={v.script} lang="zh" titled={false} />{#if named(v)}<small class="code">{v.code_point}</small>{/if}{#if sharedWriters.has(v.code_point)}<small class="share">{t('chips.shared')}</small>{/if}<small>{#if !v.widens}{mainRelation(v)}{#if crops(v)}{' · '}{/if}{/if}{#if crops(v)}{formatNumber(crops(v))}{/if}</small></a>
+              {@attach decomposable(v.char) ? idsCard(idsTextOf(v), { char: v.char, script: v.script || 'han', lang: 'zh' }) : idsCard('')}><ScriptText text={v.char} script={v.script} lang="zh" titled={false} />{#if named(v)}<small class="code">{v.code_point}</small>{/if}{#if sharedWriters.has(v.code_point)}<small class="share">{t('chips.shared')}</small>{/if}<small>{#if labelled(v)}{mainRelation(v)}{#if crops(v)}{' · '}{/if}{/if}{#if crops(v)}{formatNumber(crops(v))}{/if}</small></a>
           {:else if entry.kind === 'described'}
             {@const v = entry.item}
             {@const title = v.regions ? `${v.char} · ${v.regions}` : crops(v) ? t('explore.meta.glyphs', { count: crops(v) }) : v.char}

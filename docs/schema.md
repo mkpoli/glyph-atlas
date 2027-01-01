@@ -290,6 +290,9 @@ curl -o cache/ucd/confusables.txt https://www.unicode.org/Public/security/latest
 uv run python scripts/build_character_table.py cache/ucd
 ```
 
+The build ends by naming every grapheme it joins or parts against `origin/main` (`--against REVISION`
+for another). A pull request that changes the tables states both lists.
+
 ### dates
 
 `atlas dates` collects every dated statement the sources make about each document as an attributed

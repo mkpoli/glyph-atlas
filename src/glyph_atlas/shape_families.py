@@ -200,7 +200,8 @@ from . import refs
 TONGYONG, JOYO = "tongyong-guifan", "joyo"
 SHUOWEN, GUANGYUN = "shuowen", "guangyun"
 #: Relations of the 異体字 graph that keep a pair in separate families.
-DIFFERENT = frozenset({"borrowed", "substitute", "non-cognate", "spoofing"})
+#: `register`: filed together by the 戸籍統一文字 only, two characters as far as the dictionaries show.
+DIFFERENT = frozenset({"borrowed", "substitute", "non-cognate", "spoofing", "register"})
 #: Of those, the relations of two characters that only look or sound alike, which no form writes both of.
 UNLIKE = frozenset({"non-cognate", "spoofing"})
 BLOCKING = refs.KEPT_APART | refs.NOT_WIDENED | DIFFERENT
@@ -430,9 +431,15 @@ def _loose_shinjitai(relation: str, source: str) -> bool:
     return relation == "shinjitai" and source in NON_GROUPING_SOURCES
 
 
+#: The claim of a row whose source relates the two characters without the graph knowing how.
+KIND_NOT_STATED = "kind not stated"
+
+
 def _corroborating(row: Mapping[str, str]) -> Mapping[str, str] | None:
     """The row with its independent claims only, or `None` when it has none."""
     if row["relation"] not in CORROBORATING or row["source"] == "mj-shrink-map" or _loose_shinjitai(row["relation"], row["source"]):
+        return None
+    if KIND_NOT_STATED in row["detail"].split(" | "):
         return None
     if row["source"] != "cjkvi-variants":
         return row
@@ -515,6 +522,7 @@ def families(
     headwords: Headwords | None = None,
     decisions: list[Decision] | None = None,
     rulings: Mapping[tuple[str, str], Ruling] | None = None,
+    apart: Iterable[tuple[str, str]] = (),
 ) -> list[Family]:
     """Every family of more than one character or with a writer, curated ones included, in head code
     point order.
@@ -529,8 +537,9 @@ def families(
     the families it is a variant of (`_add_stand_ins`). Without it, none does. `standard` is the
     通用规范汉字表 and `headwords` the two dictionaries of the third pass, whose findings `decisions`,
     when given, collects; without `standard` the pass does not run. `rulings` settles pairs of that pass by hand.
+    `apart` lists the pairs that no pass puts in one family (`data/vocab/register-disputed.tsv`).
     """
-    variants = list(variants)
+    variants = [*variants, *({"a": a, "b": b, "relation": "register", "source": "register-disputed", "detail": ""} for a, b in apart)]
     edges, corroboration, blocked = candidate_edges(
         variants, equivalents, ideographs, default_figure, jis0208, standard)
     reduced = {edge.a for edge in edges if edge.relation == "reduction"}
@@ -803,6 +812,8 @@ def _is_different(chars: Iterable[str], others: Iterable[str], rows: Iterable[Ma
     said = {row["relation"] for row in rows if not (contradicted and row["source"] == "cjkvi-variants")}
     if said & {"borrowed", "substitute"}:
         return "a loan or a substitute"
+    if "register" in said:
+        return "kept apart by the tables of the family register"
     return "a non-cognate homograph" if "non-cognate" in said else None
 
 

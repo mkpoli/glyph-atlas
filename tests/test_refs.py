@@ -192,6 +192,9 @@ def test_policies_compose_known_relations():
         "kana-reading",
         "compatibility",
         "shinji-kyuji",
+        "yixie",
+        "itai",
+        "register",
         "itaiji",
         "voicing",
         "small-kana",
@@ -228,9 +231,15 @@ def test_old_hangul_jamo_syllable_gets_a_synthesised_character_row():
 def test_equivalence_table_kinds_and_sources():
     rows = rows_of(EQUIVALENTS)
     kinds = {row["kind"] for row in rows}
-    assert kinds == {"compatibility", "shinji-kyuji", "itaiji"}
+    assert kinds == {"compatibility", "shinji-kyuji", "yixie", "itai", "register", "itaiji"}
     assert {(row["a"], row["b"]) for row in rows if row["kind"] == "compatibility"} >= {("塚", "塚")}
     assert {(row["a"], row["b"]) for row in rows if row["kind"] == "shinji-kyuji"} >= {("國", "国")}
+    register = {row["a"] + row["b"]: row["kind"] for row in rows if row["source"] == "mj-shrink-map"}
+    assert len(register) == 639
+    assert {register[pair] for pair in ("乘乗", "亂乱", "體体")} == {"shinji-kyuji"}
+    assert {register[pair] for pair in ("嶋島", "嶌島", "峯峰", "羣群", "畧略")} == {"yixie"}
+    assert {register[pair] for pair in ("躰体", "囶国", "填塡", "缼欠", "斅学", "訷伸")} == {"itai"}
+    assert {register[pair] for pair in ("誥詰", "逑述", "抂狂", "傅伝")} == {"register"}
     assert {(row["a"], row["b"]) for row in rows if row["kind"] == "itaiji"} >= {("高", "髙")}
     assert all(len(row["a"]) == 1 and len(row["b"]) == 1 and row["a"] != row["b"] for row in rows)
 
