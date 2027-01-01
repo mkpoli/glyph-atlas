@@ -480,6 +480,10 @@ def test_crops_come_in_the_order_their_images_lie_in_the_packs(tmp_path, monkeyp
         (cid, key, None, None, None) for cid, key in ((4, "bbb1"), (6, "bbb1"), (3, "aaa2"), (5, "bbb2"), (2, "aaa1"), (1, "ccc1"))]
     rows, placed = similar_sync._pending(db, 3, media)
     assert [row[0] for row in rows] == [4, 6, 3] and placed == {key: places[key] for key in ("bbb1", "aaa2")}
+    db.execute("DELETE FROM crops WHERE image_key != 'ccc1'")
+    assert similar_sync._pending(db, 3, media) == ([(1, "ccc1", None, None, None)], {})
+    db.execute("DELETE FROM crops")
+    assert similar_sync._pending(db, 3, media) == ([], {})
     db.close()
 
 
