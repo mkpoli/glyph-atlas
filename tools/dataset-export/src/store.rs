@@ -57,6 +57,13 @@ enum Answer {
     Again(Option<u64>, anyhow::Error),
 }
 
+/// An object and the bucket that gave it.
+struct Found {
+    index: usize,
+    body: Vec<u8>,
+    stood_in: bool,
+}
+
 async fn answer_to(request: reqwest::RequestBuilder, range: Option<(u64, u64)>) -> Answer {
     let response = match request.send().await {
         Ok(response) => response,
@@ -180,48 +187,64 @@ impl Files {
 
     /// The object, or `range` (start, end exclusive) of it; None when every bucket says it lacks it.
     pub async fn get(&self, key: &str, range: Option<(u64, u64)>) -> Result<Option<Vec<u8>>> {
-        let _permit = self.at_once.acquire().await?;
         let known = self.held_by.lock().unwrap().get(key).copied();
         let mut order: Vec<usize> = (0..self.buckets.len()).collect();
-        order.sort_by_key(|index| known != Some(*index));
         // A name that is the checksum of the bytes means the same bytes in every bucket, so any of them may answer.
-        // Under any other name a later bucket is asked only when an earlier one lacks the object.
-        let groups: Vec<&[usize]> = if addressed(key) { vec![&order] } else { order.chunks(1).collect() };
+        // Under any other name a later bucket is asked only when an earlier one lacks the object, and every range comes from one bucket.
+        let groups: Vec<&[usize]> = if addressed(key) {
+            order.sort_by_key(|index| known != Some(*index));
+            vec![&order]
+        } else {
+            order.retain(|index| known.is_none_or(|known| known == *index));
+            order.chunks(1).collect()
+        };
         for group in groups {
-            if let Some((index, body)) = self.get_from(group, key, range).await? {
-                if range.is_some() {
-                    self.held_by.lock().unwrap().insert(key.to_owned(), index);
+            if let Some(found) = self.get_from(group, key, range).await? {
+                // A bucket that only stood in for a stalled one is not remembered.
+                if range.is_some() && !found.stood_in {
+                    let holder = *self.held_by.lock().unwrap().entry(key.to_owned()).or_insert(found.index);
+                    // Ranges are read side by side: the first answer decides the bucket, and another one's bytes are not taken.
+                    if holder != found.index && !addressed(key) {
+                        return Ok(None);
+                    }
                 }
-                return Ok(Some(body));
+                return Ok(Some(found.body));
             }
         }
         Ok(None)
     }
 
     /// Asks the buckets of `group`, each up to `ATTEMPTS` times and not before the wait it asked for; the one free first is next.
-    async fn get_from(&self, group: &[usize], key: &str, range: Option<(u64, u64)>) -> Result<Option<(usize, Vec<u8>)>> {
+    async fn get_from(&self, group: &[usize], key: &str, range: Option<(u64, u64)>) -> Result<Option<Found>> {
         struct Turn {
             index: usize,
             tries: u32,
             free: Instant,
         }
         let mut turns: Vec<Turn> = group.iter().map(|&index| Turn { index, tries: 0, free: Instant::now() }).collect();
-        let mut failure = None;
+        // The last error of each bucket that has neither given the object nor said that it lacks it.
+        let mut failures = BTreeMap::new();
         while let Some(at) = (0..turns.len()).min_by_key(|&at| turns[at].free) {
             tokio::time::sleep_until(turns[at].free.into()).await;
             let (index, tries) = (turns[at].index, turns[at].tries + 1);
             let host = &self.buckets[index].host;
-            match self.ask(&self.buckets[index], key, range).await {
-                Answer::Body(body) => return Ok(Some((index, body))),
-                Answer::Missing => drop(turns.remove(at)),
+            match self.ask(&self.buckets[index], key, range).await? {
+                Answer::Body(body) => {
+                    failures.remove(&index);
+                    return Ok(Some(Found { index, body, stood_in: !failures.is_empty() }));
+                }
+                Answer::Missing => {
+                    failures.remove(&index);
+                    turns.remove(at);
+                }
                 Answer::Refused(error) => {
                     eprintln!("{key} on {host}: {error:#}");
-                    failure = Some(error);
+                    failures.insert(index, error);
                     turns.remove(at);
                 }
                 Answer::Again(wait, error) => {
                     eprintln!("{key} on {host}, attempt {tries} of {ATTEMPTS}: {error:#}");
-                    failure = Some(error);
+                    failures.insert(index, error);
                     if tries == ATTEMPTS {
                         turns.remove(at);
                     } else {
@@ -230,10 +253,12 @@ impl Files {
                 }
             }
         }
-        failure.map_or(Ok(None), |error| Err(error).with_context(|| format!("reading {key}")))
+        failures.into_values().next().map_or(Ok(None), |error| Err(error).with_context(|| format!("reading {key}")))
     }
 
-    async fn ask(&self, bucket: &Bucket, key: &str, range: Option<(u64, u64)>) -> Answer {
+    async fn ask(&self, bucket: &Bucket, key: &str, range: Option<(u64, u64)>) -> Result<Answer> {
+        // Held for the request alone, so that waiting for one bucket does not keep others from being read.
+        let _permit = self.at_once.acquire().await?;
         let path = format!("/{}/{key}", self.name);
         let range_header = range.map(|(start, end)| format!("bytes={start}-{}", end - 1));
         let stamp = Utc::now().format("%Y%m%dT%H%M%SZ").to_string();
@@ -251,28 +276,30 @@ impl Files {
         let answer = answer_to(request, range).await;
         let took = asked.elapsed();
         self.timed(&bucket.host, took, matches!(answer, Answer::Again(..)));
-        match answer {
+        Ok(match answer {
             Answer::Body(body) => {
                 self.bytes.fetch_add(body.len() as u64, Ordering::Relaxed);
                 Answer::Body(body)
             }
             Answer::Again(wait, error) => Answer::Again(wait, error.context(format!("failed after {took:.1?}"))),
             answer => answer,
-        }
+        })
     }
 
     /// An image from the site itself, the last resort.
     pub async fn get_url(&self, url: &str) -> Result<Vec<u8>> {
-        let _permit = self.at_once.acquire().await?;
         for attempt in 0..ATTEMPTS {
             let last = attempt == ATTEMPTS - 1;
             self.requests.fetch_add(1, Ordering::Relaxed);
+            let permit = self.at_once.acquire().await?;
             let answer = async {
                 let response = self.http.get(url).send().await?;
                 let (status, wait) = (response.status(), asked_wait(response.headers()));
                 Ok::<_, reqwest::Error>((status, wait, body_of(status, response).await?))
             };
-            match answer.await {
+            let answer = answer.await;
+            drop(permit);
+            match answer {
                 Ok((status, _, body)) if status.is_success() => {
                     self.bytes.fetch_add(body.len() as u64, Ordering::Relaxed);
                     return Ok(body.to_vec());
@@ -359,6 +386,7 @@ mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     const RANGE: &str = "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-3/9\r\nContent-Length: 4\r\n\r\n";
+    const BUSY: &str = "HTTP/1.1 503 Busy\r\nContent-Length: 0\r\n\r\n";
     const LACKS: &str = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n";
 
     /// A bucket on this machine that gives `answers` in turn, the last one for ever; after an answer it is silent for a minute.
@@ -380,12 +408,17 @@ mod tests {
         (Bucket { host, region: "auto".into(), access_key: "a".into(), secret_key: "b".into() }, asked)
     }
 
-    /// What two such buckets give for the first four bytes of `key`, and how often each was asked.
-    async fn read(key: &str, first: &'static [&'static str], second: &'static [&'static str]) -> (Result<Option<Vec<u8>>>, [u64; 2]) {
-        let ((first, asked), (second, answered)) = (bucket(first).await, bucket(second).await);
+    fn two(first: Bucket, second: Bucket) -> Files {
         let mut files = Files::new("atlas".into(), vec![first, second], 4).unwrap();
         files.scheme = "http";
         files.http = Client::builder().read_timeout(Duration::from_millis(200)).pool_max_idle_per_host(0).build().unwrap();
+        files
+    }
+
+    /// What two such buckets give for the first four bytes of `key`, and how often each was asked.
+    async fn read(key: &str, first: &'static [&'static str], second: &'static [&'static str]) -> (Result<Option<Vec<u8>>>, [u64; 2]) {
+        let ((first, asked), (second, answered)) = (bucket(first).await, bucket(second).await);
+        let files = two(first, second);
         (files.get(key, Some((0, 4))).await, [asked, answered].map(|n| n.load(Ordering::Relaxed)))
     }
 
@@ -403,7 +436,7 @@ mod tests {
         let (body, asked) = read(&pack, stalled(), whole()).await;
         assert_eq!((body.unwrap().unwrap(), asked), (b"ink!".to_vec(), [1, 1]));
         // The other bucket is asked again too when it is busy for a moment.
-        let busy = vec!["HTTP/1.1 503 Busy\r\nContent-Length: 0\r\n\r\n", whole()[0]].leak();
+        let busy = vec![BUSY, whole()[0]].leak();
         let (body, asked) = read(&pack, stalled(), busy).await;
         assert_eq!((body.unwrap().unwrap(), asked[1]), (b"ink!".to_vec(), 2));
     }
@@ -415,6 +448,40 @@ mod tests {
         assert_eq!((body.unwrap().unwrap(), asked), (b"ink!".to_vec(), [2, 0]));
         let (body, asked) = read("pack-10001.bin", &[LACKS], whole()).await;
         assert_eq!((body.unwrap().unwrap(), asked), (b"ink!".to_vec(), [1, 1]));
+    }
+
+    #[tokio::test]
+    async fn every_range_of_a_numbered_pack_comes_from_one_bucket() {
+        let ((first, _), (second, asked)) = (bucket(vec![whole()[0], LACKS].leak()).await, bucket(whole()).await);
+        let files = two(first, second);
+        assert_eq!(files.get("pack-10001.bin", Some((0, 4))).await.unwrap().unwrap(), b"ink!");
+        assert_eq!(files.get("pack-10001.bin", Some((0, 4))).await.unwrap(), None);
+        assert_eq!(asked.load(Ordering::Relaxed), 0);
+    }
+
+    #[tokio::test]
+    async fn ranges_of_a_numbered_pack_read_side_by_side_come_from_one_bucket() {
+        let ((first, _), (second, _)) = (bucket(vec![whole()[0], LACKS].leak()).await, bucket(whole()).await);
+        let files = two(first, second);
+        let range = || files.get("pack-10001.bin", Some((0, 4)));
+        let (one, other) = tokio::join!(range(), range());
+        assert_eq!([one, other].into_iter().filter(|body| body.as_ref().unwrap().is_some()).count(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_bucket_that_was_busy_and_then_lacks_the_object_is_no_failure() {
+        let (body, asked) = read("v3/pages/1-1.json.gz", vec![BUSY, LACKS].leak(), whole()).await;
+        assert_eq!((body.unwrap().unwrap(), asked), (b"ink!".to_vec(), [2, 1]));
+    }
+
+    #[tokio::test]
+    async fn the_first_bucket_stays_first_after_a_stall() {
+        let ((first, asked), (second, _)) = (bucket(vec![stalled()[0], whole()[0]].leak()).await, bucket(whole()).await);
+        let (files, pack) = (two(first, second), format!("packs/{}.bin", "a".repeat(64)));
+        for _ in 0..2 {
+            assert_eq!(files.get(&pack, Some((0, 4))).await.unwrap().unwrap(), b"ink!");
+        }
+        assert_eq!(asked.load(Ordering::Relaxed), 2);
     }
 
     #[tokio::test]
