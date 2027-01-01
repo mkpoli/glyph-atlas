@@ -357,20 +357,26 @@
     finally { zipping = null }
   }
 
+  // This page is isolated from other sites so that its models run on several threads, which the other pages are
+  // not; so a link out of it loads the next page anew.
   // Leaving the page loses the boxes, so it is asked first; the browser asks when the tab closes.
   let asking = $state(null), dialog = $state(null), gone = false
   beforeNavigate(navigation => {
     commit()
-    if (edits === kept) return
     const to = navigation.to?.url
     if (to && delocalize(to.pathname).path === delocalize(location.pathname).path) return
+    if (edits === kept) {
+      if (crossOriginIsolated && to && !navigation.willUnload && navigation.type !== 'popstate') { navigation.cancel(); location.assign(to) }
+      return
+    }
     navigation.cancel()
     if (!navigation.willUnload) { asking = { to, back: navigation.type === 'popstate' ? navigation.delta : 0 }; dialog.showModal() }
   })
   function discard() {
     const { to, back } = asking
     kept = edits; dialog.close()
-    if (back) history.go(back); else goto(to)
+    if (back) history.go(back); else if (crossOriginIsolated) location.assign(to)
+    else goto(to)
   }
 
   onMount(() => {

@@ -160,16 +160,23 @@ function han2idsDevAssets() {
 }
 
 // The cutter's models, served in development from the local folder `CUTTER_MODELS_DIR`. The live site serves them
-// from its bucket.
+// from its bucket. Worker files carry the header that `_headers` gives them there.
+const WORKER_FILE = /^\/_app\/immutable\/(workers\/|assets\/pdf\.worker)|\/src\/lib\/.*worker\.js$|\/node_modules\/.*(pdf\.worker|onnxruntime)/i
 function cutterDevAssets() {
   const folder = process.env.CUTTER_MODELS_DIR
-  const attach = server => folder && server.middlewares.use('/atlas/similar/files/cutter', (request, response, next) => {
-    const name = /^\/[0-9a-f]{16}\/((?:detector|classifier)\.onnx)$/.exec(request.url ?? '')?.[1]
-    if (!name || !existsSync(join(folder, name))) return next()
-    response.setHeader('content-type', 'application/octet-stream')
-    response.setHeader('content-length', String(statSync(join(folder, name)).size))
-    createReadStream(join(folder, name)).pipe(response)
-  })
+  const attach = server => {
+    server.middlewares.use((request, response, next) => {
+      if (WORKER_FILE.test((request.url ?? '').split('?')[0])) response.setHeader('cross-origin-embedder-policy', 'credentialless')
+      next()
+    })
+    if (folder) server.middlewares.use('/atlas/similar/files/cutter', (request, response, next) => {
+      const name = /^\/[0-9a-f]{16}\/((?:detector|classifier)\.onnx)$/.exec(request.url ?? '')?.[1]
+      if (!name || !existsSync(join(folder, name))) return next()
+      response.setHeader('content-type', 'application/octet-stream')
+      response.setHeader('content-length', String(statSync(join(folder, name)).size))
+      createReadStream(join(folder, name)).pipe(response)
+    })
+  }
   return { name: 'cutter-dev-assets', configureServer(server) { attach(server) }, configurePreviewServer(server) { attach(server) } }
 }
 
