@@ -7,6 +7,7 @@ import {
   fold,
   forgetHanInputCache,
   hanInputComponentMatches,
+  hanInputRecombine,
   hanInputSearch,
   hasHanInputSyntax,
   partBucket,
@@ -155,9 +156,74 @@ describe('hanInputSearch against sharded data', () => {
     expect(await hanInputSearch('氵+青', 8)).toEqual({ chars: ['清'], more: 0, ids: '⿰氵青' });
   });
 
+  it('recombines components across 2–3 Han characters (e.g. 搖木 -> 榣, 𢪮)', async () => {
+    mockShards({
+      'chars.tsv.gz': [
+        '搖\t100\t13\t手',
+        '木\t50\t4\t木',
+        '扌\t999\t3\t手',
+        '䍃\t999\t10\t缶',
+        '榣\t200\t14\t木',
+        '𢪮\t300\t7\t手',
+      ].join('\n'),
+      'variants.json.gz': JSON.stringify({ component: {} }),
+      [`i/${partBucket('搖')}.gz`]: '搖\t⿰扌䍃\tGHTJKV\tsrc\n',
+      [`g/${runBucket('木䍃')}.gz`]: '木䍃\t榣\t⿰榣\n',
+      [`g/${runBucket('扌木')}.gz`]: '扌木\t𢪮\t⿰𢪮\n',
+    });
+    const res = await hanInputRecombine(['搖', '木'], new Set(), 8);
+    expect(res).toEqual({
+      elements: ['搖', '木', '扌', '䍃'],
+      recombined: [
+        { char: '榣', ids: '⿰木䍃' },
+        { char: '𢪮', ids: '⿰扌木' },
+      ],
+      contained: [],
+      more: 0,
+    });
+    // Overflow reports remaining matches when capped by limit
+    const capped = await hanInputRecombine(['搖', '木'], new Set(), 1);
+    expect(capped?.recombined).toEqual([{ char: '榣', ids: '⿰木䍃' }]);
+    expect(capped?.more).toBe(1);
+    expect(await hanInputRecombine(['搖'], new Set(), 8)).toBeNull();
+  });
+
+  it('bounds total shard fetches on 3-char recombination and evaluates containment per description', async () => {
+    let fetches = 0;
+    const files: Record<string, string> = {
+      'chars.tsv.gz': '舟\t10\t6\t舟\n扎\t20\t4\t手\n搬\t30\t13\t手\n般\t40\t10\t舟\n扌\t999\t3\t手\n乚\t999\t1\t乙\n',
+      'variants.json.gz': JSON.stringify({ component: {} }),
+      [`i/${partBucket('扎')}.gz`]: '扎\t⿰扌乚\tG\tsrc\n',
+      [`i/${partBucket('搬')}.gz`]: '搬\t⿰扌攵\tG\tsrc\n搬\t⿰扌般\tG\tsrc\n',
+      [`i/${partBucket('般')}.gz`]: '般\t⿰舟殳\tG\tsrc\n',
+      [`p/${partBucket('舟')}.gz`]: '舟\t般搬\n',
+      [`p/${partBucket('扌')}.gz`]: '扌\t扎搬\n',
+    };
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const prefix = `${HAN_INPUT_ORIGIN}/data/`;
+      if (url.startsWith(prefix)) {
+        const key = url.slice(prefix.length);
+        if (key !== 'chars.tsv.gz' && key !== 'variants.json.gz') fetches += 1;
+        if (key in files) return gz(files[key]);
+      }
+      return new Response('', { status: 404 });
+    }) as typeof fetch;
+    const res = await hanInputRecombine(['舟', '扎'], new Set(), 8);
+    // Selects the description that actually supports the matched pair (⿰扌般), not the first unrelated one (⿰扌攵)
+    expect(res?.contained).toEqual([{ char: '搬', ids: '⿰扌般' }]);
+    expect(fetches).toBeLessThanOrEqual(36);
+
+    // Dense 3-char query stays strictly within the shared 36-fetch budget
+    fetches = 0;
+    await hanInputRecombine(['明', '河', '清'], new Set(), 8);
+    expect(fetches).toBeLessThanOrEqual(36);
+  });
+
   it('falls back cleanly when han.mkpo.li is unreachable', async () => {
     globalThis.fetch = (async () => { throw new Error('offline'); }) as unknown as typeof fetch;
     expect(await hanInputSearch('氵 11畫', 8)).toEqual({ chars: [], more: 0 });
     expect(await hanInputComponentMatches(['口', '匕'], 8)).toEqual([]);
+    expect(await hanInputRecombine(['搖', '木'], new Set(), 8)).toEqual({ elements: ['搖', '木'], recombined: [], contained: [], more: 0 });
   });
 });

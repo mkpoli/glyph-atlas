@@ -1967,6 +1967,8 @@
   "search.noMatch": "該当する文字がありません。",
   "search.others.other": "ほかの文字 {count}件",
   "search.placeholder": "文字を検索…",
+  "search.recombined": "部品の組み替え",
+  "search.recombinedWithin": "組み替えた部品を含む字",
   "search.run": "文字列",
   "search.searching": "検索中…",
   "shortcuts.forms": "字形を選ぶ",

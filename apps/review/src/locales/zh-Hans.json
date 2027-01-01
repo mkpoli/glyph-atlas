@@ -1970,6 +1970,8 @@
   "search.noMatch": "没有匹配的字。",
   "search.others.other": "其他 {count} 个字",
   "search.placeholder": "查找字…",
+  "search.recombined": "部件重组",
+  "search.recombinedWithin": "含重组部件",
   "search.run": "字串",
   "search.searching": "搜索中…",
   "shortcuts.forms": "选择字形",

@@ -1951,6 +1951,8 @@
   "search.noMatch": "Không có chữ nào khớp.",
   "search.others.other": "{count} chữ khác",
   "search.placeholder": "Tìm chữ…",
+  "search.recombined": "Tổ hợp lại bộ phận",
+  "search.recombinedWithin": "Chữ chứa bộ phận tổ hợp lại",
   "search.run": "Dãy chữ",
   "search.searching": "Đang tìm…",
   "shortcuts.forms": "Chọn tự dạng",

@@ -1967,6 +1967,8 @@
   "search.noMatch": "合フ字無之",
   "search.others.other": "他ノ字 {count}",
   "search.placeholder": "字ヲ索ム…",
+  "search.recombined": "部品組替",
+  "search.recombinedWithin": "組替部品ヲ含ム字",
   "search.run": "文字列",
   "search.searching": "檢索中…",
   "shortcuts.forms": "字形ヲ選ブ",

@@ -1969,6 +1969,8 @@
   "search.noMatch": "無合者",
   "search.others.other": "他字{count}",
   "search.placeholder": "尋字…",
+  "search.recombined": "部件重組",
+  "search.recombinedWithin": "含重組部件者",
   "search.run": "列",
   "search.searching": "方尋…",
   "shortcuts.forms": "擇體",
