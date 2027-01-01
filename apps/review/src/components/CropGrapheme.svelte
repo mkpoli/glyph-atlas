@@ -9,7 +9,7 @@
   import ScriptText from './ScriptText.svelte'
   import { graphemeLabel, knownGraphemeHead, labelParts } from '$worker/graphemeLabel.ts'
   import { graphemeChoices, graphemeOf, setGrapheme } from '../lib/cropGraphemes.js'
-  import { dedupeGraphemeSuggestions, isPlaceholderChar, isUnassigned, UNRESOLVED } from '../lib/identity.js'
+  import { dedupeGraphemeSuggestions, graphemeSelection, isPlaceholderChar, isUnassigned, UNRESOLVED } from '../lib/identity.js'
   import { graphemeAddress } from '../lib/addresses.js'
   import { hasCharacterPage } from '../lib/issues.js'
   import { keyText } from '../lib/codePoints.js'
@@ -62,12 +62,13 @@
     return null
   })
   const own = $derived(ready ? offered.own : fallbackOwn)
-  // The grapheme the crop is filed under: the claimed one, or its character's while nobody has claimed
-  // one or the claims disagree; null while the grapheme is marked unknown.
-  const unknown = $derived(Boolean(claim?.values?.some(v => v.state === UNRESOLVED)))
-  const unknownCurrent = $derived(!disputed && claim?.values?.length === 1 && claim.values[0].state === UNRESOLVED)
-  const current = $derived(unknownCurrent ? null : claim?.values?.length && !disputed ? claim.values[0].grapheme : own?.code_point ?? null)
   const me = $derived(signedInUser()?.id ?? null)
+  // The grapheme highlighted as active: the settled claimed one, the reviewer's own standing pick
+  // when disputed (or none if they have not weighed in), or the crop's own character when unclaimed.
+  const unknown = $derived(Boolean(claim?.values?.some(v => v.state === UNRESOLVED)))
+  const selection = $derived(graphemeSelection(claim, own?.code_point ?? null, me))
+  const unknownCurrent = $derived(selection.unknownCurrent)
+  const current = $derived(selection.current)
   const chips = $derived.by(() => {
     const list = ready ? [offered.own, ...offered.writes].filter(Boolean) : [fallbackOwn].filter(Boolean)
     for (const value of [...(claim?.values ?? []).filter(v => v.grapheme).map(v => ({ char: v.char, code_point: v.grapheme })), ...found])
