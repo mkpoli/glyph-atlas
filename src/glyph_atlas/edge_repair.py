@@ -5,7 +5,9 @@ with the marks extra. Each request names a public crop id, revision, cut, page_r
 image (local scan path), visible (registered image window) and neighbours (other glyph
 boxes on that scan). Rectangles are integer [x,y,width,height] in scan pixels. Supply
 all intersecting neighbours within a character of the window, without their margins.
-Use null for unavailable neighbourhoods.
+Use null for unavailable neighbourhoods. Inputs must come from the same trusted
+snapshot. Revision checks cannot detect a mismatched scan or incomplete box list.
+Discard the entire output on failure and recheck human protections before any use.
 
 The output is an overlay. It never rewrites a record or changes a label. The visible
 window already includes any published margin. Do not pad it again or substitute it
@@ -36,17 +38,17 @@ def _extension(ink: np.ndarray, blocked: np.ndarray, edge: int) -> int:
         return 0
     depth = int(gaps[0])
     # Ignore one-pixel fringes and require enough context to verify the gap.
-    if depth < 2 or depth + 1 >= len(occupied):
+    if depth < 2 or depth + 2 >= len(occupied):
         return 0
     # A single clear row is sufficient only at a known adjacent glyph.
     beyond = edge + depth + 1
-    if (ink[beyond] & ~blocked[beyond]).any():
+    if (ink[beyond : beyond + 2] & ~blocked[beyond : beyond + 2]).any():
         return 0
     band = ink[edge : edge + depth]
     # Reject broad rails, strokes running off the side and other boxes' ink.
     if band[:, [0, -1]].any() or band.mean(axis=1).max() > 0.5:
         return 0
-    if np.any(band & blocked[edge : edge + depth]):
+    if blocked[edge : edge + depth].any():
         return 0
     # Every newly exposed component must cross the edge and reach well inside
     # this glyph. Exclude neighbouring ink inside the margin from the seeds.
@@ -90,32 +92,47 @@ def extend(
     if bg - fg < 32:
         return list(visible)
     t, _ = cv2.threshold(core, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)
+    # On a two-tone page Otsu can select pure black. Keep possible faint
+    # continuations out of the paper test, without using them as anchors.
     ink = gray <= min(t, bg - 0.35 * (bg - fg))
+    possible = (gray <= bg - 0.24 * (bg - fg)) if t <= fg + 0.1 * (bg - fg) else ink
     blocked = np.zeros_like(ink)
     for box in neighbours:
         i, j, a, b = _rect(box, image.size)
         blocked[max(0, j - top) : max(0, j + b - top), max(0, i - left) : max(0, i + a - left)] = True
 
-    def ends(mask: np.ndarray, other: np.ndarray, start: int, length: int) -> tuple[int, int]:
+    def ends(
+        mask: np.ndarray, faint: np.ndarray, other: np.ndarray, start: int, length: int
+    ) -> tuple[int, int]:
         anchor = max(3, round(0.22 * length))
         end = start + length
-        # A rail crossing the whole window may end in a break just outside.
-        rail = mask[start:end].all(axis=0)
+
         first = slice(max(0, start - round(length * 0.25)), start + anchor)
         before = _extension(mask[first][::-1], other[first][::-1], anchor)
         last = slice(end - anchor, end + round(length * 0.25))
         after = _extension(mask[last], other[last], anchor)
-        if before and np.any(rail & mask[start - 1]):
+        if not (before or after):
+            return 0, 0
+        # A broken or skewed rail can stop just beyond an edge. Bridge
+        # pinholes only for the veto, never to manufacture a crossing.
+        closed = cv2.morphologyEx(
+            mask[start:end].astype(np.uint8), cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8)
+        )
+        _, labels = cv2.connectedComponents(closed, connectivity=8)
+        through = (set(labels[0]) & set(labels[-1])) - {0}
+        if through:
+            return 0, 0
+        if before and faint[start - before].any():
             before = 0
-        if after and np.any(rail & mask[end]):
+        if after and faint[end + after - 1].any():
             after = 0
         return before, after
 
-    n, s = ends(ink[:, u : u + w], blocked[:, u : u + w], v, h)
-    west, east = ends(ink[v : v + h].T, blocked[v : v + h].T, u, w)
+    n, s = ends(ink[:, u : u + w], possible[:, u : u + w], blocked[:, u : u + w], v, h)
+    west, east = ends(ink[v : v + h].T, possible[v : v + h].T, blocked[v : v + h].T, u, w)
     for rows in (slice(v - n, v), slice(v + h, v + h + s)):
         for cols in (slice(u - west, u), slice(u + w, u + w + east)):
-            if ink[rows, cols].any():
+            if possible[rows, cols].any() or blocked[rows, cols].any():
                 return list(visible)
     return [x - west, y - n, w + west + east, h + n + s]
 

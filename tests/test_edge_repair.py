@@ -109,6 +109,8 @@ def atlas(tmp_path):
     "sql",
     [
         "UPDATE crops SET state=1 WHERE id=?",
+        "UPDATE crops SET state=2 WHERE id=?",
+        "INSERT INTO crop_field_locks(crop,field,cut,revision,actor,at) VALUES(?,0,1,1,'a',0)",
         "INSERT INTO reviews(crop,gen,at,state) VALUES(?,1,1,0)",
         "INSERT INTO crop_field_locks(crop,field,cut,revision,actor,at) VALUES(?,1,1,1,'a',0)",
     ],
@@ -149,3 +151,26 @@ def test_overlay_only(atlas, tmp_path, monkeypatch, capsys):
         "reason": "extend",
     }
     assert db.execute("SELECT id,char,revision,cut FROM crops").fetchall() == [(CID, 98, 5, 4)]
+
+
+@pytest.mark.parametrize("tilt", [0, 3, 11])
+def test_broken_or_skewed_ruling(tilt):
+    image = Image.new("L", (80, 80), 255)
+    d = ImageDraw.Draw(image)
+    d.rectangle((27, 32, 53, 36), fill=0)
+    d.line((30, 8, 30 + tilt, 64), fill=0, width=2)
+    d.line((30, 45, 45, 45), fill=255)
+    assert edge_repair.extend(image, WINDOW, []) == WINDOW
+
+
+def test_faint_or_broken_continuations_are_not_paper():
+    for start, value in [(65, 190), (67, 0)]:
+        image = scan()
+        ImageDraw.Draw(image).rectangle((38, start, 41, 75), fill=value)
+        assert edge_repair.extend(image, WINDOW, []) == WINDOW
+
+
+def test_neighbour_is_reserved_even_if_pale():
+    image = scan()
+    ImageDraw.Draw(image).rectangle((50, 61, 51, 63), fill=80)
+    assert edge_repair.extend(image, WINDOW, [[50, 61, 2, 3]]) == WINDOW
