@@ -85,6 +85,7 @@ async fn main() -> Result<()> {
         bail!("{} of {} crops are missing from the files of their pages", stats.missing_bundle, records.len() as u64 + stats.missing_bundle);
     }
     eprintln!("{} records at {:.0?}", records.len(), begun.elapsed());
+    eprintln!("{}", files.report());
     let images = Arc::new(Images::locate(files.clone(), origin.clone(), &records).await?);
 
     let folder = PathBuf::from(out).join(&script).join(&version);
@@ -125,6 +126,7 @@ async fn main() -> Result<()> {
         return Err(error);
     }
     eprintln!("images read at {:.0?}", begun.elapsed());
+    eprintln!("{}", files.report());
     let manifest = writer.finish(&stats, [&images.from_pack, &images.from_media, &images.from_http].map(|n| n.load(Relaxed)))?;
     println!(
         "Exported {} ({} crops, {} distinct chars, {} books) in {:.0?}; {} file requests, {:.2} GB read",

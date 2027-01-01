@@ -7,13 +7,15 @@ use reqwest::{Client, StatusCode};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::Semaphore;
 
 const ATTEMPTS: u32 = 6;
+/// A connection that sends nothing for this long is given up, and the request made again.
+const SILENCE: Duration = Duration::from_secs(10);
 const UNSIGNED: &str = "UNSIGNED-PAYLOAD";
 
 fn hmac(key: &[u8], text: &str) -> Vec<u8> {
@@ -65,6 +67,15 @@ impl Bucket {
     }
 }
 
+/// How long the answers of one host took.
+#[derive(Default)]
+struct Times {
+    answers: u32,
+    repeated: u32,
+    total: Duration,
+    slowest: Duration,
+}
+
 pub struct Files {
     http: Client,
     name: String,
@@ -72,14 +83,37 @@ pub struct Files {
     /// Which bucket held a pack, so later ranges of it ask that bucket alone.
     held_by: Mutex<HashMap<String, usize>>,
     at_once: Semaphore,
+    times: Mutex<BTreeMap<String, Times>>,
     pub requests: AtomicU64,
     pub bytes: AtomicU64,
 }
 
 impl Files {
     pub fn new(name: String, buckets: Vec<Bucket>, at_once: usize) -> Result<Self> {
-        let http = Client::builder().timeout(Duration::from_secs(120)).pool_max_idle_per_host(at_once).build()?;
-        Ok(Self { http, name, buckets, held_by: Mutex::default(), at_once: Semaphore::new(at_once), requests: 0.into(), bytes: 0.into() })
+        let http = Client::builder()
+            .timeout(Duration::from_secs(120))
+            .connect_timeout(SILENCE)
+            .read_timeout(SILENCE)
+            .pool_max_idle_per_host(at_once)
+            .build()?;
+        Ok(Self { http, name, buckets, held_by: Mutex::default(), at_once: Semaphore::new(at_once), times: Mutex::default(), requests: 0.into(), bytes: 0.into() })
+    }
+
+    fn timed(&self, host: &str, took: Duration, repeated: bool) {
+        let mut times = self.times.lock().unwrap();
+        let host = times.entry(host.to_owned()).or_default();
+        host.answers += 1;
+        host.repeated += u32::from(repeated);
+        host.total += took;
+        host.slowest = host.slowest.max(took);
+    }
+
+    /// One line for each host: answers, requests made again, mean and slowest answer.
+    pub fn report(&self) -> String {
+        let line = |(host, t): (&String, &Times)| {
+            format!("{host}: {} answers, {} asked again, mean {:.0?}, slowest {:.1?}", t.answers, t.repeated, t.total / t.answers.max(1), t.slowest)
+        };
+        self.times.lock().unwrap().iter().map(line).collect::<Vec<_>>().join("\n")
     }
 
     /// The object, or `range` (start, end exclusive) of it; None when no bucket holds it.
@@ -117,12 +151,17 @@ impl Files {
                 request = request.header("range", range);
             }
             self.requests.fetch_add(1, Ordering::Relaxed);
+            let asked = Instant::now();
             let answer = async {
                 let response = request.send().await?;
                 let (status, wait) = (response.status(), asked_wait(response.headers()));
                 Ok::<_, reqwest::Error>((status, wait, response.bytes().await?))
             };
-            match answer.await {
+            let answer = answer.await;
+            let took = asked.elapsed();
+            let good = answer.as_ref().is_ok_and(|(status, ..)| !retried(*status));
+            self.timed(&bucket.host, took, !good);
+            match answer {
                 Ok((StatusCode::NOT_FOUND, ..)) => return Ok(None),
                 Ok((status, _, body)) if status.is_success() => {
                     self.bytes.fetch_add(body.len() as u64, Ordering::Relaxed);
@@ -137,9 +176,15 @@ impl Files {
                     };
                 }
                 Ok((status, ..)) if last || !retried(status) => bail!("{key} on {} answered {status}", bucket.host),
-                Ok((_, wait, _)) => pause(attempt, wait).await,
+                Ok((status, wait, _)) => {
+                    eprintln!("{key} on {} answered {status} after {took:.1?}, asking again", bucket.host);
+                    pause(attempt, wait).await
+                }
                 Err(error) if last => return Err(error).with_context(|| format!("reading {key}")),
-                Err(_) => pause(attempt, None).await,
+                Err(error) => {
+                    eprintln!("{key} on {} failed after {took:.1?}, asking again: {:#}", bucket.host, anyhow::Error::from(error));
+                    pause(attempt, None).await
+                }
             }
         }
         unreachable!("the last attempt returns")
