@@ -32,9 +32,10 @@
   import FigureText from './FigureText.svelte'
   import ScriptText from './ScriptText.svelte'
   import OperatorIcon from './OperatorIcon.svelte'
-  import { CODES, KEYS, OPERATORS, OP_NAMES, arity, isDescription, isNode, isPart, isTianComponent, isSequence, layout, neighbor, nextEmpty, parse, partAt, paths,
+  import { CODES, KEYS, OPERATORS, OP_NAMES, arity, isDescription, isNode, isPart, isTianComponent, isSequence, neighbor, nextEmpty, parse, partAt, paths,
     dropAction, promote, rangeToken, reorderSiblings, replaceAt, samePath, slotAt, swapOp, swapParts, tokenize, within, unalias, unwrap, clear, wrap, write,
     namingOperator, isComponent, leaves, EMPTY } from '../lib/ids.js'
+  import { boxLayout, boxSize } from '../lib/idsView.js'
   import { lookupChar, pickOwnIds, regionNames, startCharacter, tokens, variants } from '../lib/decompose.js'
   import { ids } from '../lib/layers.js'
   import { drawnFigures, componentVariantForms, figuresFor, variationSequenceMap } from '../lib/partFigures.js'
@@ -805,8 +806,9 @@
   {@const carried = carry !== null && samePath(carry.path, path)}
   {#if isNode(part)}
     {@const what = parent ? t('form.ids.part', { part: name(part.op), n: parent.n, name: name(parent.op) }) : name(part.op)}
+    {@const mode = boxLayout(part)}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="ids-node {layout(part.op)}" class:chosen={selected} class:hovered={samePath(pointed, path)} class:dragged class:carried
+    <div class="ids-node {mode}" class:chosen={selected} class:hovered={samePath(pointed, path)} class:dragged class:carried
       data-drop={overKind(path)} data-op={part.op} data-hover-path={pathKey(path)} draggable={!disabled && path.length > 0 && !isEditing(path)}
       title={path.length ? `${name(part.op)} · ${t('form.ids.dragSibling')}` : undefined}
       onclick={event => frameClick(event, path)} ondragstart={event => startDrag(event, path)} ondragend={endDrag}
@@ -826,7 +828,7 @@
       </div>
       <div class="ids-parts">
         {#each part.parts as inner, i (pathKey([...path, i]))}
-          <div class="ids-cell" data-index={i}>{@render box(inner, [...path, i], { op: part.op, n: i + 1 })}</div>
+          <div class="ids-cell" data-index={i} style:flex-grow={mode === 'enclosure' ? undefined : boxSize(inner)[mode === 'row' ? 'width' : 'height']}>{@render box(inner, [...path, i], { op: part.op, n: i + 1 })}</div>
         {/each}
       </div>
     </div>
@@ -1150,24 +1152,24 @@
   .enclosure > .ids-parts > .ids-cell[data-index="1"]{z-index:1;margin:4px}
   .enclosure > .ids-parts > .ids-cell[data-index="1"] > .ids-part{background:var(--surface)}
   .enclosure > .ids-parts > .ids-cell[data-index="0"] > .ids-part{font-size:24px;padding:2px 8px}
-  [data-op="⿴"] > .ids-parts > [data-index="1"]{grid-area:2/2/3/3}
-  [data-op="⿵"] > .ids-parts > [data-index="1"]{grid-area:2/2/4/3}
-  [data-op="⿶"] > .ids-parts > [data-index="1"]{grid-area:1/2/3/3}
-  [data-op="⿷"] > .ids-parts > [data-index="1"]{grid-area:2/2/3/4}
-  [data-op="⿸"] > .ids-parts > [data-index="1"]{grid-area:2/2/4/4}
-  [data-op="⿹"] > .ids-parts > [data-index="1"]{grid-area:2/1/4/3}
-  [data-op="⿺"] > .ids-parts > [data-index="1"]{grid-area:1/2/3/4}
-  [data-op="⿼"] > .ids-parts > [data-index="1"]{grid-area:2/1/3/3}
-  [data-op="⿽"] > .ids-parts > [data-index="1"]{grid-area:1/1/3/3}
-  [data-op="⿴"] > .ids-parts > [data-index="0"] > .ids-part,
-  [data-op="⿸"] > .ids-parts > [data-index="0"] > .ids-part{place-items:start start}
-  [data-op="⿵"] > .ids-parts > [data-index="0"] > .ids-part{place-items:start center}
-  [data-op="⿶"] > .ids-parts > [data-index="0"] > .ids-part{place-items:end center}
-  [data-op="⿷"] > .ids-parts > [data-index="0"] > .ids-part{place-items:center start}
-  [data-op="⿼"] > .ids-parts > [data-index="0"] > .ids-part{place-items:center end}
-  [data-op="⿹"] > .ids-parts > [data-index="0"] > .ids-part{place-items:start end}
-  [data-op="⿺"] > .ids-parts > [data-index="0"] > .ids-part{place-items:end start}
-  [data-op="⿽"] > .ids-parts > [data-index="0"] > .ids-part{place-items:end end}
+  .enclosure[data-op="⿴"] > .ids-parts > [data-index="1"]{grid-area:2/2/3/3}
+  .enclosure[data-op="⿵"] > .ids-parts > [data-index="1"]{grid-area:2/2/4/3}
+  .enclosure[data-op="⿶"] > .ids-parts > [data-index="1"]{grid-area:1/2/3/3}
+  .enclosure[data-op="⿷"] > .ids-parts > [data-index="1"]{grid-area:2/2/3/4}
+  .enclosure[data-op="⿸"] > .ids-parts > [data-index="1"]{grid-area:2/2/4/4}
+  .enclosure[data-op="⿹"] > .ids-parts > [data-index="1"]{grid-area:2/1/4/3}
+  .enclosure[data-op="⿺"] > .ids-parts > [data-index="1"]{grid-area:1/2/3/4}
+  .enclosure[data-op="⿼"] > .ids-parts > [data-index="1"]{grid-area:2/1/3/3}
+  .enclosure[data-op="⿽"] > .ids-parts > [data-index="1"]{grid-area:1/1/3/3}
+  .enclosure[data-op="⿴"] > .ids-parts > [data-index="0"] > .ids-part,
+  .enclosure[data-op="⿸"] > .ids-parts > [data-index="0"] > .ids-part{place-items:start start}
+  .enclosure[data-op="⿵"] > .ids-parts > [data-index="0"] > .ids-part{place-items:start center}
+  .enclosure[data-op="⿶"] > .ids-parts > [data-index="0"] > .ids-part{place-items:end center}
+  .enclosure[data-op="⿷"] > .ids-parts > [data-index="0"] > .ids-part{place-items:center start}
+  .enclosure[data-op="⿼"] > .ids-parts > [data-index="0"] > .ids-part{place-items:center end}
+  .enclosure[data-op="⿹"] > .ids-parts > [data-index="0"] > .ids-part{place-items:start end}
+  .enclosure[data-op="⿺"] > .ids-parts > [data-index="0"] > .ids-part{place-items:end start}
+  .enclosure[data-op="⿽"] > .ids-parts > [data-index="0"] > .ids-part{place-items:end end}
 
   .ids-part{display:grid;place-items:center;min-width:44px;min-height:48px;padding:2px 6px;font-size:28px;line-height:1.1;
     font-family:var(--ids-font);color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px}
@@ -1189,9 +1191,9 @@
   /* Keep an enclosing component's toggle inside its closed band, clear of the enclosed part. */
   .enclosure > .ids-parts > .ids-cell[data-index="0"] > .ids-forms-toggle{right:2px;bottom:2px;width:16px;height:16px}
   .enclosure > .ids-parts > .ids-cell[data-index="0"] > .ids-forms-toggle svg{width:10px;height:10px}
-  :is([data-op="⿸"],[data-op="⿵"]) > .ids-parts > .ids-cell[data-index="0"] > .ids-forms-toggle{bottom:auto;top:2px}
-  [data-op="⿹"] > .ids-parts > .ids-cell[data-index="0"] > .ids-forms-toggle{right:auto;bottom:auto;left:2px;top:2px}
-  :is([data-op="⿷"],[data-op="⿽"]) > .ids-parts > .ids-cell[data-index="0"] > .ids-forms-toggle{right:auto;left:2px}
+  .enclosure:is([data-op="⿸"],[data-op="⿵"]) > .ids-parts > .ids-cell[data-index="0"] > .ids-forms-toggle{bottom:auto;top:2px}
+  .enclosure[data-op="⿹"] > .ids-parts > .ids-cell[data-index="0"] > .ids-forms-toggle{right:auto;bottom:auto;left:2px;top:2px}
+  .enclosure:is([data-op="⿷"],[data-op="⿽"]) > .ids-parts > .ids-cell[data-index="0"] > .ids-forms-toggle{right:auto;left:2px}
 
   /* Variant menu popover: CSS Anchor Positioning when supported, viewport-clamped fallback otherwise. */
   .ids-forms-menu{padding:6px;width:max-content;max-width:min(280px,calc(100vw - 16px));
