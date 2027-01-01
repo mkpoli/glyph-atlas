@@ -10,7 +10,7 @@
   import { isDescription } from '../lib/ids.js'
   import { clampPageBox, movePageBox } from '../lib/pageBatchEdit.js'
   import { wheelFactor } from '../lib/cropBox.js'
-  import { cutPage, loadModels, pageAreas, stop } from '../lib/cutter/client.js'
+  import { cutPage, loadModels, pageAreas, running as workerRuns, stop } from '../lib/cutter/client.js'
   import { closeBooks, droppedFiles, pagesOf } from '../lib/cutter/sources.js'
   import { beside, divide, insert, join, makeUnit, sorted, unitsOf } from '../lib/cutter/boxes.js'
   import { CREDITS, download, installed, MODELS, short, SIZE, supported, VERSION } from '../lib/cutter/models.js'
@@ -30,26 +30,42 @@
   const megabytes = bytes => t('imageSearch.megabytes', { size: formatNumber(Math.max(1, Math.round(bytes / 1e6))) })
 
   async function fetchModels() {
-    downloadFailed = false; received = 0; aborter = new AbortController()
-    try { await download(bytes => received = bytes, aborter.signal); stored = true; if (pages.length) start() }
+    downloadFailed = false; received = 0; aborter = new AbortController(); keepFocus()
+    try { await download(bytes => received = bytes, aborter.signal); stored = true; go() }
     catch (error) { if (error.name !== 'AbortError') downloadFailed = true }
-    finally { received = null; aborter = null }
+    finally { received = null; aborter = null; keepFocus() }
+  }
+  /** A button that gives way to another hands the keyboard on to it. */
+  async function keepFocus() {
+    await tick()
+    if (document.activeElement === document.body) document.querySelector('.cutter .model button')?.focus()
+  }
+  /** Goes on with the pages that wait, once the models are here. */
+  function go() {
+    if (gone || !stored || !pages.some(p => p.state === 'waiting')) return
+    if (ready) work(); else start()
   }
   async function start() {
-    if (engine !== 'off') return
-    engine = 'loading'; engineFailed = false
+    if (engine !== 'off' || gone) return
+    engine = 'loading'; engineFailed = false; faults = 0
     try { engine = (await loadModels(MODELS)).provider; work() }
-    catch { engine = 'off'; engineFailed = true }
+    catch { await breakDown() }
+  }
+  async function breakDown() {
+    stop(); engine = 'off'
+    if (gone) return
+    // The browser may have cleared its store meanwhile; then the download is offered again.
+    stored = await installed().catch(() => false); engineFailed = stored
   }
 
-  let running = $state(true), busy = false
+  let running = $state(true), busy = false, faults = 0
   const waiting = $derived((rev, pages.filter(p => p.state === 'waiting' || p.state === 'cutting').length))
   /** Cuts the waiting pages one by one: the page in view first, then those after it. */
   async function work() {
     if (busy || !ready) return
     busy = true
     try {
-      while (running && !gone) {
+      while (running && ready && !gone) {
         const next = [...pages.slice(at), ...pages.slice(0, at)].find(p => p.state === 'waiting')
         if (!next) break
         await cut(next)
@@ -60,18 +76,27 @@
     record.state = 'cutting'; rev++
     try {
       const bitmap = await record.open()
+      if (gone) { bitmap.close(); return }
       record.width ||= bitmap.width; record.height ||= bitmap.height
-      const found = await cutPage(bitmap, rtl)
+      const asked = rtl
+      const result = await cutPage(bitmap, asked).catch(error => { faults++; throw error })
       if (gone) return
+      faults = 0; record.found = true
+      const found = asked === rtl ? unitsOf(result.boxes) : sorted(unitsOf(result.boxes), rtl)
       // What a person did to the page before or during the cut stands, and undo goes back to it.
       if (record.units.length) record.past = [...record.past.slice(-99), record.units]
-      record.units = beside(record.units, unitsOf(found.boxes), rtl); record.state = 'done'; edits++
+      record.units = beside(record.units, found, rtl); record.state = 'done'; edits++
       if (record === pages[at] && !moved && !chosen.length) { rev++; place() }
-    } catch { record.state = 'failed' }
+    } catch {
+      if (gone) return
+      record.state = 'failed'
+      // A worker that died takes the models with it, and a graphics card that is lost fails every page.
+      if (faults && (faults > 1 || !workerRuns())) await breakDown()
+    }
     rev++
   }
   function toggleRunning() { running = !running; if (running) work() }
-  function again() { pages[at].state = 'waiting'; rev++; running = true; work() }
+  function again() { pages[at].state = 'waiting'; rev++; running = true; go() }
 
   // -- the pages -------------------------------------------------------------------------------------
 
@@ -88,7 +113,7 @@
     const first = pages.length
     pages = [...pages, ...found.map(p => ({ units: [], ...p, state: p.units ? 'done' : 'waiting', past: [], areas: [], width: 0, height: 0 }))]
     await tick(); await show(first)
-    if (stored) { if (ready) work(); else start() }
+    go()
   }
   async function open(files) {
     if (!files.length || opening) return
@@ -323,7 +348,7 @@
       const { bookZip } = await import('../lib/cutter/export.js')
       commit()
       const upTo = edits
-      const blob = await bookZip(pages, { rtl, model: engine === 'off' ? null : VERSION, onprogress: (done, total) => zipping = { done, total } })
+      const blob = await bookZip(pages, { rtl, model: pages.some(p => p.found) ? VERSION : null, onprogress: (done, total) => zipping = { done, total } })
       const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'crops.zip' })
       link.click()
       setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
@@ -350,7 +375,7 @@
 
   onMount(() => {
     able = supported(); doubtful = short()
-    if (able) installed().catch(() => false).then(found => { stored = found; if (found && pages.length) start() })
+    if (able) installed().catch(() => false).then(found => { stored = found; go() })
     return () => { gone = true; aborter?.abort(); stop(); closeBooks() }
   })
   const chooseFiles = event => { const files = [...event.currentTarget.files]; event.currentTarget.value = ''; open(files) }
@@ -390,7 +415,7 @@
   {:else if engine === 'loading'}<p class="note" role="status">{t('cutter.model.starting')}</p>
   {:else if engineFailed}<p class="fault" role="alert">{t('cutter.model.stopped')}</p><button type="button" class="ga-button" onclick={start}>{t('common.retry')}</button>
   {:else if ready && waiting}
-    <progress max={pages.length} value={pages.length - waiting} aria-label={t('cutter.pages')}></progress>
+    <progress max={pages.length} value={pages.length - waiting} aria-label={t('cutter.cutting')}></progress>
     <span class="count">{t('cutter.progress', { done: formatNumber(pages.length - waiting), total: formatNumber(pages.length) })}</span>
     <button type="button" class="ga-button" onclick={toggleRunning}>{running ? t('cutter.pause') : t('cutter.resume')}</button>
     {#if engine === 'wasm'}<p class="note">{t('cutter.slow')}</p>{/if}
@@ -447,7 +472,7 @@
         <ul>
           {#each pages as p, n (p)}
             <li><button type="button" class:current={n === going} aria-current={n === going ? 'page' : undefined} onclick={() => show(n)}>
-              <span class="name">{p.source.split('/').pop()}{numbered(p, n) ? ` · ${formatNumber(p.number)}` : ''}</span><small>{(rev, p.state === 'cutting' ? '…' : p.state === 'failed' ? '!' : p.units.length ? formatNumber(p.units.length) : '')}</small>
+              <span class="name">{p.source.split('/').pop()}{numbered(p, n) ? ` · ${formatNumber(p.number)}` : ''}</span>{#if (rev, p.state === 'cutting' || p.state === 'failed')}<small aria-hidden="true">{p.state === 'failed' ? '!' : '…'}</small><span class="visually-hidden">{t(p.state === 'failed' ? 'cutter.failed' : 'cutter.cutting')}</span>{:else}<small>{p.units.length ? formatNumber(p.units.length) : ''}</small>{/if}
             </button></li>
           {/each}
         </ul>
@@ -595,7 +620,7 @@
     .side > .credit,.side .credits{grid-column:1/-1}
     .side{padding-bottom:16px}
     .pages{align-items:stretch}
-    .pages ul{padding-right:12px;mask-image:linear-gradient(to left,transparent,#000 28px);mask-origin:border-box}
+    .pages ul{padding-right:28px;mask-image:linear-gradient(to left,transparent,#000 28px);mask-origin:border-box}
     .line{flex-direction:column;align-items:stretch;gap:12px;padding:12px}
     .tiles{flex:none;gap:4px}
     .tools{position:sticky;bottom:0;z-index:2;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px -16px 0;padding:8px 16px calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--paper)}

@@ -1,6 +1,6 @@
 // The cutter's models, kept in this browser: downloaded only when the reader asks, each file checked against its
 // digest, and a file that has arrived is not fetched again when a later one fails.
-const CACHE = 'glyph-atlas-cutter'
+export const CACHE = 'glyph-atlas-cutter'
 export const VERSION = '63c2fa29058f45d4'
 const FILES = `/atlas/similar/files/cutter/${VERSION}/`
 const RUNTIME = `/atlas/similar/files/runtime/onnxruntime-web-${__ORT_VERSION__}/ort-wasm-simd-threaded.asyncify.wasm`
@@ -58,6 +58,7 @@ export async function download(onprogress, signal) {
       }
       const bytes = await new Blob(parts).arrayBuffer()
       if (hex(await crypto.subtle.digest('SHA-256', bytes)) !== file.sha256) throw new Error(`${file.name} did not arrive intact`)
+      signal?.throwIfAborted()
       await cache.put(file.url, new Response(bytes))
     }
     before += file.bytes

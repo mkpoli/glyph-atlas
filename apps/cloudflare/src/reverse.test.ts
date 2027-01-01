@@ -45,7 +45,7 @@ function environment(matches: Record<string, [string, number][]>, asked: any[] =
   return {
     SIMILAR_INDEX_NAME: pointer.index,
     MEDIA: bucket({ 'reverse/model.json': JSON.stringify(model), [`reverse/index/${pointer.index}.json`]: JSON.stringify(pointer),
-      'reverse/models/0123456789abcdef/classifier.onnx': 'onnx bytes' }),
+      'reverse/models/0123456789abcdef/classifier.onnx': 'onnx bytes', 'reverse/cutter/0123456789abcdef/detector.onnx': 'cutter bytes' }),
     SIMILAR_INDEX: {
       async query(vector: number[], options: any) {
         asked.push({ vector, options });
@@ -77,6 +77,8 @@ describe('image search', () => {
     expect(await modelFile(env, 'model.json')).toBeNull();
     expect(await modelFile(env, '../similar/current.json')).toBeNull();
     expect(await modelFile(env, 'models/0123456789abcdef/other.bin')).toBeNull();
+    expect(await (await modelFile(env, 'cutter/0123456789abcdef/detector.onnx'))!.text()).toBe('cutter bytes');
+    expect(await modelFile(env, 'cutter/0123456789abcdef/frame.json')).toBeNull();
   });
 
   it('searches every crop and each candidate’s crops, and leaves out crops the site no longer holds', async () => {

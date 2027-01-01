@@ -4,13 +4,14 @@ import * as ort from 'onnxruntime-web/webgpu'
 import init, { Page } from './glyph_cutter.js'
 import cutterUrl from './glyph_cutter_bg.wasm?url'
 import frame from './frame.json?raw'
+import { CACHE } from './models.js'
 
 let cutter = null, ready = null
 
 const start = () => cutter ??= init({ module_or_path: cutterUrl }).catch(error => { cutter = null; throw error })
 
 const bytesOf = async url => {
-  const kept = await caches.match(url)
+  const kept = await (await caches.open(CACHE)).match(url)
   if (!kept) throw new Error(`${url} is not in this browser`)
   return kept.arrayBuffer()
 }
@@ -37,7 +38,7 @@ async function load({ files }) {
 /** A function the Rust code calls to run `session` on `count` inputs of `shape`. */
 const runner = (session, shape, names) => async (input, count) => {
   const output = await session.run({ [session.inputNames[0]]: new ort.Tensor('float32', input, [count, ...shape]) }, names)
-  return Promise.all(names.map(async name => ({ name, dims: [...output[name].dims], data: await output[name].getData() })))
+  return Promise.all(names.map(async name => ({ name, dims: [...output[name].dims], data: await output[name].getData(true) })))
 }
 
 /** The pixels of a page, without colour conversion, so that every browser cuts the same values. */
