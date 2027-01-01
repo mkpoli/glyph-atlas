@@ -350,6 +350,7 @@
   "chips.formsSort.label": "字形 整列",
   "chips.formsSort.structure": "構形順",
   "chips.glyphs": "用例",
+  "chips.glyphsChecked.other": "字形 {count}個 (確認됨 {checked})",
   "chips.grapheme": "字素",
   "chips.includeVariants": "異體字도 包含",
   "chips.jibo": "字母",

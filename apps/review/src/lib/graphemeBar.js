@@ -45,6 +45,7 @@ export function graphemeChips(found, figures, focal = []) {
     of: null,
     ...(form.count != null ? { count: form.count } : {}),
     ...(form.corpus_count != null ? { corpus_count: form.corpus_count } : {}),
+    ...(form.checked_count != null ? { checked_count: form.checked_count } : {}),
   })
   const seen = new Set()
   const chips = [

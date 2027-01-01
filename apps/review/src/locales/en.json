@@ -358,6 +358,8 @@
   "chips.formsSort.label": "Sort forms",
   "chips.formsSort.structure": "By structure",
   "chips.glyphs": "Glyphs",
+  "chips.glyphsChecked.one": "{checked} checked of {count} glyph",
+  "chips.glyphsChecked.other": "{checked} checked of {count} glyphs",
   "chips.grapheme": "Grapheme",
   "chips.includeVariants": "Include variants",
   "chips.jibo": "Jibo",

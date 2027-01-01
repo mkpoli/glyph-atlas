@@ -351,6 +351,7 @@
   "chips.formsSort.label": "字體ノ順",
   "chips.formsSort.structure": "構形順",
   "chips.glyphs": "字形",
+  "chips.glyphsChecked.other": "字形{count}（確認濟{checked}）",
   "chips.grapheme": "字種",
   "chips.includeVariants": "異體字ヲモ含ム",
   "chips.jibo": "字母",
