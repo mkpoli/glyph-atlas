@@ -139,13 +139,17 @@ jobs:
           restore-keys: dataset-export-
 
       - name: Export dataset
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
         run: |
           cargo run --release --locked --manifest-path tools/dataset-export/Cargo.toml -- \
-            "$SCRIPT" "${{ steps.meta.outputs.version }}" out/datasets
+            "$SCRIPT" "$VERSION" out/datasets
 
       - name: Publish dataset
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          args=("out/datasets/${SCRIPT}/${{ steps.meta.outputs.version }}")
+          args=("out/datasets/${SCRIPT}/${VERSION}")
           [ "$PUBLISH_R2" = "true" ] && args+=(--r2)
           [ "$PUBLISH_HF" = "true" ] && args+=(--hf)
           [ "$PUBLISH_KAGGLE" = "true" ] && args+=(--kaggle)
@@ -155,8 +159,10 @@ jobs:
 
       - name: Summarize
         if: ${{ !cancelled() }}
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          manifest="out/datasets/${SCRIPT}/${{ steps.meta.outputs.version }}/manifest.json"
+          manifest="out/datasets/${SCRIPT}/${VERSION}/manifest.json"
           [ -f "$manifest" ] || exit 0
           python3 - "$manifest" <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json, sys
