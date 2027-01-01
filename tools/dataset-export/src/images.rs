@@ -9,8 +9,10 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// Two images nearer than this are read together: a request costs about as much as this many bytes.
-const GAP: u64 = 128 << 10;
+/// Two images nearer than this are read together. For Kana, 64 KB reads 3 GB in 199,000 requests and 128 KB reads 7.7 GB in 151,000.
+const GAP: u64 = 64 << 10;
+/// No more than this is read together, so that one slow answer holds up little.
+const SPAN: u64 = 4 << 20;
 
 type Spot = (String, u64, u64);
 
@@ -36,7 +38,7 @@ fn spans(mut places: Vec<(u64, u64)>) -> Vec<(u64, u64)> {
     let mut out: Vec<(u64, u64)> = Vec::new();
     for (start, size) in places {
         match out.last_mut() {
-            Some(last) if start <= last.1 + GAP => last.1 = last.1.max(start + size),
+            Some(last) if start < last.1 || (start <= last.1 + GAP && start + size <= last.0 + SPAN) => last.1 = last.1.max(start + size),
             _ => out.push((start, start + size)),
         }
     }
@@ -137,6 +139,7 @@ mod tests {
     fn near_images_are_read_together_and_far_ones_apart() {
         assert_eq!(spans(vec![(1000 + GAP, 10), (0, 1000), (3 * GAP, 5)]), [(0, 1010 + GAP), (3 * GAP, 3 * GAP + 5)]);
         assert_eq!(spans(vec![(0, 100), (10, 5)]), [(0, 100)]);
+        assert_eq!(spans(vec![(0, SPAN), (SPAN, 10), (SPAN + 5, 10)]), [(0, SPAN), (SPAN, SPAN + 15)]);
     }
 
     #[test]
