@@ -11,3 +11,5 @@
 # An isolated page (/cutter) may only start a worker whose own file says the same.
 /_app/immutable/workers/*
   Cross-Origin-Embedder-Policy: credentialless
+/_app/immutable/assets/pdf.worker*
+  Cross-Origin-Embedder-Policy: credentialless

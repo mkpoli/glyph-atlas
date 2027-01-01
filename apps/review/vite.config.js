@@ -161,11 +161,12 @@ function han2idsDevAssets() {
 
 // The cutter's models, served in development from the local folder `CUTTER_MODELS_DIR`. The live site serves them
 // from its bucket. Worker files carry the header that `_headers` gives them there.
+const WORKER_FILE = /^\/_app\/immutable\/(workers\/|assets\/pdf\.worker)|\/src\/lib\/.*worker\.js$|\/node_modules\/.*(pdf\.worker|onnxruntime)/i
 function cutterDevAssets() {
   const folder = process.env.CUTTER_MODELS_DIR
   const attach = server => {
     server.middlewares.use((request, response, next) => {
-      if (/worker|onnxruntime/.test(request.url ?? '')) response.setHeader('cross-origin-embedder-policy', 'credentialless')
+      if (WORKER_FILE.test((request.url ?? '').split('?')[0])) response.setHeader('cross-origin-embedder-policy', 'credentialless')
       next()
     })
     if (folder) server.middlewares.use('/atlas/similar/files/cutter', (request, response, next) => {
