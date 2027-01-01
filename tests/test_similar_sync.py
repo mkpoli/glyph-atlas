@@ -91,6 +91,14 @@ def test_encode_bin_shard_writes_the_format_neighbour_by_neighbour():
         assert similar_sync.encode_bin_shard(crops, *lists, k=k) == _plain_shard(entries, k)
 
 
+def test_encode_bin_shard_refuses_a_list_longer_than_a_byte_can_count():
+    lists = np.arange(1, 257, dtype=np.uint64)[None], np.full((1, 256), 500, dtype=np.int16)
+    with pytest.raises(ValueError, match="longer than the format"):
+        similar_sync.encode_bin_shard(np.array([1]), lists, lists, k=256)
+    shard = similar_sync.encode_bin_shard(np.array([1]), lists, lists, k=255)
+    assert shard[28:30] == b"\xff\xff"  # after the header, one crop id and two offsets
+
+
 def test_encode_bin_shard_is_deterministic_and_preserves_53bit_ids():
     big_id = (1 << 52) + 42
     cid1 = (1 << 24) | 1

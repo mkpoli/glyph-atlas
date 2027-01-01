@@ -77,6 +77,8 @@ def encode_bin_shard(crops: np.ndarray, similar: tuple[np.ndarray, np.ndarray],
 
     offsets = np.zeros(count + 1, dtype=np.int64)
     np.cumsum(2 + lengths.sum(axis=1) * NEIGHBOUR.itemsize, out=offsets[1:])
+    if lengths.max(initial=0) > 0xFF or offsets[-1] > 0xFFFFFFFF:
+        raise ValueError("a list of neighbours, or the shard, is longer than the format can say")
     payload = np.empty(offsets[-1], dtype=np.uint8)
     is_length = np.zeros(offsets[-1], dtype=bool)
     for n in range(2):
