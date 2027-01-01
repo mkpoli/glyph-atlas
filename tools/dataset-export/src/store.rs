@@ -15,8 +15,10 @@ use std::time::{Duration, Instant};
 use tokio::sync::Semaphore;
 
 const ATTEMPTS: u32 = 6;
+/// Attempts at a part of a pack before another bucket is asked for it.
+const EARLY: u32 = 1;
 /// A request that receives nothing for this long, connecting included, is given up and made again.
-const SILENCE: Duration = Duration::from_secs(30);
+const SILENCE: Duration = Duration::from_secs(15);
 const UNSIGNED: &str = "UNSIGNED-PAYLOAD";
 
 fn hmac(key: &[u8], text: &str) -> Vec<u8> {
@@ -91,6 +93,7 @@ pub struct Files {
     http: Client,
     name: String,
     buckets: Vec<Bucket>,
+    scheme: &'static str,
     /// Which bucket held a pack, so later ranges of it ask that bucket alone.
     held_by: Mutex<HashMap<String, usize>>,
     at_once: Semaphore,
@@ -107,7 +110,7 @@ impl Files {
             .read_timeout(SILENCE)
             .pool_max_idle_per_host(at_once)
             .build()?;
-        Ok(Self { http, name, buckets, held_by: Mutex::default(), at_once: Semaphore::new(at_once), times: Mutex::default(), requests: 0.into(), bytes: 0.into() })
+        Ok(Self { http, name, buckets, scheme: "https", held_by: Mutex::default(), at_once: Semaphore::new(at_once), times: Mutex::default(), requests: 0.into(), bytes: 0.into() })
     }
 
     fn timed(&self, host: &str, took: Duration, repeated: bool) {
@@ -135,7 +138,20 @@ impl Files {
             if known.is_some_and(|k| k != index) {
                 continue;
             }
-            if let Some(body) = self.get_from(bucket, key, range).await? {
+            // Only packs are read in part, and a pack is the same wherever it is: when one bucket stalls, ask the others early.
+            let attempts = if range.is_some() && self.buckets.len() > 1 { EARLY } else { ATTEMPTS };
+            let body = match self.get_from(bucket, key, range, attempts).await {
+                Err(_) if attempts < ATTEMPTS => {
+                    for (_, other) in self.buckets.iter().enumerate().filter(|(other, _)| *other != index) {
+                        if let Ok(Some(body)) = self.get_from(other, key, range, EARLY).await {
+                            return Ok(Some(body));
+                        }
+                    }
+                    self.get_from(bucket, key, range, ATTEMPTS).await?
+                }
+                answer => answer?,
+            };
+            if let Some(body) = body {
                 if range.is_some() && known.is_none() {
                     self.held_by.lock().unwrap().insert(key.to_owned(), index);
                 }
@@ -145,12 +161,12 @@ impl Files {
         Ok(None)
     }
 
-    async fn get_from(&self, bucket: &Bucket, key: &str, range: Option<(u64, u64)>) -> Result<Option<Vec<u8>>> {
+    async fn get_from(&self, bucket: &Bucket, key: &str, range: Option<(u64, u64)>, attempts: u32) -> Result<Option<Vec<u8>>> {
         let path = format!("/{}/{key}", self.name);
-        let url = format!("https://{}{path}", bucket.host);
+        let url = format!("{}://{}{path}", self.scheme, bucket.host);
         let range_header = range.map(|(start, end)| format!("bytes={start}-{}", end - 1));
-        for attempt in 0..ATTEMPTS {
-            let last = attempt == ATTEMPTS - 1;
+        for attempt in 0..attempts {
+            let last = attempt == attempts - 1;
             let stamp = Utc::now().format("%Y%m%dT%H%M%SZ").to_string();
             let mut request = self
                 .http
@@ -186,12 +202,18 @@ impl Files {
                         _ => Ok(Some(body)),
                     };
                 }
-                Ok((status, ..)) if last || !retried(status) => bail!("{key} on {} answered {status}", bucket.host),
+                Ok((status, ..)) if last || !retried(status) => {
+                    eprintln!("{key} on {} answered {status} after {took:.1?}, attempt {} of {attempts}", bucket.host, attempt + 1);
+                    bail!("{key} on {} answered {status}", bucket.host)
+                }
                 Ok((status, wait, _)) => {
                     eprintln!("{key} on {} answered {status} after {took:.1?}, asking again", bucket.host);
                     pause(attempt, wait).await
                 }
-                Err(error) if last => return Err(error).with_context(|| format!("reading {key}")),
+                Err(error) if last => {
+                    eprintln!("{key} on {} failed after {took:.1?}, attempt {} of {attempts}", bucket.host, attempt + 1);
+                    return Err(error).with_context(|| format!("reading {key} on {}", bucket.host));
+                }
                 Err(error) => {
                     eprintln!("{key} on {} failed after {took:.1?}, asking again: {:#}", bucket.host, anyhow::Error::from(error));
                     pause(attempt, None).await
@@ -295,6 +317,39 @@ fn answered<T: DeserializeOwned>(body: &[u8]) -> Result<Vec<T>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A bucket on this machine: it sends half of the body and goes silent, or all of it.
+    async fn bucket(stalls: bool) -> (Bucket, std::sync::Arc<AtomicU64>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let (host, asked) = (listener.local_addr().unwrap().to_string(), std::sync::Arc::new(AtomicU64::new(0)));
+        let count = asked.clone();
+        tokio::spawn(async move {
+            loop {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                count.fetch_add(1, Ordering::Relaxed);
+                tokio::spawn(async move {
+                    let _ = socket.read(&mut [0; 4096]).await;
+                    let _ = socket.write_all(b"HTTP/1.1 206 Partial Content\r\nContent-Length: 4\r\n\r\nin").await;
+                    if stalls {
+                        tokio::time::sleep(Duration::from_secs(60)).await;
+                    }
+                    let _ = socket.write_all(b"k!").await;
+                });
+            }
+        });
+        (Bucket { host, region: "auto".into(), access_key: "a".into(), secret_key: "b".into() }, asked)
+    }
+
+    #[tokio::test]
+    async fn a_pack_that_stalls_in_one_bucket_is_read_from_the_other() {
+        let ((first, asked), (second, answered)) = (bucket(true).await, bucket(false).await);
+        let mut files = Files::new("atlas".into(), vec![first, second], 4).unwrap();
+        files.scheme = "http";
+        files.http = Client::builder().read_timeout(Duration::from_millis(200)).build().unwrap();
+        assert_eq!(files.get("packs/a.bin", Some((0, 4))).await.unwrap().unwrap(), b"ink!");
+        assert_eq!((asked.load(Ordering::Relaxed), answered.load(Ordering::Relaxed)), (1, 1));
+    }
 
     #[test]
     fn a_failed_query_is_not_an_empty_one() {
