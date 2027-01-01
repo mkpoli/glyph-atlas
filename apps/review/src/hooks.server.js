@@ -82,6 +82,11 @@ const PAGE_HEADERS = [
   ['strict-transport-security', 'max-age=31536000'], ['referrer-policy', 'strict-origin-when-cross-origin'],
 ]
 
+// The book cutter runs its models on several threads, which a browser allows an isolated page only. No other page is
+// isolated: there, a sign-in window or a picture from another site could stop working.
+const ISOLATED = /^\/cutter\/?$/
+const ISOLATION_HEADERS = [['cross-origin-opener-policy', 'same-origin'], ['cross-origin-embedder-policy', 'credentialless']]
+
 const moved = (status, location) => new Response(null, { status, headers: { location, vary: 'Accept-Language, Cookie' } })
 
 /** Ensure every 5xx response disables caching and carries a correlation reference header. */
@@ -137,6 +142,7 @@ export async function handle({ event, resolve }) {
       return finalizeServerError(response, event)
     }
     if (!response.headers.has('cache-control')) response.headers.set('cache-control', 'private, no-cache')
+    if (ISOLATED.test(strippedPath)) for (const [name, value] of ISOLATION_HEADERS) response.headers.set(name, value)
     for (const [name, value] of PAGE_HEADERS) if (!response.headers.has(name)) response.headers.set(name, value)
     if (edgeCache && cacheKey && isCacheableHtmlResponse(response)) {
       event.platform.ctx.waitUntil(edgeCache.put(cacheKey, toEdgeCachedResponse(response.clone(), htmlEdgeTtlSeconds(strippedPath))).catch(() => {}))

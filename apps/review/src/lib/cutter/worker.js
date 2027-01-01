@@ -32,7 +32,7 @@ async function load({ files }) {
     catch (error) { await detector.release(); throw error }
   }
   const models = gpu ? await both('webgpu').catch(() => both('wasm')) : await both('wasm')
-  return models
+  return { ...models, threads: ort.env.wasm.numThreads }
 }
 
 /** A function the Rust code calls to run `session` on `count` inputs of `shape`. */
@@ -57,7 +57,8 @@ const CLASSES = 3429, SIDE = 128
 const jobs = {
   async load(message) {
     ready ??= load(message).catch(error => { ready = null; throw error })
-    return { provider: (await ready).provider }
+    const { provider, threads } = await ready
+    return { provider, threads }
   },
   /** The text areas inside the page's frames, `[x, y, w, h]` each. No model is needed. */
   async areas({ bitmap }) {
@@ -93,7 +94,8 @@ const jobs = {
 
 // One job at a time: two pages at once would hold twice the memory.
 let last = Promise.resolve()
-self.onmessage = ({ data: { id, job, ...message } }) => {
+// Each further thread of ONNX Runtime starts from this same file under this name, and answers to it alone.
+if (!self.name.startsWith('em-pthread')) self.onmessage = ({ data: { id, job, ...message } }) => {
   last = last.then(async () => {
     try { self.postMessage({ id, value: await jobs[job](message) }) }
     catch (error) { self.postMessage({ id, error: error?.message || String(error) }) }
