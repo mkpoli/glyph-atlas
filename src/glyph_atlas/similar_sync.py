@@ -1107,8 +1107,8 @@ def update_neighbours(store: Path, *, k: int = NEIGHBOURS, block: int = 1024, ga
 
 
 def _read_rows(path: Path, dtype: type, nrows: int, k: int, wanted: int) -> np.ndarray:
-    """The neighbour array at `path`. Shards take their rows from all over it, so where a good part is
-    wanted it is read in one go; single reads from a cold disk take many times as long."""
+    """The neighbour array at `path`. Shards take their rows from all over it, so it is read whole where
+    a twentieth of its rows or more are wanted."""
     if wanted * 20 >= nrows:
         return np.fromfile(path, dtype=dtype, count=nrows * k).reshape(nrows, k)
     return np.memmap(path, dtype=dtype, mode="r", shape=(nrows, k))
