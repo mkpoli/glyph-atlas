@@ -60,6 +60,10 @@ fn is_version(version: &str) -> bool {
     dated && (bytes.len() == 10 || suffixed(&bytes[10..]))
 }
 
+fn too_many_missing(missing: u64, kept: u64) -> bool {
+    missing * MISSING > kept + missing
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let [script, version, out] = env::args().skip(1).collect::<Vec<_>>().try_into().ok().context("usage: dataset-export <script> <version> <output folder>")?;
@@ -81,7 +85,7 @@ async fn main() -> Result<()> {
         bail!("no eligible crops for {script}");
     }
     eprintln!("left out: {} withheld, {} flagged, {} unlabelled, {} by licence, {} missing", stats.withheld, stats.flagged, stats.unlabeled, stats.licence, stats.missing_bundle);
-    if stats.missing_bundle * MISSING > records.len() as u64 {
+    if too_many_missing(stats.missing_bundle, records.len() as u64) {
         bail!("{} of {} crops are missing from the files of their pages", stats.missing_bundle, records.len() as u64 + stats.missing_bundle);
     }
     eprintln!("{} records at {:.0?}", records.len(), begun.elapsed());
@@ -138,7 +142,14 @@ async fn main() -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::is_version;
+    use super::{is_version, too_many_missing};
+
+    #[test]
+    fn one_crop_in_200_may_be_missing_and_no_more() {
+        assert!(!too_many_missing(1, 199));
+        assert!(too_many_missing(1, 198));
+        assert!(!too_many_missing(0, 1));
+    }
 
     #[test]
     fn versions_are_dates_with_an_optional_suffix() {
