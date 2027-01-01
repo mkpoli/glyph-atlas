@@ -63,4 +63,10 @@ describe('IdsComposer and IdsParts reuse ids-input/svelte', () => {
     expect(src).toContain('<LibraryIdsParts')
     expect(src).toContain('--ids-accent: var(--accent)')
   })
+
+  test('idsAdapter wires icon (inline currentColor Drawing) instead of fixed-ink img drawing', () => {
+    const src = readFileSync(new URL('../src/lib/idsAdapter.js', import.meta.url), 'utf8')
+    expect(src).toContain('icon: sequence => drawPartIcon(sequence)')
+    expect(src).not.toContain('paintDrawing')
+  })
 })

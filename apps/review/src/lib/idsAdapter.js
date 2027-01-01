@@ -1,6 +1,6 @@
 // Shared ids-input adapter for the embedded IDS picker & parts palette.
 // Uses ids-input's full shipped tables lazily on first open, wired to Glyph Atlas's han-compose
-// painter so compound and unencoded components render crisply via IdsPartIcon.
+// painter so compound and unencoded components render as theme-aware inline SVG via IdsPartIcon.
 import { babelStoneAdapter } from 'ids-input/adapter'
 import ids from 'ids-input/data/babelstone-ids.tsv.gz?url'
 import projectIds from 'ids-input/data/ids-project.tsv.gz?url'
@@ -20,9 +20,33 @@ import sealAssociations from 'ids-input/data/seal-component-associations.json.gz
 import sketches from 'ids-input/data/sketch-parts.json.gz?url'
 import shuishu from 'ids-input/data/shuishu.json.gz?url'
 import jurchen from 'ids-input/data/jurchen.json.gz?url'
-import { paintDrawing } from './composer/paint.js'
 
 export { cachedIdsMessages, idsLocale, loadIdsMessages } from './idsLocale.js'
+
+let painterLoader = null
+const loadPainter = () => painterLoader ??= Promise.all([
+  import('./composer/config.js'),
+  import('./composer/parts.js'),
+]).then(([{ composerPainter }, { composerText }]) => ({ composerPainter, composerText }))
+  .catch(error => { painterLoader = null; throw error })
+
+const iconCache = new Map()
+async function drawPartIcon(sequence) {
+  if (typeof Worker === 'undefined' || !sequence) return null
+  if (iconCache.has(sequence)) return iconCache.get(sequence)
+  const pending = loadPainter()
+    .then(async ({ composerPainter, composerText }) => {
+      const normalized = await composerText(sequence)
+      if (!normalized) return null
+      const drawn = await composerPainter().paint(normalized)
+      return drawn?.d ? drawn : null
+    })
+    .catch(() => null)
+  iconCache.set(sequence, pending)
+  const result = await pending
+  if (!result) iconCache.delete(sequence)
+  return result
+}
 
 let sharedAdapter = null
 
@@ -51,7 +75,7 @@ export function getIdsAdapter() {
     })
     sharedAdapter = {
       ...base,
-      drawing: sequence => paintDrawing(sequence),
+      icon: sequence => drawPartIcon(sequence),
     }
   }
   return sharedAdapter
