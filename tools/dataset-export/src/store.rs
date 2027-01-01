@@ -26,8 +26,13 @@ fn retried(status: StatusCode) -> bool {
     status == StatusCode::TOO_MANY_REQUESTS || status.is_server_error()
 }
 
-async fn pause(attempt: u32) {
-    tokio::time::sleep(Duration::from_millis(500 << attempt)).await;
+/// Waits before the next attempt: as long as the server asks, up to its limit's five minutes, or a little longer each time.
+async fn pause(attempt: u32, asked: Option<u64>) {
+    tokio::time::sleep(asked.map_or(Duration::from_millis(500 << attempt), |seconds| Duration::from_secs(seconds.min(300)))).await;
+}
+
+fn asked_wait(headers: &reqwest::header::HeaderMap) -> Option<u64> {
+    headers.get("retry-after")?.to_str().ok()?.trim().parse().ok()
 }
 
 pub struct Bucket {
@@ -114,12 +119,12 @@ impl Files {
             self.requests.fetch_add(1, Ordering::Relaxed);
             let answer = async {
                 let response = request.send().await?;
-                let status = response.status();
-                Ok::<_, reqwest::Error>((status, response.bytes().await?))
+                let (status, wait) = (response.status(), asked_wait(response.headers()));
+                Ok::<_, reqwest::Error>((status, wait, response.bytes().await?))
             };
             match answer.await {
-                Ok((StatusCode::NOT_FOUND, _)) => return Ok(None),
-                Ok((status, body)) if status.is_success() => {
+                Ok((StatusCode::NOT_FOUND, ..)) => return Ok(None),
+                Ok((status, _, body)) if status.is_success() => {
                     self.bytes.fetch_add(body.len() as u64, Ordering::Relaxed);
                     let body = body.to_vec();
                     return match range {
@@ -131,9 +136,10 @@ impl Files {
                         _ => Ok(Some(body)),
                     };
                 }
-                Ok((status, _)) if last || !retried(status) => bail!("{key} on {} answered {status}", bucket.host),
+                Ok((status, ..)) if last || !retried(status) => bail!("{key} on {} answered {status}", bucket.host),
+                Ok((_, wait, _)) => pause(attempt, wait).await,
                 Err(error) if last => return Err(error).with_context(|| format!("reading {key}")),
-                _ => pause(attempt).await,
+                Err(_) => pause(attempt, None).await,
             }
         }
         unreachable!("the last attempt returns")
@@ -147,17 +153,18 @@ impl Files {
             self.requests.fetch_add(1, Ordering::Relaxed);
             let answer = async {
                 let response = self.http.get(url).send().await?;
-                let status = response.status();
-                Ok::<_, reqwest::Error>((status, response.bytes().await?))
+                let (status, wait) = (response.status(), asked_wait(response.headers()));
+                Ok::<_, reqwest::Error>((status, wait, response.bytes().await?))
             };
             match answer.await {
-                Ok((status, body)) if status.is_success() => {
+                Ok((status, _, body)) if status.is_success() => {
                     self.bytes.fetch_add(body.len() as u64, Ordering::Relaxed);
                     return Ok(body.to_vec());
                 }
-                Ok((status, _)) if last || !retried(status) => bail!("{url} answered {status}"),
+                Ok((status, ..)) if last || !retried(status) => bail!("{url} answered {status}"),
+                Ok((_, wait, _)) => pause(attempt, wait).await,
                 Err(error) if last => return Err(error).with_context(|| format!("reading {url}")),
-                _ => pause(attempt).await,
+                Err(_) => pause(attempt, None).await,
             }
         }
         unreachable!("the last attempt returns")
@@ -183,18 +190,19 @@ impl Database {
             let request = self.http.post(&self.url).bearer_auth(&self.token).header("content-type", "application/json").body(body.clone());
             let answer = async {
                 let response = request.send().await?;
-                let status = response.status();
-                Ok::<_, reqwest::Error>((status, response.bytes().await?))
+                let (status, wait) = (response.status(), asked_wait(response.headers()));
+                Ok::<_, reqwest::Error>((status, wait, response.bytes().await?))
             };
             match answer.await {
-                Ok((status, body)) if status.is_success() => {
+                Ok((status, _, body)) if status.is_success() => {
                     return answered(&body).with_context(|| format!("the answer to {sql}"));
                 }
-                Ok((status, body)) if last || !retried(status) => {
+                Ok((status, _, body)) if last || !retried(status) => {
                     bail!("D1 answered {status} to {sql}: {}", String::from_utf8_lossy(&body[..body.len().min(500)]))
                 }
+                Ok((_, wait, _)) => pause(attempt, wait).await,
                 Err(error) if last => return Err(error).context("asking D1"),
-                _ => pause(attempt).await,
+                Err(_) => pause(attempt, None).await,
             }
         }
         unreachable!("the last attempt returns")
