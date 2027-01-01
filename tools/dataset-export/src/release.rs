@@ -157,7 +157,6 @@ fn write_metadata(batches: Receiver<Arc<Batch>>, target: Arc<Target>) -> Result<
     let header: Vec<&str> = std::iter::once("file_name").chain(COLUMNS.iter().map(|c| c.0)).collect();
     let header = header.join("\t") + "\n";
     tsv.write_all(header.as_bytes())?;
-    content.update(header);
 
     let mut books: HashMap<Text, Book> = HashMap::new();
     let (mut states, mut chars) = (HashMap::<Text, u64>::new(), HashSet::new());
@@ -187,7 +186,7 @@ fn write_metadata(batches: Receiver<Arc<Batch>>, target: Arc<Target>) -> Result<
             line.push(b'\n');
             object.extend(b"}\n");
             tsv.write_all(&line)?;
-            content.update(&line);
+            content.update(&object);
             content.update(Sha256::digest(image));
             jsonl.write_all(&object)?;
 
@@ -543,20 +542,21 @@ mod tests {
         }
     }
 
-    /// A release of two crops in two shards, with `second` as the image of the second.
-    fn release(name: &str, second: &[u8]) -> (PathBuf, Value) {
+    /// A release of two crops in two shards, with `second` as the image of the second and `line` as its line.
+    fn release(name: &str, second: &[u8], line: Option<&str>) -> (PathBuf, Value) {
         let folder = std::env::temp_dir().join(format!("dataset-export-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         let target = Target { script: "tangut".into(), version: "2026-12-25".into(), origin: "https://example.test".into(), folder: folder.clone(), shard_rows: 1, total: 2 };
         let writer = Writer::start(target).unwrap();
-        assert!(writer.write(Batch { records: vec![record("1", "𗠜"), record("2", "𗃛")], images: vec![b"first".to_vec(), second.to_vec()] }));
+        let last = Record { line_id: line.map(Into::into), ..record("2", "𗃛") };
+        assert!(writer.write(Batch { records: vec![record("1", "𗠜"), last], images: vec![b"first".to_vec(), second.to_vec()] }));
         let manifest = writer.finish(&Stats::default(), [2, 0, 0]).unwrap();
         (folder, manifest)
     }
 
     #[test]
     fn a_release_holds_every_image_twice_and_its_rows() {
-        let (folder, manifest) = release("whole", b"second");
+        let (folder, manifest) = release("whole", b"second", None);
         assert_eq!(manifest["counts"]["crops"], 2);
         let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(File::open(folder.join("tangut-2026-12-25.tar.gz")).unwrap()));
         let mut held = HashMap::new();
@@ -570,25 +570,30 @@ mod tests {
         assert_eq!(held["metadata.jsonl"].iter().filter(|b| **b == b'\n').count(), 2);
         assert_eq!(held.len(), 7);
 
-        let shard = File::open(folder.join("data/train-00001-of-00002.parquet")).unwrap();
-        let reader = parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder::try_new(shard).unwrap();
-        let pixels = reader.metadata().row_group(0).column(0).clone();
-        assert_eq!((pixels.compression(), pixels.dictionary_page_offset()), (Codec::UNCOMPRESSED, None));
-        let rows = reader.build().unwrap().next().unwrap().unwrap();
-        let image = rows.column(0).as_any().downcast_ref::<StructArray>().unwrap();
-        assert_eq!(image.column(0).as_any().downcast_ref::<arrow_array::BinaryArray>().unwrap().value(0), b"second");
+        for (shard, pixels) in [(0, &b"first"[..]), (1, &b"second"[..])] {
+            let shard = File::open(folder.join(format!("data/train-0000{shard}-of-00002.parquet"))).unwrap();
+            let reader = parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder::try_new(shard).unwrap();
+            let columns = reader.metadata().row_group(0).columns().to_vec();
+            assert_eq!((columns[0].compression(), columns[0].dictionary_page_offset()), (Codec::UNCOMPRESSED, None));
+            assert!(columns[1..].iter().all(|c| matches!(c.compression(), Codec::ZSTD(_))));
+            let rows = reader.build().unwrap().next().unwrap().unwrap();
+            let image = rows.column(0).as_any().downcast_ref::<StructArray>().unwrap();
+            assert_eq!(image.column(0).as_any().downcast_ref::<arrow_array::BinaryArray>().unwrap().value(0), pixels);
+        }
         std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
-    fn a_new_image_under_the_same_row_is_new_content() {
-        let hash = |name: &str, image: &[u8]| {
-            let (folder, manifest) = release(name, image);
+    fn a_new_image_or_a_new_value_is_new_content() {
+        let hash = |name: &str, image: &[u8], line: Option<&str>| {
+            let (folder, manifest) = release(name, image, line);
             std::fs::remove_dir_all(folder).unwrap();
             manifest["content_sha256"].as_str().unwrap().to_owned()
         };
-        assert_eq!(hash("same-a", b"second"), hash("same-b", b"second"));
-        assert_ne!(hash("same-c", b"second"), hash("other", b"redrawn"));
+        let first = hash("first", b"second", None);
+        assert_eq!(first, hash("same", b"second", None));
+        assert_ne!(first, hash("image", b"redrawn", None));
+        assert_ne!(first, hash("empty", b"second", Some("")));
     }
 
     #[test]
