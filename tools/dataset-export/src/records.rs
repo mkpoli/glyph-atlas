@@ -188,6 +188,7 @@ fn given(text: Option<String>) -> Option<String> {
     text.filter(|t| !t.is_empty())
 }
 
+/// The crops of a script; kind 2 is a candidate, which the site lists nowhere.
 async fn crops_between(db: &Database, category: i64, mut after: i64, last: i64) -> Result<Vec<CropRow>> {
     let mut rows = Vec::new();
     loop {
@@ -196,7 +197,7 @@ async fn crops_between(db: &Database, category: i64, mut after: i64, last: i64) 
                 "SELECT c.id, c.book, g.text AS char_text, c.production, c.state, c.quiz, c.year, c.cut, \
                  c.bbox_run, c.grapheme_run, c.form_run, c.style_run \
                  FROM crops c LEFT JOIN graphemes g ON g.id = c.char \
-                 WHERE c.category = ? AND c.id > ? AND c.id <= ? ORDER BY c.id LIMIT ?",
+                 WHERE c.category = ? AND c.kind < 2 AND c.id > ? AND c.id <= ? ORDER BY c.id LIMIT ?",
                 json!([category, after, last, ROWS]),
             )
             .await?;
