@@ -1,14 +1,17 @@
 <script>
   // Adds a form to a component's list for every reader: a + that opens a field taking a character or a
-  // description, and the reader's own added forms, each with a button that takes it away.
+  // description, and the reader's own added forms, each with a button that takes it away. Where the
+  // part holds other components, the field is headed by a choice of which of them the form is for.
   import { t } from '../lib/i18n.svelte.js'
   import { isSequence, isComponent, leaves, parse, unalias, write } from '../lib/ids.js'
   import { normaliseParts } from '../../../cloudflare/src/customParts.ts'
   import { addedFormsOf, setAddedForm } from '../lib/addedForms.svelte.js'
   import { useSession } from '../lib/session.svelte.js'
   import ScriptText from './ScriptText.svelte'
-  let { base, disabled = false } = $props()
+  let { bases, disabled = false } = $props()
   const uid = $props.id(), session = useSession()
+  let chosen = $state(null)
+  const base = $derived(bases.includes(chosen) ? chosen : bases[0])
   let open = $state(false), value = $state(''), busy = $state(false), failed = $state(false), field = $state(null), toggle = $state(null)
   const account = $derived(Boolean(session?.state.user && !session.state.user.anonymous))
   const mine = $derived(addedFormsOf(base).filter(form => form.mine && form.base === base))
@@ -28,6 +31,7 @@
     catch (error) { if (error.status === 401) session?.signIn(); failed = true }
     finally { busy = false }
   }
+  function pick(part) { chosen = part; failed = false; field?.focus() }
   function key(event) {
     event.stopPropagation()
     if (event.key === 'Escape') { event.preventDefault(); close() }
@@ -41,6 +45,14 @@
     <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2v8M2 6h8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
   </button>
   {#if open}
+    {#if bases.length > 1}
+      <div class="add-bases" role="group" aria-label={t('form.ids.slot')}>
+        {#each bases as part (part)}
+          <button type="button" class="add-base" disabled={disabled || busy} aria-pressed={part === base} aria-label={t('form.ids.added.add', { part })} title={t('form.ids.added.add', { part })}
+            onclick={() => pick(part)}><ScriptText text={part} script="han" titled={false} /></button>
+        {/each}
+      </div>
+    {/if}
     <div class="add-row">
       <input id={`${uid}-form`} bind:this={field} bind:value lang="ja" spellcheck="false" autocomplete="off" enterkeyhint="done" disabled={disabled || busy}
         aria-label={t('form.ids.added.field')} placeholder={t('form.ids.added.field')} aria-invalid={Boolean(value.trim() && !form)} onkeydown={key} />
@@ -69,6 +81,9 @@
   .add-toggle{display:grid;place-items:center;width:32px;height:32px;padding:0;color:var(--muted)}
   .add-toggle[aria-expanded="true"]{color:var(--accent);border-color:var(--accent)}
   .add-toggle svg{width:14px;height:14px}
+  .add-bases{display:flex;flex-wrap:wrap;gap:6px}
+  .add-base{display:grid;place-items:center;min-width:36px;min-height:36px;padding:2px 6px;font-size:20px;line-height:1.1}
+  .add-base[aria-pressed="true"]{border-color:var(--accent);background:var(--surface-selected)}
   .add-row{display:flex;align-items:center;gap:6px;max-width:420px}
   .add-row input{flex:1;min-width:0;min-height:38px;padding:5px 8px;font-size:14px}
   .add-row input:not(:placeholder-shown){font-size:18px;font-family:var(--ids-font)}

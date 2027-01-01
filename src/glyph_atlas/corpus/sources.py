@@ -153,6 +153,7 @@ UNIT_ID_PREFIXES = {
     "lk-goryeo:": "longkan-goryeo",
     "lk-koten:": "longkan-koten",
     "lk-nlk:": "longkan-nlk",
+    "lk-cnts:": "longkan-cnts",
     "lk-shanghai:": "longkan-shanghai",
     "lk-npm:": "longkan-npm",
     "yp-yuan:": "yupian-yuan",
@@ -275,6 +276,7 @@ ID_FAMILIES = {
     "longkan-goryeo": "longkan-goryeo",
     "longkan-koten": "longkan-koten",
     "longkan-nlk": "longkan-nlk",
+    "longkan-cnts": "longkan-cnts",
     "longkan-shanghai": "longkan-shanghai",
     "longkan-npm": "longkan-npm",
     "yupian-yuan": "yupian-yuan",
@@ -489,6 +491,12 @@ KNOWN: tuple[dict[str, Any], ...] = (
                 "廣韻 tables (scripts/cut_stream_headwords.py, keep-all-cuts).",
     },
     {
+        "name": "longkan-cnts",
+        "note": "(新修)龍龕手鑑（四部叢刊續編影印宋本，商務印書館 1934，三冊，韓國國立中央圖書館藏 CNTS-00047969657）headwords cut by their place on "
+                "the page and aligned against qingque-data's 龍龕手鏡 table. A label scoped to the grapheme names a printed form of that "
+                "character, or a match that is not certain.",
+    },
+    {
         "name": "longkan-nlk",
         "note": "(新修)龍龕手鑑（三冊，韓國國立中央圖書館藏 CNTS-00047969657）headwords aligned against qingque-data's 龍龕手鏡 table "
                 "(scripts/cut_table_headwords.py).",
@@ -540,7 +548,7 @@ KNOWN: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "yupian-songben",
-        "note": "大廣益會玉篇（覆宋本，三十卷七冊，Wikimedia Commons 玉篇卷一~卷三–玉篇卷二十六~卷三十）headwords aligned against HDIC's "
+        "note": "大廣益會玉篇（欽定四庫全書薈要本，摛藻堂寫本影印，三十卷七冊，Wikimedia Commons 玉篇卷一~卷三–玉篇卷二十六~卷三十）headwords aligned against HDIC's "
                 "Songben Yupian table (scripts/cut_stream_headwords.py --reader syp, keep-all-cuts).",
     },
     {
@@ -570,7 +578,7 @@ KNOWN: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "leipian-zhsy",
-        "note": "類篇（清初毛氏汲古閣影宋抄本，中國國家圖書館藏・中華再造善本影印 ZHSY100362）headwords aligned against "
+        "note": "類篇（清初毛氏汲古閣影宋抄本，上海圖書館藏・中華再造善本影印 ZHSY100362）headwords aligned against "
                 "Kanseki Repository KR1j0029 (scripts/cut_stream_headwords.py).",
     },
     {
@@ -763,7 +771,7 @@ KNOWN: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "ancientdoc-yijia",
-        "note": "AncientDoc古籍語料・醫家類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本10種：《思濟堂方書》《温疫方論》《丹方彙編》《醫門法律》等）"
+        "note": "AncientDoc古籍語料・醫家類（ByteDance/AncientDoc，CC0-1.0，刻本10種：《思濟堂方書》《温疫方論》《丹方彙編》《醫門法律》等）"
                 "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
     },
     {
@@ -778,32 +786,32 @@ KNOWN: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "ancientdoc-yishu",
-        "note": "AncientDoc古籍語料・藝術類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本9種：《畫禪室隨筆》《樂記》《書譜》《墨池編》等）"
+        "note": "AncientDoc古籍語料・藝術類（ByteDance/AncientDoc，CC0-1.0，刻本9種：《畫禪室隨筆》《樂記》《書譜》《墨池編》等）"
                 "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
     },
     {
         "name": "ancientdoc-zongji",
-        "note": "AncientDoc古籍語料・總集類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本10種：《批點明詩七言律》《唐詩紀事》《瀋國勉學書院集》《河嶽英靈集》等）"
+        "note": "AncientDoc古籍語料・總集類（ByteDance/AncientDoc，CC0-1.0，刻本10種：《批點明詩七言律》《唐詩紀事》《瀋國勉學書院集》《河嶽英靈集》等）"
                 "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
     },
     {
         "name": "ancientdoc-bieji",
-        "note": "AncientDoc古籍語料・別集類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本10種：《安陽集》《昌谷集-李賀》《晉王右軍集》《東坡全集》等）"
+        "note": "AncientDoc古籍語料・別集類（ByteDance/AncientDoc，CC0-1.0，刻本10種：《安陽集》《昌谷集-李賀》《晉王右軍集》《東坡全集》等）"
                 "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
     },
     {
         "name": "ancientdoc-bingjia",
-        "note": "AncientDoc古籍語料・兵家類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本10種：《兵法集要》《軍事布營法規》《戰守全書》《武經七書講義全彙合參》等）"
+        "note": "AncientDoc古籍語料・兵家類（ByteDance/AncientDoc，CC0-1.0，刻本6種、鈔本4種：《兵法集要》《軍事布營法規》《戰守全書》《武經七書講義全彙合參》等）"
                 "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
     },
     {
         "name": "ancientdoc-zajia",
-        "note": "AncientDoc古籍語料・雜家類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本10種：《同書》《徐氏筆精》《淮南子》《扉屑集》等）"
+        "note": "AncientDoc古籍語料・雜家類（ByteDance/AncientDoc，CC0-1.0，刻本10種：《同書》《徐氏筆精》《淮南子》《扉屑集》等）"
                 "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
     },
     {
         "name": "ancientdoc-zhuanji",
-        "note": "AncientDoc古籍語料・傳記類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本10種：《歷代小史》《晏子春秋》《杜甫-杜工部集》《說郛-續四六》等）"
+        "note": "AncientDoc古籍語料・傳記類（ByteDance/AncientDoc，CC0-1.0，刻本10種：《歷代小史》《晏子春秋》《杜甫-杜工部集》《說郛-續四六》等）"
                 "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
     },
     {
@@ -813,7 +821,7 @@ KNOWN: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "ancientdoc-pulu",
-        "note": "AncientDoc古籍語料・譜錄類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本10種：《文房十二友》《文房圖贊》《曹氏墨林》《方氏墨譜》等）"
+        "note": "AncientDoc古籍語料・譜錄類（ByteDance/AncientDoc，CC0-1.0，刻本10種：《文房十二友》《文房圖贊》《曹氏墨林》《方氏墨譜》等）"
                 "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
     },
     {
@@ -823,7 +831,7 @@ KNOWN: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "ancientdoc-tianwen",
-        "note": "AncientDoc古籍語料・天文算法類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本8種：《天文圖說》《靈臺儀象志》《乾坤正切序》《天文揭要》等）"
+        "note": "AncientDoc古籍語料・天文算法類（ByteDance/AncientDoc，CC0-1.0，刻本5種、活字本1種、鈔本2種：《天文圖說》《靈臺儀象志》《乾坤正切序》《天文揭要》等）"
                 "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
     },
     {
@@ -893,8 +901,7 @@ KNOWN: tuple[dict[str, Any], ...] = (
     {
         "name": "pianhai-npm-jin",
         "note": "泰和五音新改併類聚四聲篇（金崇慶間刊元修補本，十冊，國立故宮博物院藏 故善004077–004086）"
-                "headword boxes drawn by 玄晖allen (篇海金刊本原书与切框数据, 2026-12-22; revision 2026-12-23; scripts/ingest_pianhai_allen.py jin); "
-                "earlier cuts aligned against 《篇海字头索引》 keep their labels.",
+                "headword boxes drawn by 玄晖allen (篇海金刊本原书与切框数据, 2026-12-22; revision 2026-12-23; scripts/ingest_pianhai_allen.py jin).",
     },
     {
         "name": "pianhai-npm-chenghua",

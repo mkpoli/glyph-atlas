@@ -1,0 +1,27 @@
+id: chu-nom-moi-1932
+corpus: chu-nom-moi-1932
+prefix: cnm
+name: Chữ nôm mới（阮京周，南定，1932年）
+publisher: Imprimerie Mỹ-Thắng (Nam-Định)
+holder: Bibliothèque nationale de France
+kind: image-collection
+url: https://gallica.bnf.fr/ark:/12148/bpt6k4227903b
+licence: PD
+licence_evidence: https://gallica.bnf.fr/ark:/12148/bpt6k4227903b
+attribution: Nguyễn Kinh Chu (阮京周), Chữ nôm mới, Nam-Định, Imprimerie Mỹ-Thắng, 1932; Bibliothèque nationale de France.
+production: printed
+origin: vietnam
+genre:
+  - dictionary
+dating:
+  - literal: "1932"
+    start: 1932
+    end: 1932
+    kind: publication
+    evidence: Title page (Nam-Định, Imprimerie Mỹ-Thắng, 1932)
+access:
+  ark: ark:/12148/bpt6k4227903b
+notes:
+  - A primer of square characters composed for Vietnamese syllables from a consonant part, a vowel part and a tone mark; the tables and the eight verses of Kiều are cut, 452 characters.
+  - Characters are labelled with the structure they show, also where it looks like a Chinese character (⿰亻匕, read ba). 18 whose tone mark or parts are unclear carry no label.
+  - The author's dates are not recorded in the catalogues consulted.

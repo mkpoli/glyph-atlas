@@ -5,6 +5,7 @@
 // part runs, arithmetic composition, and IDS-to-character matching into `/layers/suggest`.
 import { arithmeticFormula, isArithmetic } from './hanArithmetic';
 import { idsCharacter } from './category';
+import { crossPairs, elementsOf, leavesOf, recombinations } from './recombine';
 
 export const HAN_INPUT_ORIGIN = 'https://han.mkpo.li';
 const TIMEOUT = 3000;
@@ -235,18 +236,55 @@ async function findMeaning(text: string): Promise<string[]> {
   return row ? [...row.split('\t')[1]] : [];
 }
 
-async function findPart(part: string): Promise<string[]> {
-  const body = await readGz(`p/${partBucket(part)}.gz`);
+type ShardBudget = { remaining: number };
+
+function readShard(path: string, shardCache?: Map<string, Promise<string>>, budget?: ShardBudget): Promise<string> {
+  if (shardCache) {
+    const cached = shardCache.get(path);
+    if (cached) return cached;
+  }
+  if (budget) {
+    if (budget.remaining <= 0) return Promise.resolve('');
+    budget.remaining -= 1;
+  }
+  const req = readGz(path);
+  shardCache?.set(path, req);
+  return req;
+}
+
+async function findPart(part: string, shardCache?: Map<string, Promise<string>>, budget?: ShardBudget): Promise<string[]> {
+  const body = await readShard(`p/${partBucket(part)}.gz`, shardCache, budget);
   if (!body) return [];
   const row = body.split('\n').find(line => line.startsWith(`${part}\t`));
   return row ? [...row.split('\t')[1]] : [];
 }
 
-async function findRun(run: string): Promise<string[]> {
-  const body = await readGz(`g/${runBucket(run)}.gz`);
-  if (!body) return [];
+async function readRun(run: string, shardCache?: Map<string, Promise<string>>, budget?: ShardBudget): Promise<{ chars: string[]; whole: { char: string; operator: string }[] }> {
+  const body = await readShard(`g/${runBucket(run)}.gz`, shardCache, budget);
+  if (!body) return { chars: [], whole: [] };
   const row = body.split('\n').find(line => line.startsWith(`${run}\t`));
-  return row ? [...row.split('\t')[1]] : [];
+  if (!row) return { chars: [], whole: [] };
+  const [, chars, whole = ''] = row.split('\t');
+  const pairs = [...whole];
+  const out: { char: string; operator: string }[] = [];
+  for (let at = 0; at + 1 < pairs.length; at += 2) out.push({ operator: pairs[at], char: pairs[at + 1] });
+  return { chars: [...chars], whole: out };
+}
+
+async function findRun(run: string): Promise<string[]> {
+  return (await readRun(run)).chars;
+}
+
+async function readDescriptions(char: string, shardCache?: Map<string, Promise<string>>, budget?: ShardBudget): Promise<string[]> {
+  const body = await readShard(`i/${partBucket(char)}.gz`, shardCache, budget);
+  if (!body) return [];
+  const out: string[] = [];
+  for (const line of body.split('\n')) {
+    if (!line.startsWith(char)) continue;
+    const [own, notation] = line.split('\t');
+    if (own === char && notation) out.push(notation);
+  }
+  return out;
 }
 
 async function matchParts(parts: string[], variants: Variants): Promise<string[]> {
@@ -254,7 +292,7 @@ async function matchParts(parts: string[], variants: Variants): Promise<string[]
   if (parts.length === 1) {
     const exact = await findPart(parts[0]);
     const altParts = (variants.component[parts[0]] ?? []).map(row => row.component);
-    const altLists = await Promise.all(altParts.map(findPart));
+    const altLists = await Promise.all(altParts.map(part => findPart(part)));
     return [...new Set([...exact, ...altLists.flat()])];
   }
   // Try ordered part runs (2–3 parts) with IWDS component-variant spellings first.
@@ -280,7 +318,7 @@ async function matchParts(parts: string[], variants: Variants): Promise<string[]
     const partSets = await Promise.all(uniqueParts.map(async part => {
       const exact = await findPart(part);
       const alts = (variants.component[part] ?? []).map(row => row.component);
-      const altLists = await Promise.all(alts.map(findPart));
+      const altLists = await Promise.all(alts.map(part => findPart(part)));
       return new Set([...exact, ...altLists.flat()]);
     }));
     chars = partSets.length ? [...partSets[0]].filter(ch => partSets.every(set => set.has(ch))) : [];
@@ -404,4 +442,98 @@ export async function hanInputComponentMatches(parts: string[], limit: number): 
   const matched = await matchParts(parts, variants);
   const rank = (char: string) => rows.get(char)?.rank ?? 1e10;
   return matched.sort((a, b) => rank(a) - rank(b)).slice(0, limit);
+}
+
+/** Above this many elements, triples are skipped to keep subrequests bounded. */
+const TRIPLE_ELEMENTS = 6;
+/** Shared cap on distinct shard fetches per recombination call to stay well within Worker subrequest limits. */
+const MAX_RECOMBINE_FETCHES = 36;
+const MAX_RECOMBINE_RUNS = 24;
+const MAX_CONTAINED_CHECKS = 24;
+
+export type RecombineHit = { char: string; ids: string };
+export type RecombinationResult = {
+  elements: string[];
+  recombined: RecombineHit[];
+  contained: RecombineHit[];
+  more: number;
+};
+
+/**
+ * Component recombination (部件重組) via han.mkpo.li's edge-cached static shards:
+ * splits 2–3 Han characters into their top-level IDS operands and recombines them across characters.
+ * E.g. `搖木` -> elements `['搖', '木', '扌', '䍃']` -> `榣 (⿰木䍃)`, `𢪮 (⿰扌木)`, …
+ */
+export async function hanInputRecombine(chars: string[], shown: Set<string>, limit: number): Promise<RecombinationResult | null> {
+  if (chars.length < 2 || chars.length > 3 || !chars.every(isHan) || limit <= 0) return null;
+  const shardCache = new Map<string, Promise<string>>();
+  const budget: ShardBudget = { remaining: MAX_RECOMBINE_FETCHES };
+  const [variants, rows, notations] = await Promise.all([
+    loadVariants(),
+    loadChars(),
+    Promise.all(chars.map(char => readDescriptions(char, shardCache, budget))),
+  ]);
+  const { elements, written } = elementsOf(chars, notations);
+  const tuples = [
+    ...recombinations(elements, written, chars, 2).flatMap(pair => spellings(pair, variants, 4)),
+    ...(elements.length <= TRIPLE_ELEMENTS ? recombinations(elements, written, chars, 3) : []),
+  ];
+  const runs = [...new Set(tuples.map(tuple => tuple.join('')))].slice(0, MAX_RECOMBINE_RUNS);
+  // A single stroke such as 乚 sits inside 几, 匕 and much else, so it counts only in a whole recombination.
+  const pairs = crossPairs(elements.filter(({ text }) => !/[\u31C0-\u31EF]/u.test(text) && (rows.get(text)?.strokes ?? 2) > 1));
+  const [found, holders] = await Promise.all([
+    Promise.all(runs.map(run => readRun(run, shardCache, budget))),
+    Promise.all([...new Set(pairs.flat())].map(async part => [part, new Set(await findPart(part, shardCache, budget))] as const))
+      .then(entries => new Map(entries)),
+  ]);
+  const recombined = new Map<string, string>();
+  runs.forEach((run, at) => {
+    for (const { char, operator } of found[at].whole) {
+      if (!chars.includes(char) && !shown.has(char) && !recombined.has(char)) recombined.set(char, operator + run);
+    }
+  });
+  const rank = (char: string) => rows.get(char)?.rank ?? 1e10;
+  const allRecombined = [...recombined]
+    .map(([char, ids]) => ({ char, ids }))
+    .sort((a, b) => rank(a.char) - rank(b.char));
+  const recombinedList = allRecombined.slice(0, limit);
+  let overflow = Math.max(0, allRecombined.length - recombinedList.length);
+
+  let containedList: RecombineHit[] = [];
+  if (pairs.length && (recombinedList.length < limit || overflow === 0)) {
+    const candidates = new Set<string>();
+    for (const [a, b] of pairs) {
+      const withB = holders.get(b) ?? new Set<string>();
+      for (const char of holders.get(a) ?? []) {
+        if (withB.has(char) && !chars.includes(char) && !recombined.has(char) && !shown.has(char)) candidates.add(char);
+      }
+    }
+    const rankedCandidates = [...candidates].sort((a, b) => rank(a) - rank(b)).slice(0, MAX_CONTAINED_CHECKS);
+    const notationCache = new Map<string, Promise<string[]>>();
+    const notationsOf = (char: string) => {
+      let known = notationCache.get(char);
+      if (!known) notationCache.set(char, known = readDescriptions(char, shardCache, budget));
+      return known;
+    };
+    const allContained = (await Promise.all(rankedCandidates.map(async char => {
+      const desc = await notationsOf(char);
+      // Evaluate each description individually so the displayed IDS actually supports the matched pair.
+      for (const notation of desc) {
+        const own = leavesOf(notation);
+        const near = new Set([...own, ...(await Promise.all(own.map(notationsOf))).flat().flatMap(leavesOf)]);
+        if (pairs.some(([a, b]) => near.has(a) && near.has(b))) return [{ char, ids: notation }];
+      }
+      return [];
+    }))).flat();
+    const room = Math.max(0, limit - recombinedList.length);
+    containedList = allContained.slice(0, room);
+    overflow += Math.max(0, allContained.length - containedList.length);
+  }
+
+  return {
+    elements: elements.map(element => element.text),
+    recombined: recombinedList,
+    contained: containedList,
+    more: overflow,
+  };
 }

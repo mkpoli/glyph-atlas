@@ -86,3 +86,17 @@ export function nestedFamilies(part, describe, familiesOf) {
   }
   return out
 }
+
+const STROKE = /^(?:[\u31C0-\u31EF一丨丶丿亅乀乁乙乚]|[\u{200CA}-\u{200D3}]|[\u{2010C}-\u{2010E}])$/u
+
+/**
+ * The components a form can be added to from `part`: itself, then those inside it at every depth in
+ * reading order, each once. A single stroke inside is left out.
+ * @param {any} part
+ * @param {(char: string) => any} describe
+ * @param {(part: any) => string} baseOf the component a part's forms are kept under, or '' for none
+ */
+export function formBases(part, describe, baseOf) {
+  const inside = nestedComponents(part, describe).map(item => baseOf(item.part)).filter(base => !STROKE.test(base))
+  return [...new Set([baseOf(part), ...inside])].filter(Boolean)
+}

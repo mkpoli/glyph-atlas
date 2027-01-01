@@ -133,9 +133,16 @@ def test_a_cache_without_provenance_is_refused(cache: Path) -> None:
         sweep_nms.provenance_of(cache)
 
 
+#: The trained detector, which git does not hold.
+BEST = ROOT / "models" / "detector" / "artifacts" / "best.pt"
+needs_best = pytest.mark.skipif(not BEST.exists(), reason=f"needs the detector checkpoint {BEST.relative_to(ROOT)}, which is not in git")
+VAL = ROOT / "work" / "detector" / "val.json"
+
+
+@needs_best
 def test_a_sweep_refuses_a_cache_from_another_checkpoint(cache: Path, tmp_path: Path) -> None:
     """The recorded checkpoint hash is compared against the file's, not taken on trust."""
-    measured = ROOT / "models" / "detector" / "artifacts" / "best.pt"
+    measured = BEST
     other = tmp_path / "other.bin"
     other.write_bytes(b"not the checkpoint")
     (cache / "provenance.json").write_text(json.dumps({
@@ -147,21 +154,23 @@ def test_a_sweep_refuses_a_cache_from_another_checkpoint(cache: Path, tmp_path: 
         sweep_nms.verify(measured, ["val"], cache)
 
 
+@needs_best
 def test_a_sweep_refuses_a_split_the_cache_does_not_hold(cache: Path) -> None:
     """A cache holding only `val` cannot answer a sweep that asks for `test` too."""
     (cache / "provenance.json").write_text(json.dumps({
         "checkpoint": "models/detector/artifacts/best.pt",
-        "checkpoint_sha256": sweep_nms.train.file_sha256(
-            ROOT / "models" / "detector" / "artifacts" / "best.pt"),
+        "checkpoint_sha256": sweep_nms.train.file_sha256(BEST),
         "splits": {"val": {"sha256": "0" * 64, "tiles": 1}},
     }) + "\n", encoding="utf-8")
     with pytest.raises(SystemExit, match="holds no test split"):
         sweep_nms.verify(None, ["test"], cache)
 
 
+@needs_best
+@pytest.mark.skipif(not VAL.exists(), reason=f"needs the detector split {VAL.relative_to(ROOT)}, which is not in git")
 def test_a_sweep_refuses_a_split_file_that_changed(cache: Path) -> None:
     """The split file's hash at dump time is compared with its hash now."""
-    measured = ROOT / "models" / "detector" / "artifacts" / "best.pt"
+    measured = BEST
     (cache / "provenance.json").write_text(json.dumps({
         "checkpoint": "models/detector/artifacts/best.pt",
         "checkpoint_sha256": sweep_nms.train.file_sha256(measured),

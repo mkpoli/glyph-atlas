@@ -5,7 +5,7 @@ import { gzipSync } from 'node:zlib';
 import { d1 } from './forms.test';
 import { bundleKey, cropId, publicId } from './atlas3';
 import { currentPointer } from './atlas3Answers';
-import { SHARDS, characterCounts, claimsVersion, cursorOf, familyClaims, filedCell, filedClaimsKept, filedClaimsQuery, filedCounts, galleryPage, rangeQuery, tallyQuery,
+import { SHARDS, characterCounts, claimsVersion, cursorOf, familyClaims, filedCell, filedClaimsKept, filedClaimsQuery, filedCounts, galleryPage, rangeQuery, stylesQuery, tallyQuery,
   type GalleryQuery } from './atlas3Gallery';
 
 const databases: Database[] = [];
@@ -92,6 +92,103 @@ describe('new-layout character galleries', () => {
     expect(() => rangeQuery({ kind: 0, segments: [], limit: 1 }, 'S', { by: 'char', key: 7 }, null, 0)).toThrow('Invalid limit.');
     await expect(page(env, { after: `3S0.993.${publicId(ids[1])}` })).rejects.toThrow('Invalid cursor.');
     expect(slots(await page(env, { limit: 3, after: `0S0.993.${publicId(ids[1])}` }))).toEqual([8, 7, 5]);
+  });
+
+  it('shuffle each style from the seed\'s point round, over every page size, each crop once', async () => {
+    const { db, env } = setup();
+    const at = new Map((db.query('SELECT id,style,shuffle FROM crops').all() as { id: number; style: number; shuffle: number }[]).map(r => [r.id, r]));
+    const plain = (await page(env, {})).ids;
+    const orders = new Set<string>();
+    for (const seed of [...at.values()].flatMap(r => [r.shuffle, r.shuffle + 1]).filter(Boolean)) {
+      const side = (id: number) => at.get(id)!.shuffle >= seed ? 0 : 1;
+      const wanted = [...plain].sort((a, b) => at.get(a)!.style - at.get(b)!.style || side(a) - side(b) || at.get(a)!.shuffle - at.get(b)!.shuffle || a - b);
+      orders.add(wanted.join());
+      for (const limit of [1, 2, 3, 20]) {
+        const seen: number[] = [];
+        let after: string | null = null;
+        // Only the first page is asked with the seed.
+        do {
+          const found: { ids: number[]; next: string | null } = await page(env, { limit, after, ...(after ? {} : { seed }) });
+          seen.push(...found.ids);
+          after = found.next;
+        } while (after);
+        expect(seen).toEqual(wanted);
+      }
+    }
+    expect(orders.size).toBeGreaterThan(1);
+    // A listing by year keeps its order.
+    expect(await page(env, { order: 'year', seed: 5 })).toEqual(await page(env, { order: 'year' }));
+  });
+
+  it('shuffle a year range in one sorted read, over every page size', async () => {
+    const { db, env } = setup();
+    const at = new Map((db.query('SELECT id,style,shuffle FROM crops').all() as { id: number; style: number; shuffle: number }[]).map(r => [r.id, r]));
+    const years = { from: 1700, to: 1799 }, plain = (await page(env, { years })).ids;
+    expect(plain.length).toBeGreaterThan(2);
+    for (const seed of plain.map(id => at.get(id)!.shuffle).filter(Boolean)) {
+      const side = (id: number) => at.get(id)!.shuffle >= seed ? 0 : 1;
+      const wanted = [...plain].sort((a, b) => at.get(a)!.style - at.get(b)!.style || side(a) - side(b) || at.get(a)!.shuffle - at.get(b)!.shuffle || a - b);
+      for (const limit of [1, 2, 20]) {
+        const seen: number[] = [];
+        let after: string | null = null;
+        do {
+          const found: { ids: number[]; next: string | null } = await page(env, { limit, after, years, ...(after ? {} : { seed }) });
+          seen.push(...found.ids);
+          after = found.next;
+        } while (after);
+        expect(seen).toEqual(wanted);
+      }
+    }
+    let statements = 0;
+    const counting = { ...env, ATLAS: { prepare: (sql: string) => env.ATLAS.prepare(sql), batch: (list: D1PreparedStatement[]) => { statements += list.length; return env.ATLAS.batch(list) } } } as unknown as Env;
+    await page(counting, { years, seed: 5 });
+    expect(statements).toBe(1);
+  });
+
+  it('read a shuffled family from the characters that hold a style alone, and find a style given since the counts', async () => {
+    const { db, env, ids } = setup();
+    let statements = 0;
+    const counting = { ...env, ATLAS: { prepare: (sql: string) => env.ATLAS.prepare(sql), batch: (list: D1PreparedStatement[]) => { statements += list.length; return env.ATLAS.batch(list) } } } as unknown as Env;
+    db.exec(`UPDATE crops SET style=6 WHERE id=${ids[4]}`);
+    const members = Array.from({ length: 128 }, (_, i) => 1000 + i);
+    const found = await galleryPage(counting, { kind: 0, limit: 60, seed: 5, segments: [[{ by: 'char', key: 7 }, ...members.flatMap(key => [{ by: 'char' as const, key }, { by: 'family' as const, key }])]] });
+    expect(found.ids).toContain(ids[4]);
+    expect([...found.ids].sort()).toEqual([...(await page(env, {})).ids].sort());
+    // Two for the styles held, then at most one for each style and side the one character holds.
+    expect(statements).toBeLessThanOrEqual(2 + 2 * 3);
+    // Characters whose crops are all dated add nothing to a list of the undated.
+    db.exec(`UPDATE crops SET year=1700 WHERE char=7`);
+    statements = 0;
+    expect((await galleryPage(counting, { kind: 0, limit: 60, seed: 5, years: 'undated', segments: [[{ by: 'char', key: 7 }]] })).ids).toEqual([]);
+    expect(statements).toBe(1);
+  });
+
+  it('keep a style group when shuffled', async () => {
+    const { env } = setup();
+    for (const group of ['cursive', 'unassessed', 'formal'] as const)
+      expect([...(await page(env, { group, seed: 5 })).ids].sort()).toEqual([...(await page(env, { group })).ids].sort());
+  });
+
+  it('read a shuffled page by seeking to the seed\'s point', () => {
+    const { db } = setup();
+    const after: [number, number, number] = [2, 9, cropId(1, 1)];
+    for (const [q, phase, index] of [[{}, 'S', 'crop_char'], [{ kind: 1 }, 'S', 'crop_char'], [{ withheld: true, years: 'undated' }, 'U', 'crop_undated']] as const)
+      for (const side of ['>=', '<'] as const) for (const from of [null, after]) {
+        const { sql, values } = rangeQuery({ kind: 0, segments: [], limit: 3, ...q } as GalleryQuery, phase, { by: 'char', key: 7 }, from, 4, { style: 2, from: 5, side })!;
+        const plan = (db.query(`EXPLAIN QUERY PLAN ${sql}`).all(...values) as { detail: string }[]).map(r => r.detail).join(' | ');
+        expect(plan).toContain(`COVERING INDEX ${index} (char=? AND kind=? AND style=? AND `);
+        expect(plan).toMatch(from ? /shuffle.*>/ : side === '<' ? /shuffle<\?/ : /shuffle>\?/);
+        expect(plan).not.toContain('TEMP B-TREE');
+      }
+    for (const [by, index] of [['char', 'crop_char'], ['family', 'crop_family']] as const) for (const kind of [0, 1] as const) {
+      const plan = (db.query(`EXPLAIN QUERY PLAN ${stylesQuery(by, kind)}`).all('[7]', 5, 5) as { detail: string }[]).map(r => r.detail).join(' | ');
+      expect(plan.match(new RegExp(`COVERING INDEX ${index} \\(${by}=\\? AND kind=\\? AND style`, 'g'))).toHaveLength(3);
+      expect(plan).not.toMatch(/SCAN crops|TEMP B-TREE/);
+    }
+    for (const [kind, index] of [[0, 'crop_undated'], [1, 'crop_undated_corpus']] as const) {
+      const plan = (db.query(`EXPLAIN QUERY PLAN ${stylesQuery('char', kind, true)}`).all('[7]', 5, 5) as { detail: string }[]).map(r => r.detail).join(' | ');
+      expect(plan.match(new RegExp(`COVERING INDEX ${index} \\(char=\\? AND kind=\\? AND style`, 'g'))).toHaveLength(3);
+    }
   });
 
   it('read every gallery query from a covering index', () => {

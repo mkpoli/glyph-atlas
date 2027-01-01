@@ -615,6 +615,8 @@ class Seen(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     id: str
+    #: The crop's revision when the round was dealt.
+    revision: int | None = Field(default=None, ge=0)
     image_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
     #: The crop image the round showed. `image_sha256` names the page for a crop drawn from its page,
     #: so this is what tells a re-cut crop from the one the reader saw.
@@ -1535,12 +1537,14 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
                 unit, current = one(crop.id)
             except HTTPException:
                 continue
-            # A crop that cannot be dealt any more, or that was re-cut or whose pixels changed since
+            # A crop that cannot be dealt any more, or that was re-cut, changed or whose pixels changed since
             # the round was drawn, was not seen as it stands; it is skipped rather than failing the
             # round. The image the round showed is what tells cuts of one page apart.
             if not eligible(unit) or repair_withheld(unit) or image_source(unit)[0].stem != crop.image_sha256:
                 continue
             if crop.image is not None and crop.image != crop_url(unit, current):
+                continue
+            if crop.revision is not None and crop.revision != current:
                 continue
             if shown(unit) not in members:
                 continue

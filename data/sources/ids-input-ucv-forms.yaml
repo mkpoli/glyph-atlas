@@ -13,6 +13,7 @@ access:
 format:
   forms: "data/vocab/han-component-ucv-forms.json, per-entry unifiable forms from ids-input's data/ucv.json and ucv-spellings.json (476 entries, 1,276 forms), excluding open-slot templates, IVS-only spellings, host-mismatched part glyphs, and partial-box positional fragments"
   outlines: "apps/review/src/lib/ucvOutlines.json.gz (393 referenced GlyphWiki outlines), merged into hostOutlines.json.gz"
+  spellings: "apps/review/src/lib/ucvSpellings.json, ids-input's data/ucv-spellings.json at commit 466da6058d7122de00442a4546e59610848ed187 (GlyphWiki name to registered variation sequence)"
   parts: "data/vocab/ucv-parts.tsv and apps/cloudflare/src/ucvPartsData.ts, built by scripts/build_ucv_parts_data.py"
 notes:
   - "glyph_atlas.ucv_forms applies Glyph Atlas's IRG UCV rules (depth-3 component expansion, level-2 unified character gating, own-shape and encoded-apart filtering, frame-based part swaps) over both han-component-ucv.tsv and these ids-input forms."

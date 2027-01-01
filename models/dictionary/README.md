@@ -120,6 +120,8 @@ Within a column, a weak gloss can cover part of one glyph or straddle two stacke
 
 A low-confidence left gloss on blank paper beside a printed right gloss immediately above a headword goes to `blank` review. The ink check leaves about one sixth of each side outside the core. An isolated stroke at the rim still counts, while ink from a neighboring character can extend over the crop boundary.
 
+A note with an odd number of characters leaves the last left cell unprinted, and the detector can still complete the pair. A left gloss with a joint score below 0.75, at the end of its lane and above a headword or the column's end, goes to `blank` review when the middle of the cell outside every other accepted cut is empty. A stroke, dot or group of specks darker than the paper's own grain keeps the cut active, as does a flat stroke under the box of the character above. Show-through, stains and red notes therefore leave some empty cells active.
+
 A straight rule on an otherwise empty gloss can trigger `blank` review anywhere on the page. It must span the full outer edge or continue alongside the crop. A padded frame corner needs a joint score below 0.65, evidence of both lines outside the crop and a detached, broken trace inside. Faint ink and broken rulings can still be ambiguous.
 
 ## Training

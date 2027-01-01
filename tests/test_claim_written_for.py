@@ -13,7 +13,8 @@ from glyph_atlas.review.store import Store
 
 UNIT = LINE + ":u0"
 GRAPHEME = "U+3042"
-FORM = "⿰木木"
+#: A description that spells no encoded character: one that does is kept as that character.
+FORM = "⿰木鬱"
 
 
 def form_of(client: TestClient, value: str = FORM) -> str:

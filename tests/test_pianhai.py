@@ -222,14 +222,13 @@ def test_ingest_neifu_keeps_every_cut_and_validates(tmp_path):
     assert m2["allen"]["correspondence"]["relation"] == "暂定丁亥删字"
 
 
-def test_ingest_jin_follows_revisions_and_keeps_published_crops(tmp_path):
+def test_ingest_jin_follows_revisions(tmp_path):
     import csv
     import json
 
     import pyarrow.parquet as pq
 
     from glyph_atlas import tables
-    from glyph_atlas.schema import Box, Unit
 
     mod = _load_ingest_allen()
     pdf_bytes, _jpeg, pdf_sha, jpeg_sha = _make_pdf_with_jpeg(400, 300)
@@ -270,22 +269,12 @@ def test_ingest_jin_follows_revisions_and_keeps_published_crops(tmp_path):
     write("later", "对应修订.csv", [{"操作": "新增对应", "对版": "金刊", "新丁亥字头ID": "c0002-01-01",
                                  "新对版字头ID": "j0041-05-02", "现对应": "字头对应", "丁亥条ID": "C2"}])
 
-    def published(name: str, x: int, y: int, side: int = 40) -> Unit:
-        return Unit(
-            id=f"ph-npm-jin:{name}:0", document_id="pianhai-npm-jin:2", page_id="pianhai-npm-jin:41",
-            box=Box(x=x, y=y, w=side, h=side), kind="char", role="headword", granularity="char", text_source="金",
-            unicode="U+91D1", classification="identified", script="han", style="unassessed", method="detect-align",
-            review="machine", active=True, meta={"label": "table headword"})
-
     def plan(src):
-        plan = mod._jin_plan(src, *(mod.PackageSource(p) for p in (revision, pairs, renumbering, later)))
-        plan.published = [published("r1", 12, 24), published("r2", 30, 95), published("r3", 20, 160, 20)]
-        return plan
+        return mod._jin_plan(src, *(mod.PackageSource(p) for p in (revision, pairs, renumbering, later)))
 
     out = tmp_path / "ds"
     report = mod.ingest_package(mod.JIN, package, out, make_plan=plan)
-    assert report["units"] == 4
-    assert report["published"] == {"redrawn": 2, "kept": 1}
+    assert report["units"] == 3
     assert report["correspondence_counts"] == {"字头对应": 3, "金刊暂单见": 0, "丁亥暂单见": 1}
     assert tables.Dataset(out).validate() == []
     page = pq.read_table(out / "pages.parquet").to_pylist()[0]
@@ -293,16 +282,12 @@ def test_ingest_jin_follows_revisions_and_keeps_published_crops(tmp_path):
 
     units = {u["id"].split(":")[1]: u for u in pq.read_table(out / "units.parquet").to_pylist()}
     meta = {name: json.loads(u["meta"]) for name, u in units.items()}
-    assert set(units) == {"r1", "r2", "r3", "allen-j0041-05-02"}
-    # The published crop on allen's first head keeps its id and label and takes the box.
-    assert (units["r1"]["box"]["x"], units["r1"]["box"]["y"], units["r1"]["text_source"]) == (10, 20, "金")
-    assert meta["r1"]["allen"]["correspondence"] == {
+    assert set(units) == {"allen-j0041-05-01", "allen-j0041-05-02", "allen-j0041-05-03"}
+    assert all(u["text_source"] is None for u in units.values())
+    assert meta["allen-j0041-05-01"]["allen"]["correspondence"] == {
         "relation": "字头对应", "check": "程序筛查", "chenghua_head": "c0001-01-04", "chenghua_entry": "C1",
         "neifu_head": "n0001-01-01a"}
-    assert (units["r2"]["box"]["y"], "allen" in meta["r2"]) == (95, False)
-    # A cut too tight around the glyph lies inside its head and grows to it.
-    assert (units["r3"]["box"]["y"], units["r3"]["box"]["h"], meta["r3"]["allen"]["head"]) == (150, 40, "j0041-05-03")
-    assert units["allen-j0041-05-02"]["text_source"] is None
+    assert (units["allen-j0041-05-03"]["box"]["y"], meta["allen-j0041-05-03"]["allen"]["head"]) == (150, "j0041-05-03")
     assert meta["allen-j0041-05-02"]["allen"]["correspondence"]["chenghua_head"] == "c0002-01-y0382"
 
 
@@ -595,3 +580,135 @@ def test_later_revisions_keep_unit_names_when_allen_renumbers(tmp_path):
     again = {book: tmp_path / "out24" / book for book in inputs}
     rep = mod.apply_later_revision(second, again, tmp_path / "again")
     assert all(not r["added_applied"] and not r["meta_applied"] for r in rep["books"].values())
+
+
+def _front_inputs(tmp_path, mod):
+    """A front-matter package of one head per printing, the printings' scans and their current datasets.
+
+    The 內府本 scan already holds a 日部 crop, at (200, 20, 260, 80).
+    """
+    import hashlib
+
+    from PIL import Image
+
+    from glyph_atlas import tables
+    from glyph_atlas.schema import Box, Document, Line, Page, Unit
+
+    def write_csv(path, rows):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("w", encoding="utf-8-sig", newline="") as handle:
+            writer = csv.DictWriter(handle, list(rows[0]))
+            writer.writeheader()
+            writer.writerows(rows)
+
+    package, scans, datasets = tmp_path / "front", tmp_path / "scans", {}
+    head = {"丁亥": ("c0028-12-01", "28", "1", "背篇列部"), "正德": ("z0019-12-01", "19", "1", "背篇列部"),
+            "内府": ("n0409-15-01", "409", "卷末夹叶", "背篇列部"), "金刊": ("j0002-16-01", "2", "卷前", "背篇列部")}
+    for edition in mod.FRONT_EDITIONS:
+        hid, number, volume, part = head[edition.short]
+        folder = scans / edition.scan_folder
+        if edition.short == "正德":
+            path = "原书/第一册/A0400019.jpg"
+            (folder / path).parent.mkdir(parents=True)
+            Image.new("RGB", (400, 300), "white").save(folder / path)
+            digest = hashlib.sha256((folder / path).read_bytes()).hexdigest()
+        else:
+            path = f"原书/{edition.copy}.pdf"
+            pdf, _, _, digest = _make_pdf_with_jpeg(400, 300)
+            (folder / path).parent.mkdir(parents=True)
+            (folder / path).write_bytes(pdf)
+        write_csv(folder / "原图.csv", [{"图号": number, "册序": "1", "册内图序": number, "原书路径": path, "PDF页序": "1",
+                                         "宽": "400", "高": "300", "原图JPEG_SHA256": digest}])
+        write_csv(package / edition.folder / "原图索引.csv",
+                  [{"图号": number, "宽": "400", "高": "300", "原图JPEG_SHA256": digest}])
+        write_csv(package / edition.folder / "字头.csv",
+                  [{"字头ID": hid, "册序": "1", "卷": volume, "图号": number, "栏": hid[6:8], "栏内字次": "1", "部分": part,
+                    "分组": "見母", "条ID": "X-1", "条内字次": "1", "左": "10", "上": "20", "右": "60", "下": "80"}])
+
+        base = datasets[edition.book] = tmp_path / "current" / edition.book
+        base.mkdir(parents=True)
+        document = mod._build_document(mod.NEIFU, "15", volume_title="日部").model_copy(update={"id": f"{edition.book}:15"})
+        shared = edition.short == "内府"
+        page = Page(id=f"{edition.book}:{number if shared else 500}", document_id=document.id, seq=0, image="https://example.org/a",
+                    width=400, height=300, sha256=digest, style="unassessed", image_kind="flat-reproduction")
+        unit = Unit(id=f"{edition.prefix}:allen-{hid[0]}0409-01-01:0", document_id=document.id, page_id=page.id,
+                    box=Box(x=200, y=20, w=60, h=60), kind="char", role="headword", granularity="char", text_source="日",
+                    unicode="U+65E5", classification="identified", script="han", style="unassessed", method="detect-align",
+                    review="machine", active=True, meta={"boxes": "allen"})
+        for name, model, rows in (("documents", Document, [document]), ("pages", Page, [page]), ("lines", Line, []), ("units", Unit, [unit])):
+            tables.write(base / f"{name}.parquet", rows, model)
+
+    for table, (a, b) in mod.FRONT_PAIRS.items():
+        paired = (a, b) != ("金刊", "丁亥")
+        rows = [{"字序": "顺序对应", "备注": "", f"{a}字头ID": head[a][0], f"{b}字头ID": head[b][0] if paired else ""}]
+        if not paired:
+            rows.append({"字序": "", "备注": "丁亥增", f"{a}字头ID": "", f"{b}字头ID": head[b][0]})
+        if "正德" not in (a, b):
+            rows = [{**row, "关系": "对应" if paired else "单见"} for row in rows]
+        write_csv(package / table, rows)
+    return package, scans, datasets
+
+
+def test_ingest_front_adds_pages_and_keeps_the_crops_of_a_shared_one(tmp_path):
+    from glyph_atlas import tables
+
+    mod = _load_ingest_allen()
+    package, scans, datasets = _front_inputs(tmp_path, mod)
+    out = tmp_path / "out"
+    report = mod.ingest_front(package, [scans], datasets, out, stage_images=True, cache_dir=tmp_path / "cache")
+
+    assert {b: (r["pages"], r["added"], r["kept"]) for b, r in report["books"].items()} == {
+        "pianhai-npm-chenghua": (1, 1, 0), "pianhai-zinbun-zhengde": (1, 1, 0),
+        "pianhai-npm-neifu": (1, 1, 1), "pianhai-npm-jin": (1, 1, 0)}
+    assert report["staged_images"] == 3  # the shared 內府本 scan is published already
+
+    neifu = {u.id: u for u in tables.Dataset(out / "pianhai-npm-neifu").read("units")}
+    old = neifu["ph-npm-neifu:allen-n0409-01-01:0"]
+    assert (old.text_source, old.box.x) == ("日", 200)
+    # The shared page keeps its volume, and its new crop goes with it.
+    assert neifu["ph-npm-neifu:allen-n0409-15-01:0"].document_id == "pianhai-npm-neifu:15"
+
+    jin = tables.Dataset(out / "pianhai-npm-jin")
+    (document,), (page,), (unit,) = jin.read("documents"), jin.read("pages"), jin.read("units")
+    assert (document.id, document.meta["volume"]) == ("pianhai-npm-jin:0", "卷前")
+    assert document.title.startswith("改併五音類聚四聲篇海卷前（") and "volume_title" not in document.meta
+    assert page.image == "https://rarebooks-maps.npm.edu.tw/#file=NPM-K3A004077.pdf&page=2"
+    assert unit.meta["allen"]["pairs"] == [
+        {"with": "npm-chenghua", "head": None, "relation": "单见", "order": "顺序对应"},
+        {"with": "npm-neifu", "head": "n0409-15-01", "relation": "对应", "order": "顺序对应"}]
+
+
+def test_ingest_front_refuses_a_box_over_a_published_crop(tmp_path):
+    mod = _load_ingest_allen()
+    package, scans, datasets = _front_inputs(tmp_path, mod)
+    table = package / "成化内府本" / "字头.csv"
+    table.write_text(table.read_text(encoding="utf-8").replace(",10,20,60,80", ",205,20,262,80"), encoding="utf-8")
+    with pytest.raises(ValueError, match="covers a crop already on pianhai-npm-neifu:409"):
+        mod.ingest_front(package, [scans], datasets, tmp_path / "out")
+
+
+def test_ingest_front_refuses_an_id_the_printing_already_uses(tmp_path):
+    mod = _load_ingest_allen()
+    package, scans, datasets = _front_inputs(tmp_path, mod)
+    # The 丁亥本 dataset has this id on another scan.
+    table = package / "成化丁亥本" / "字头.csv"
+    table.write_text(table.read_text(encoding="utf-8").replace("c0028-12-01", "c0409-01-01"), encoding="utf-8")
+    with pytest.raises(ValueError, match="allen-c0409-01-01:0 is already in the dataset"):
+        mod.ingest_front(package, [scans], datasets, tmp_path / "out")
+
+
+def test_ingest_front_adds_a_page_to_a_volume_the_printing_already_has(tmp_path):
+    from glyph_atlas import tables
+    from glyph_atlas.schema import Document, Unit
+
+    mod = _load_ingest_allen()
+    package, scans, datasets = _front_inputs(tmp_path, mod)
+    base = datasets["pianhai-npm-chenghua"]
+    (old,) = tables.read(base / "documents.parquet", Document)
+    first = old.model_copy(update={"id": "pianhai-npm-chenghua:1", "title": old.title.replace("卷十五", "卷一"),
+                                   "meta": {**old.meta, "volume": "卷一"}})
+    tables.write(base / "documents.parquet", [first, old], Document)
+    mod.ingest_front(package, [scans], datasets, tmp_path / "out")
+    (document,) = tables.read(tmp_path / "out/pianhai-npm-chenghua/documents.parquet", Document)
+    assert document == first
+    assert len(tables.read(tmp_path / "out/pianhai-npm-chenghua/units.parquet", Unit)) == 1

@@ -1,0 +1,61 @@
+{
+  "sites": [
+    { "url": "https://glyphatlas.org/atlas/collection/status", "counted_at": "published.updated_at", "rows": [
+      { "id": "atlas-books", "project": "glyph-atlas", "counts": "books published in the Atlas", "path": "published.books" },
+      { "id": "atlas-pages", "project": "glyph-atlas", "counts": "pages of the published books", "path": "published.pages" },
+      { "id": "atlas-crops", "project": "glyph-atlas", "counts": "cut character pictures", "path": "published.crops" },
+      { "id": "atlas-characters", "project": "glyph-atlas", "counts": "entries of the character list, with or without a picture", "path": "published.graphemes" },
+      { "id": "atlas-dictionaries", "project": "glyph-atlas", "counts": "dictionary editions among the published books", "path": "published.dictionaries.editions" }
+    ] },
+    { "url": "https://glyphatlas.org/api/timeline", "counted_at": "at", "rows": [
+      { "id": "atlas-publications", "project": "glyph-atlas", "counts": "publications of books or pictures", "path": "totals.publications" },
+      { "id": "atlas-roadmap", "project": "glyph-atlas", "counts": "proposals in the plan of books", "path": "totals.roadmap_proposals" }
+    ] },
+    { "url": "https://rare.glyphatlas.org/api/export", "counted_at": "dataset.generated_at", "rows": [
+      { "id": "rare-records", "project": "unencoded-db", "counts": "records, by date of creation", "path": "entries.*", "created": "created_at" },
+      { "id": "rare-sightings", "project": "unencoded-db", "counts": "sightings of the records", "path": "dataset.counts.evidence" },
+      { "id": "rare-merged", "project": "unencoded-db", "counts": "records joined into another one", "path": "merged.*" }
+    ] },
+    { "url": "https://han.mkpo.li/data/s/zhuang.tsv.gz", "rows": [
+      { "id": "series-zhuang", "project": "han-input", "counts": "phonetic series, Sawndip", "lines": true }
+    ] },
+    { "url": "https://han.mkpo.li/data/s/bouyei.tsv.gz", "rows": [
+      { "id": "series-bouyei", "project": "han-input", "counts": "phonetic series, Bouyei", "lines": true }
+    ] }
+  ],
+  "files": [
+    { "id": "taboo", "project": "han-input", "counts": "entries of the taboo table", "file": "data/taboo.json", "path": "entries.*" },
+    { "id": "taboo-sources", "project": "han-input", "counts": "sources of the taboo table", "file": "data/taboo.json", "path": "sources.*" },
+    { "id": "music", "project": "han-input", "counts": "music characters", "file": "data/music.json", "path": "entries.*" },
+    { "id": "music-jianzi", "project": "han-input", "counts": "zither tablature letters", "file": "data/music-jianzi.json", "path": "*" },
+    { "id": "etymons", "project": "han-input", "counts": "entries of the original character table", "file": "data/etymons.json", "path": "entries.*" },
+    { "id": "units", "project": "han-input", "counts": "rows of unit characters", "file": "data/units.json", "path": "proposers.*.parts.*.rows.*" },
+    { "id": "peoples", "project": "han-input", "counts": "groups of names of peoples", "file": "data/peoples.json", "path": "groups.*" },
+    { "id": "tay-nom", "project": "han-input", "counts": "entries of Tày Nôm readings", "file": "data/tay-nom.json", "path": "entries.*" },
+    { "id": "dictionaries", "project": "han-input", "counts": "books in the graph of dictionaries", "file": "data/dictionary-graph.json", "path": "books.*" },
+    { "id": "dictionary-links", "project": "han-input", "counts": "citations in the graph of dictionaries", "file": "data/dictionary-graph.json", "path": "edges.*" },
+    { "id": "abbreviations", "project": "han-input", "counts": "rows of the abbreviation table", "file": "app/lib/abbreviation-rows.json", "path": "rows.*", "earlier": "unknown" },
+    { "id": "split-radicals", "project": "han-input", "counts": "split radicals beside the 214", "file": "src/radicals.js", "lines": "^\\s*id: '|\\{ *id: '", "earlier": "unknown" },
+    { "id": "ids", "project": "ids-input", "counts": "descriptions in the IDS corpus", "file": "data/ids-corpus.json.gz", "path": "counts.descriptions" },
+    { "id": "custom-parts", "project": "ids-input", "counts": "parts without a code point, numbered X-", "file": "data/custom-forms.json", "path": "rows.*" },
+    { "id": "tangut-attested", "project": "tangut-input", "counts": "Tangut characters with attested text", "file": "app/data/tangut-attestation.json.gz", "path": "rows.*", "earlier": "unknown" },
+    { "id": "khitan-words", "project": "khitan-input", "counts": "Khitan words", "file": "app/public/data/khitan.json", "path": "words.*" },
+    { "id": "khitan-inscriptions", "project": "khitan-input", "counts": "Khitan inscriptions", "file": "app/public/data/khitan.json", "path": "inscriptions.*" },
+    { "id": "khitan-sources", "project": "khitan-input", "counts": "Khitan sources", "file": "app/public/data/khitan.json", "path": "sources.*" },
+    { "id": "jurchen", "project": "jurchen-input", "counts": "Jurchen characters", "file": "app/data/jurchen.json.gz", "path": "rows.*" },
+    { "id": "writing-fails", "project": "writing-fails", "counts": "examples in the collection of faulty signs and texts", "file": "content/entries.json", "path": "*" },
+    { "id": "simplified", "project": "han-simplified", "counts": "entries of the simplification tables", "file": "data/entries.tsv", "lines": true, "header": 1 },
+    { "id": "simplified-links", "project": "han-simplified", "counts": "links between characters", "file": "data/links.tsv", "lines": true, "header": 1 },
+    { "id": "variants", "project": "han-variants", "counts": "variant relations", "files": "^data/blocks/.*\\.tsv$", "lines": true, "earlier": "unknown" },
+    { "id": "variants-koryo", "project": "han-variants", "counts": "variants of the Tripitaka Koreana", "file": "data/koryo-tripitaka-variants.tsv", "lines": true, "header": 1 }
+  ],
+  "releases": [
+    { "id": "font-releases", "project": "genzui", "counts": "versions of the GenZui fonts released on GitHub" },
+    { "id": "model-releases", "project": "han2ids", "counts": "versions of the character reading model released on GitHub" }
+  ],
+  "rebuilt": [
+    { "id": "atlas-books", "at": "2026-11-27T15:00:00Z", "value": 1698, "how": "order of release in the Atlas database, checked against a backup of 23 November" },
+    { "id": "atlas-pages", "at": "2026-11-27T15:00:00Z", "low": 13357, "high": 13396, "how": "pages of those books, checked against a backup of 23 November" },
+    { "id": "atlas-crops", "at": "2026-11-27T15:00:00Z", "low": 1832608, "high": 4924753, "how": "totals of 17 November and 18 December; the days between are not recorded" }
+  ]
+}

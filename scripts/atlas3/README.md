@@ -42,9 +42,13 @@ creates them.
 
     python3 scripts/atlas3/publish.py <catalogue.sqlite> --dry-run
     python3 scripts/atlas3/publish.py <catalogue.sqlite>
+    python3 scripts/atlas3/publish.py <catalogue.sqlite> --with-runs  # opt in to glyph-atlas-v3-runs writes
+    python3 scripts/atlas3/publish.py --finish    # only complete a publish that stopped on the way
 
 The catalogue is what `export_cloudflare.py` and `export_cloudflare_corpus.py` already write
 (`units`, and when present `corpus_units`, `media`, `unit_ngrams`, `pages`, `document_dating`).
+`export_cloudflare.py` leaves out the character reference and `catalogue.sql`, over 2 GB, unless given `--no-crops-only`;
+only `seal_cloudflare.py` and `export_graphemes.py --catalogue` read the reference.
 
 - A new text id gets a page and slot once, from `out/mirror.sqlite`. The allocation and the record
   that the publish is pending are one transaction, saved before anything is sent.
@@ -75,7 +79,8 @@ The catalogue is what `export_cloudflare.py` and `export_cloudflare_corpus.py` a
   copy's revision. The publish deletes the live ones in D1 first, under their revision guard, and
   reads them back; only a crop D1 no longer holds goes on. It is retired, its bundle entry keeps only
   its id and cut, and the images its entry named (its earlier cuts' too) leave the image key map,
-  except those another entry names; its reviews and claims stay with its number. A retired entry
+  except those another entry names (`withdrawn_list.py` tells the Worker of them, so that no copy in
+  Cloudflare's cache is served); its reviews and claims stay with its number. A retired entry
   that named it as its replacement names the next live crop on its redirect chain. A crop reviewed
   on the site since keeps its row, record and images, and the publish ends listing it
   (`refused-withdrawals.txt`); a fresh `withdraw.py` catalogue takes it at its new revision. A retired crop the new layout never had (the first
@@ -124,6 +129,11 @@ The catalogue is what `export_cloudflare.py` and `export_cloudflare_corpus.py` a
   and one a person reviewed (any state but pending or seen) are left out (`held`, `changed`, `reviewed` in
   `flags.json`); in D1 each flag waits on the crop's revision, kind, state and character, and the
   read-back is the corpus flags'.
+- `pieces.py plan <list.json> <folder> --name <name>` takes the pieces of split characters off the site
+  without erasing them: a piece listed `into` its whole character is merged as the page editor merges
+  crops, and its old number leads there; any other is flagged `removed`. `pieces.py apply <folder>`
+  sends the plan and `pieces.py undo <folder>` brings every piece back. No publish may run between
+  `plan` and `apply`.
 - A catalogue's `book_styles` (document, style), which `styles.py` writes from
   `data/vocab/document-styles.yaml`, gives every collected crop and corpus glyph of each book that
   style, guarded and read back like the other review-owned columns, and moves each changed crop's
@@ -142,7 +152,16 @@ The catalogue is what `export_cloudflare.py` and `export_cloudflare_corpus.py` a
   each object as it goes up. A retired crop's votes go with it, and a reader takes an entry only while
   its cut is the crop's. A rebuilt layout has its own build id, so its objects start a new folder.
 - A crop facts load left unfinished (`crop_facts.py --send`) stops the publish until it is finished.
+- An unfinished publish of another catalogue stops it too, with nothing written: its rows are not in this
+  publish's estimate. `--finish` completes that one first, under an approval of its own.
 - A statement over 90 KB stops the publish before anything is allocated.
+- Static book grids, global grids and forms under `v3/runs/` follow the catalogue in either mode.
+  Preserve `out/static-runs-<build>.sqlite` with the mirror. It names the windows superseding
+  mirror rows, including removals and unlabelled links. A dry run stages only a journal patch.
+  Both modes read current grapheme claims from the main Atlas database for catalogue windows.
+  A static-only edit writes one main Atlas import stamp after the uploads to invalidate cached answers.
+  Relabels read the effective windows and reference loads refile replacements when family heads move.
+  `--with-runs` hands searchable windows back to the reconciled mirror and reconciles D1 sequence search.
 - A crop's runs are replaced when the catalogue lists runs for it; one with no rows in `unit_ngrams`
   keeps its runs; a run whose crops change in place is updated, not replaced. Every run is written down
   the page: a catalogue run written across it stops the publish, since the layout has no column for its
@@ -185,6 +204,14 @@ The catalogue is what `export_cloudflare.py` and `export_cloudflare_corpus.py` a
   a re-cut, the old site's first record of the version for a cut the history load moved, carried along
   by later records, as are `encodings`, other encodings of the current cut that a version id names. A
   catalogue's `cut_facts(id, cut_at, encodings)` sets both on crops it does not otherwise publish.
+  A re-cut whose `crop_box`, the rectangle the page view outlines, is another than its `box` stops the publish.
+- `recut.py CROPS.json --out DIR` cuts crops whose stored image is not their box again. It scales each box to the size its
+  page photo or context cutout is stored at (`glyph_atlas.page_cut`), where a page with no recorded size is an error, and
+  writes a catalogue for `publish.py`. Send it without `--force-override-human`: a crop holding a reviewer's lock then keeps
+  its cut, where the override would delete the lock. The local copy can lack locks and redraws made on the site since it was
+  taken, so leave out the crops D1 names in `crop_field_locks`, or in `reviews` with a box.
+  Those in `reviews` with a box go in a run of their own with `--redrawn`, which cuts the box the reviewer drew;
+  the publish then settles the redraw, keeping the locks set with that box and releasing older ones into `field_lock_audit`.
 - A known crop on another page, or a new or re-cut box overlapping another crop on its page
   (IoU ≥ 0.5), stops the publish with a report: those need the slot matcher, which is not built yet.
 - Order: page bundles to R2 (`v3/pages/`, through rclone's `r2` remote), then the rows in parts of at
@@ -235,6 +262,9 @@ python3 scripts/atlas3/crop_roles.py roles.jsonl planned --packs archive/packs
 python3 scripts/atlas3/publish.py planned/roles.sqlite --dry-run
 python3 scripts/atlas3/publish.py planned/records.sqlite --dry-run
 ```
+
+For a book in type, `type_roles.py DATASET roles.jsonl` writes the list from the roles the type detector gave
+a dataset's crops, keeping those the published page's layout bears out.
 
 Duplicate, stale and conflicting bindings stop preparation. Identical roles produce no change.
 The two catalogues publish independently.
@@ -365,14 +395,17 @@ way and uploads them before its bundles. The first map comes from the live `medi
 
 A crop on a page with a hosted photograph draws its surroundings from that photograph, so the
 `context_image` older exports packed for it is unused. `reclaim_context_packs.py` removes those
-cutouts and frees their bytes in five stages, each a dry run without `--apply` and safe to run again:
+cutouts and frees their bytes in five stages, each a dry run without `--apply` and safe to run again.
+A stored review names the context its reviewer saw, so `plan`, `keep` and `prune` read a copy of the
+reviews and keep what they name. Copy them again before each of these stages, since reviews arrive daily:
 
 ```sh
+for kind in review-evidence review-legacy; do rclone copy atlasfiles:glyph-atlas/v3/$kind <reviews>/$kind; done
 export ATLAS3_DIR=~/projects/Philology/glyph-atlas/work/atlas-v3
-python3 scripts/atlas3/reclaim_context_packs.py plan --apply
+python3 scripts/atlas3/reclaim_context_packs.py plan --apply --reviews-dir <reviews>
 python3 scripts/atlas3/reclaim_context_packs.py compact --apply --upload   # reads and writes the bucket
 python3 scripts/atlas3/reclaim_context_packs.py switch --apply             # holds the publish lock
-python3 scripts/atlas3/reclaim_context_packs.py prune --apply --records-dir <folder>   # 24 h later
+python3 scripts/atlas3/reclaim_context_packs.py prune --apply --records-dir <folder> --reviews-dir <reviews>   # 24 h later
 python3 scripts/atlas3/reclaim_context_packs.py delete --apply             # 25 h after the prune
 ```
 
@@ -381,7 +414,30 @@ python3 scripts/atlas3/reclaim_context_packs.py delete --apply             # 25 
 and `new-packs.json`. `switch` rewrites each affected bundle once and writes one D1 row per bundle.
 `prune` reads every corpus record from `<folder>/packs/`, a copy of the packs the bundles'
 `record_place` pointers name. Only packs that held a dead key are ever retired, and `delete` skips a
-pack any shard key or bundle pointer still names.
+pack any shard key or bundle pointer still names. Pages published after the switch may carry contexts
+again: `prune` keeps a planned one that such a page names, and leaves new ones to a later `plan`.
+
+Other sites show these images from their addresses here, as han-input's dictionary pages do. Each such
+site hands over the list of images it shows with every release (`outside_uses.py`). `plan`, `keep` and
+`prune` keep what is on it, `delete` stops when the image map lacks one of them, and all four stop when
+the list is missing, belongs to another release than the live one, or went live less than 48 hours ago.
+`prune` and each batch of `delete` look at the live release once more before they remove anything.
+
+A pack stays in the bucket while the map names one context in it. When a plan that is already compacted
+holds contexts to keep, `keep` copies those into packs of their own and takes them off the plan; `switch`
+then points the image map at them, so their addresses go on working. A pack of which more than a quarter
+must be kept stays whole:
+
+```sh
+python3 scripts/atlas3/reclaim_context_packs.py keep --apply --upload --reviews-dir <reviews>
+python3 scripts/atlas3/reclaim_context_packs.py switch --apply   # the 24 h start again
+```
+
+A withdrawal is never held back by another site. When a publish takes images out of the image map that such
+a site still shows, its report names their count, their books and up to 20 addresses, and
+`v3/withdrawn-images/images.jsonl.gz` in R2 gains a line for each (`withdrawn_images.py`). The site reads that
+file at its next build and drops the images the map in the bucket (`v3/media/`) lacks; the address of a
+withdrawn image may still answer from Cloudflare's cache.
 
 Corpus records written before their page had a hosted photograph still hold their own context
 cutouts. Once the page's photograph is published in `v3/corpus-pages`, `strip_record_contexts.py`
@@ -394,7 +450,7 @@ python3 scripts/atlas3/strip_record_contexts.py <output> --packs <records-folder
 for batch in <output>/batch-*; do python3 scripts/atlas3/publish.py "$batch/records.sqlite" --dry-run; done
 for batch in <output>/batch-*; do python3 scripts/atlas3/publish.py "$batch/records.sqlite"; done
 python3 scripts/atlas3/reclaim_context_packs.py plan --work <output>/reclaim --apply \
-  --records-dir <records-folder> --dead-keys-file <output>/context-keys.txt
+  --records-dir <records-folder> --reviews-dir <reviews> --dead-keys-file <output>/context-keys.txt
 ```
 
 Run every batch's dry run before its real publish. Put all the new record packs (from
@@ -760,3 +816,38 @@ reviewer's own save still shows at once.
 
 Anything that changes in the live database after the copy reaches the new databases at cutover, from
 a fresh copy (`pull.py --fresh`).
+
+### Run pack shadow comparison
+
+Build a local snapshot under the publisher lock, using the static overlay for the same build
+when one exists. A mirror-only build is the D1 parity baseline.
+
+```sh
+python3 scripts/atlas3/run_pack.py work/atlas-v3/out/atlas-runs.sqlite work/atlas-v3/out/run-packs
+```
+
+The optional `--overlay <static-runs-BUILD.sqlite>` includes catalogue-only books. Those books
+will produce expected differences against D1. The builder has no upload step. It returns
+`shadow` as `sha256:directory-offset:directory-length` for the immutable
+`v3/runs/v1/<sha256>.bin` object in MEDIA.
+
+In a local preview with this object present, set `RUN_PACK_SHADOW` to that descriptor.
+Leave it unset to do no work. On cache misses D1 serves the response while the Worker
+compares occurrence IDs, related keys and counts, or directed line offsets. Logs contain
+only route and result. A request stops comparing after 32 block reads. Global grids and
+book grids continue to use the static JSON answers.
+
+The binary layout uses independently gzipped blocks and a little-endian directory.
+Two arrays of 1,025 byte offsets address 1,024 posting and 1,024 count blocks.
+CRC32 hashes the size byte followed by the UTF-8 key for postings, or the first UTF-8
+code point for prefix counts. Sorted (page, offset) pairs and a final offset address
+line blocks. All directory integers are unsigned 32-bit. Rebuild into a new format
+before exceeding 4 GiB or the 1 MiB decoded block budget.
+
+Migration 0065 keeps the review outbox off unless the site key `run_pack_outbox` is
+`1`. When enabled, review labels, box presence, grapheme claims, form corrections,
+merges and merge reversals enqueue affected crop IDs in the same transaction.
+A family head change queues one grapheme ID. A future consumer must read in sequence
+order, recompute affected windows from effective claims and cuts, and acknowledge
+only through a published watermark. No consumer or automatic cutover runs in shadow
+mode. Compare on a pinned snapshot and account for outstanding reviews before cutover.

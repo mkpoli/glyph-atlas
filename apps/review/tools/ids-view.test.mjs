@@ -10,8 +10,11 @@ describe('a description read to be shown', () => {
     expect(readSequence('⿰{18}卩')).toEqual({ op: '⿰', parts: ['{18}', '卩'] })
     expect(readSequence('⿰突󠄃{7}')).toEqual({ op: '⿰', parts: ['突󠄃', '{7}'] })
   })
+  it('takes a known unencoded component on its own as a description of one part', () => {
+    expect(readSequence('{18}')).toBe('{18}')
+  })
   it('reads nothing from what is no whole description', () => {
-    for (const text of ['', undefined, '臭', '⿰亻', '⿰亻木林', '⿰亻 木', '{18}']) expect(readSequence(text)).toBeNull()
+    for (const text of ['', undefined, '臭', '⿰亻', '⿰亻木林', '⿰亻 木', '{18}木', '{x}']) expect(readSequence(text)).toBeNull()
   })
   it('counts the operators over the deepest part', () => {
     expect(['⿱自犬', '⿰⿱匕失疋', '⿰亻⿱⿰口口大'].map(text => height(readSequence(text)))).toEqual([1, 2, 3])
@@ -32,6 +35,19 @@ describe('its boxes', () => {
     const way = text => boxLayout(readSequence(text))
     expect(['⿰亻木', '⿲亻木木', '⿱自犬', '⿴囗玉', '⿻一乚', '㇯鸟丶', '〾木'].map(way)).toEqual(['row', 'row', 'column', 'enclosure', 'column', 'column', 'column'])
     expect(way('⿸⿰厂丶木')).toBe('column')
+  })
+  it('uses enclosure for leaf hosts and column for compound hosts across all enclosure operators', () => {
+    const way = text => boxLayout(readSequence(text))
+    const enclosures = ['⿴', '⿵', '⿶', '⿷', '⿸', '⿹', '⿺', '⿼', '⿽']
+    for (const op of enclosures) {
+      expect(way(`${op}囗十`)).toBe('enclosure')
+      expect(way(`${op}⿻凵人十`)).toBe('column')
+    }
+    const tree = readSequence('⿱⿵⿻凵人十𠱠')
+    expect(boxLayout(tree)).toBe('column')
+    expect(boxLayout(tree.parts[0])).toBe('column')
+    expect(boxLayout(tree.parts[0].parts[0])).toBe('column')
+    expect(boxSize(tree.parts[0]).height).toBeGreaterThan(boxSize(tree.parts[0].parts[0]).height + 1)
   })
   it('take more room with more parts', () => {
     const [two, three, nested] = ['⿰亻木', '⿲亻木木', '⿰亻⿱木木'].map(text => boxSize(readSequence(text)))

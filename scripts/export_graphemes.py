@@ -4,7 +4,7 @@ character table; `scripts/atlas3/reference.py` loads them onto the site.
     python scripts/export_graphemes.py --catalogue work/cloudflare-<date>/catalogue.sqlite [--aliases <file>]
     python scripts/export_graphemes.py
 
-With `--catalogue`, the input's cards become those a full export (`export_cloudflare.py`) wrote, with
+With `--catalogue`, the input's cards become those a full export (`export_cloudflare.py --no-crops-only`) wrote, with
 its counts of crops and corpus glyphs, and its search names (`aliases`) the export's.
 
 Without it, a card whose family gained or lost a member, or moved to another head, since the card was
@@ -33,6 +33,8 @@ import json
 import sqlite3
 from pathlib import Path
 from typing import Any
+
+from catalogue_schema import require_reference
 
 from glyph_atlas import reference_input, refs, visual_families
 from glyph_atlas.corpus.identity import NORMALIZED_CORPORA
@@ -191,6 +193,8 @@ def main() -> None:
                         help="with --catalogue, a file holding the search names when the catalogue does not")
     parser.add_argument("--input", type=Path, help="the reference input to write (default: reference-input.sqlite in ATLAS3_DIR)")
     arguments = parser.parse_args()
+    if arguments.catalogue:
+        require_reference(arguments.catalogue)
     with reference_input.writing(arguments.input) as db:
         if arguments.catalogue:
             print(json.dumps(copy_catalogue(db, arguments.catalogue, arguments.aliases)))

@@ -655,7 +655,8 @@ def written(atlas, folder, pub, read):
     # The site's values the status pages show: the collection's progress and the corpus summary.
     # Each only where its source is: a run away from the collection's working folders (a Codespace) keeps
     # the published collection status rather than one read from no folders.
-    site = {**({"collection": status()} if COLLECTION.is_dir() else {}),
+    collected = status() if COLLECTION.is_dir() else None
+    site = {**({"collection": collected} if collected else {}),
             **({"corpus_index": json.loads(CORPUS_INDEX.read_text())} if CORPUS_INDEX.exists() else {})}
     counted = (f"{sum(len(s) for s in shards.values())} characters in {SHARDS} shards, "
                f"{sum(len(s) for s in families.values())} families of crops with no character, "
