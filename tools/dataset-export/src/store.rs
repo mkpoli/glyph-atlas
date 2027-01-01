@@ -19,6 +19,9 @@ use tokio::sync::Semaphore;
 const ATTEMPTS: u32 = 6;
 /// A request that receives nothing for this long, connecting included, is given up and made again.
 const SILENCE: Duration = Duration::from_secs(15);
+/// A bucket is asked for longer than `ATTEMPTS` until this has passed: on 1 January 2027 R2 answered for a few packs at a time
+/// without sending their bytes, and for minutes, while all others arrived.
+const PATIENCE: Duration = Duration::from_secs(600);
 /// An attempt that brings at least this much has got on, however slowly.
 const PROGRESS: usize = 16 << 10;
 const UNSIGNED: &str = "UNSIGNED-PAYLOAD";
@@ -36,7 +39,7 @@ fn retried(status: StatusCode) -> bool {
 /// The wait before the next attempt: as long as the server asks, up to its limit's five minutes, or a little longer each time.
 /// Up to a second is added at random, so that requests refused together do not return together.
 fn delay(attempt: u32, asked: Option<u64>) -> Duration {
-    let wait = asked.map_or(Duration::from_millis(500 << attempt), |seconds| Duration::from_secs(seconds.min(300)));
+    let wait = asked.map_or(Duration::from_millis(500 << attempt.min(5)), |seconds| Duration::from_secs(seconds.min(300)));
     wait + Duration::from_millis(RandomState::new().build_hasher().finish() % 1000)
 }
 
@@ -165,6 +168,7 @@ pub struct Files {
     http: Client,
     name: String,
     buckets: Vec<Bucket>,
+    patience: Duration,
     scheme: &'static str,
     /// Which bucket held a pack, so later ranges of it ask that bucket alone.
     held_by: Mutex<HashMap<String, usize>>,
@@ -182,7 +186,7 @@ impl Files {
             .read_timeout(SILENCE)
             .pool_max_idle_per_host(at_once)
             .build()?;
-        Ok(Self { http, name, buckets, scheme: "https", held_by: Mutex::default(), at_once: Semaphore::new(at_once), times: Mutex::default(), requests: 0.into(), bytes: 0.into() })
+        Ok(Self { http, name, buckets, patience: PATIENCE, scheme: "https", held_by: Mutex::default(), at_once: Semaphore::new(at_once), times: Mutex::default(), requests: 0.into(), bytes: 0.into() })
     }
 
     fn timed(&self, host: &str, took: Duration, repeated: bool) {
@@ -231,7 +235,7 @@ impl Files {
         Ok(None)
     }
 
-    /// Asks the buckets of `group`, each up to `ATTEMPTS` times and not before the wait it asked for; the one free first is next.
+    /// Asks the buckets of `group`, each `ATTEMPTS` times or until `PATIENCE` is over, and not before the wait it asked for; the one free first is next.
     async fn get_from(&self, group: &[usize], key: &str, range: Option<(u64, u64)>) -> Result<Option<Found>> {
         struct Turn {
             index: usize,
@@ -243,6 +247,7 @@ impl Files {
         let mut failures = BTreeMap::new();
         // What has arrived of a part of a pack. The pack's name vouches for its bytes, so an answer that breaks off is continued from there.
         let mut held = Vec::new();
+        let begun = Instant::now();
         let continued = range.is_some() && addressed(key);
         while let Some(at) = (0..turns.len()).min_by_key(|&at| turns[at].free) {
             tokio::time::sleep_until(turns[at].free.into()).await;
@@ -272,9 +277,9 @@ impl Files {
                     turns.remove(at);
                 }
                 Answer::Again(wait, error) => {
-                    eprintln!("{key} on {host}, attempt {tries} of {ATTEMPTS}: {error:#}");
+                    eprintln!("{key} on {host}, attempt {tries}: {error:#}");
                     failures.insert(index, error);
-                    if tries == ATTEMPTS {
+                    if tries >= ATTEMPTS && begun.elapsed() >= self.patience {
                         turns.remove(at);
                     } else {
                         turns[at] = Turn { index, tries, free: Instant::now() + delay(tries - 1, wait) };
@@ -440,6 +445,7 @@ mod tests {
     fn two(first: Bucket, second: Bucket) -> Files {
         let mut files = Files::new("atlas".into(), vec![first, second], 4).unwrap();
         files.scheme = "http";
+        files.patience = Duration::ZERO;
         files.http = Client::builder().read_timeout(Duration::from_millis(200)).pool_max_idle_per_host(0).build().unwrap();
         files
     }
@@ -521,6 +527,16 @@ mod tests {
         // A numbered pack is read again from the start.
         let (body, _) = read("pack-10001.bin", vec![stalled()[0], whole()[0]].leak(), &[LACKS]).await;
         assert_eq!(body.unwrap().unwrap(), b"ink!");
+    }
+
+    #[tokio::test]
+    async fn a_bucket_is_asked_until_patience_is_over() {
+        let ((first, asked), (second, _)) = (bucket(stalled()).await, bucket(&[LACKS]).await);
+        let mut files = two(first, second);
+        files.patience = Duration::from_secs(4);
+        let begun = Instant::now();
+        assert!(files.get("v3/pages/1-1.json.gz", Some((0, 4))).await.is_err());
+        assert!(begun.elapsed() >= Duration::from_secs(4) && asked.load(Ordering::Relaxed) >= u64::from(ATTEMPTS));
     }
 
     #[tokio::test]
