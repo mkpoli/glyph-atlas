@@ -1090,16 +1090,18 @@ describe('every query of the character routes', () => {
     }
   });
 
-  it('reports per-form checked_count on grapheme members and variants', async () => {
+  it('reports per-form and grapheme checked_count on members, grapheme, and variants', async () => {
     const res = await get('/layers/characters/U%2B6642');
     const members: { char: string; count?: number; corpus_count?: number; checked_count?: number }[] = res.body.grapheme.members;
     // 時 has 5 collection (4 checked, 1 flagged) + 2 corpus (2 checked) = 6 checked out of 7.
-    // 时 and 旹 each have 1 checked crop; 呆 has 0.
+    // 时 and 旹 each have 1 checked crop; 呆 has 0. Family total: 8 checked out of 9.
+    expect([res.body.grapheme.count, res.body.grapheme.corpus_count, res.body.grapheme.checked_count]).toEqual([7, 2, 8]);
     expect(members.map(m => [m.char, m.count, m.corpus_count, m.checked_count])).toEqual([
       ['時', 5, 2, 6], ['时', 1, 0, 1], ['旹', 1, 0, 1], ['呆', 0, 0, 0], ['\u{F0003}', 0, 0, 0], ['\u{F0004}', 0, 0, 0],
     ]);
     expect(res.body.variants.items.map((v: any) => [v.char, v.count, v.checked_count])).toEqual([['旹', 1, 1], ['峕', 1, 1]]);
     expect(res.body.variants.related.map((v: any) => [v.char, v.count, v.checked_count])).toEqual([['时', 1, 1]]);
+    expect(res.body.variants.writes.map((w: any) => [w.char, w.count, w.checked_count])).toEqual([['旹', 1, 1], ['峕', 1, 1]]);
   });
 });
 

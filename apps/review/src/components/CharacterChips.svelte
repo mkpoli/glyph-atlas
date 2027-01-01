@@ -253,7 +253,8 @@
 
 {#snippet formCount(v)}
   {@const state = formCountState(v)}
-  {#if state.mode === 'partial'}<span class="checked">{formatNumber(state.checked)}</span>/{formatNumber(state.total)}{:else if state.mode === 'all'}<span class="checked">{formatNumber(state.total)}</span>{:else if state.mode === 'unchecked'}{formatNumber(state.total)}{/if}
+  {#if state.mode === 'all'}<span class="checked">{formatNumber(state.total)}</span>{:else if state.mode !== 'none'}{formatNumber(state.total)}{/if}
+  {#if state.mode !== 'none'}<span class="count-tip" aria-hidden="true">{#if state.checked > 0}<span class="checked">{formatNumber(state.checked)}</span>/{formatNumber(state.total)}{:else}0/{formatNumber(state.total)}{/if}</span>{/if}
 {/snippet}
 
 {#snippet memberGlyph(member)}
@@ -261,12 +262,12 @@
   {#if crops(member)}<small class="use">{@render formCount(member)}</small>{/if}
 {/snippet}
 
-{#snippet head()}<ScriptText {...labelParts(grapheme.char)} titled={false} />{#if crops(grapheme)}<small>{formatNumber(crops(grapheme))}</small>{/if}{/snippet}
+{#snippet head()}<ScriptText {...labelParts(grapheme.char)} titled={false} />{#if crops(grapheme)}<small>{@render formCount(grapheme)}</small>{/if}{/snippet}
 
 {#snippet choice(member)}
   {@const title = isSeal(member.char) ? sealTitle(member) : glyphCount(member)}
   {@const cardAttach = decomposable(member.char) ? idsCard(idsTextOf(member), { char: member.char, script: member.script || 'han', lang: 'zh' }) : idsCard('')}
-  <div class="member-choice">{#if !whole && !structure && !form && member.code_point === card.code_point}<span class="member" aria-current="page" {title} {@attach cardAttach}>{@render memberGlyph(member)}</span><ZiLink character={member.char} compact /><RareLink character={member.char} grapheme={grapheme?.char} compact /><IrgLink candidates={card.irg} compact />
+  <div class="member-choice">{#if !whole && !structure && !form && member.code_point === card.code_point}<span class="member" aria-current="page" tabindex={crops(member) ? 0 : undefined} {title} {@attach cardAttach}>{@render memberGlyph(member)}</span><ZiLink character={member.char} compact /><RareLink character={member.char} grapheme={grapheme?.char} compact /><IrgLink candidates={card.irg} compact />
     {:else}<a class="member" href={localize(characterAddress(member.code_point, narrowed))} {title}
       aria-label={glyphCount(member) ? `${t('chips.showCharacter', { char: member.char })} · ${glyphCount(member)}`
         : t('chips.showCharacter', { char: member.char })} {@attach cardAttach}>{@render memberGlyph(member)}</a>{/if}</div>
@@ -279,11 +280,11 @@
         <span class="layer-label">{t('chips.grapheme')}</span>
         <div class="variant-chips">
           {#if (selfGrapheme || whole) && grapheme?.code_point}
-            <div class="member-choice">{#if whole && !structure && !form}<span class="variant" aria-current="page" title={glyphCount(grapheme)}>{@render head()}</span><ZiLink character={grapheme.char} compact /><RareLink character={grapheme.char} compact />
-              {:else}<a class="variant" href={localize(graphemeAddress(grapheme.code_point, grapheme.char, narrowed))} title={glyphCount(grapheme)}>{@render head()}</a>{/if}</div>
+            <div class="member-choice">{#if whole && !structure && !form}<span class="variant" aria-current="page" tabindex={crops(grapheme) ? 0 : undefined} title={glyphCount(grapheme)} aria-label={glyphCount(grapheme) ? `${grapheme.char} · ${glyphCount(grapheme)}` : undefined}>{@render head()}</span><ZiLink character={grapheme.char} compact /><RareLink character={grapheme.char} compact />
+              {:else}<a class="variant" href={localize(graphemeAddress(grapheme.code_point, grapheme.char, narrowed))} title={glyphCount(grapheme)} aria-label={glyphCount(grapheme) ? `${grapheme.char} · ${glyphCount(grapheme)}` : undefined}>{@render head()}</a>{/if}</div>
           {/if}
           {#each writes as v (v.code_point)}
-            <a class="variant" href={localize(graphemeAddress(v.code_point, v.char))} title={glyphCount(v) ? `${shareLabel(v)}\n${glyphCount(v)}` : shareLabel(v)}><ScriptText {...labelParts(v.char)} titled={false} />{#if shared}<small class="share">{t('chips.shared')}</small>{/if}{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</a>
+            <a class="variant" href={localize(graphemeAddress(v.code_point, v.char))} title={glyphCount(v) ? `${shareLabel(v)}\n${glyphCount(v)}` : shareLabel(v)}><ScriptText {...labelParts(v.char)} titled={false} />{#if shared}<small class="share">{t('chips.shared')}</small>{/if}{#if crops(v)}<small>{@render formCount(v)}</small>{/if}</a>
           {/each}
         </div>
       </div>
@@ -355,7 +356,7 @@
             {@const v = entry.item}
             {@const title = v.regions ? `${v.char} · ${v.regions}` : glyphCount(v) ?? v.char}
             {#if v.form && form?.id === v.form}
-              <span class="variant" aria-current="page" {title}><FormText text={v.char} script={v.script} lang={v.lang} />{#if crops(v)}<small>{@render formCount(v)}</small>{/if}</span>
+              <span class="variant" aria-current="page" tabindex={crops(v) ? 0 : undefined} {title}><FormText text={v.char} script={v.script} lang={v.lang} />{#if crops(v)}<small>{@render formCount(v)}</small>{/if}</span>
             {:else if v.form}
               <a class="variant" href={localize(formAddress(v.form, grapheme?.code_point, {}, v.char))} {title}><FormText text={v.char} script={v.script} lang={v.lang} />{#if crops(v)}<small>{@render formCount(v)}</small>{/if}</a>
             {:else}
@@ -465,12 +466,15 @@
   .character-members{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;flex:1}
   .variant-chips .variant, .character-members > .variant{min-height:43px;box-sizing:border-box;align-items:center}
   .member-choice{display:flex;flex-direction:column;align-items:center;gap:4px}
-  .member{display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid var(--line);border-radius:7px;background:transparent}
+  .member{position:relative;display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid var(--line);border-radius:7px;background:transparent}
   span.figure-choice{cursor:help}
   .figure-choice:focus-visible{outline:2px solid var(--focus-ring)}
   .figure-choice:hover,a.member:hover{border-color:var(--line-strong)}
   .member .use{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
   .checked{color:light-dark(#2e6b4c,var(--good));font-weight:500}
+  .count-tip{position:absolute;bottom:calc(100% + 5px);left:50%;transform:translateX(-50%) translateY(2px);opacity:0;pointer-events:none;white-space:nowrap;z-index:20;padding:2px 7px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface);color:light-dark(#52504a,var(--muted));font-size:11px;line-height:1.4;font-weight:400;font-variant-numeric:tabular-nums;box-shadow:0 2px 8px rgb(0 0 0 / 12%);transition:opacity 120ms ease,transform 120ms ease}
+  .member:is(:hover,:focus-visible) .count-tip,.variant:is(:hover,:focus-visible) .count-tip{opacity:1;transform:translateX(-50%) translateY(0)}
+  @media(prefers-reduced-motion:reduce){.count-tip{transition:none}}
   .variant small{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
   .active,.member[aria-current],.variant[aria-current]{color:var(--accent);border-color:var(--accent);background:var(--accent-light)}
   .forms-row{font-size:12px;color:var(--muted);align-items:center}
@@ -481,7 +485,7 @@
   .layer-chips{margin:0}
   .variant-chips{display:flex;flex-wrap:wrap;gap:6px;flex:1}
   .variant-chips:has(> .arrange:first-child){min-height:43px}
-  .variant{display:inline-flex;align-items:baseline;gap:6px;padding:4px 10px;border:1px solid var(--line);border-radius:7px;color:var(--ink);text-decoration:none;font-size:22px;line-height:1.2}
+  .variant{position:relative;display:inline-flex;align-items:baseline;gap:6px;padding:4px 10px;border:1px solid var(--line);border-radius:7px;color:var(--ink);text-decoration:none;font-size:22px;line-height:1.2}
   .variant:hover{border-color:var(--accent)}
   /* A derived chip is a prediction: a small mark after the character says so; a form no character
      has is set smaller, as its sequence is longer than a character. */

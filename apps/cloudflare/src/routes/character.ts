@@ -453,8 +453,16 @@ async function variantsOf(env: Env, ctx: ExecutionContext, origin: string, card:
     for (const w of lends) for (const relation of w.relations) used.add(relation.source);
     for (const entry of predicted) for (const source of entry.sources) used.add(source);
     if (predicted.some(entry => !entry.sources.includes(PART_FIGURES))) used.add(DERIVED_IDS);
-    const writes = written.map(c => { const id = idOf(c);
-      return { char: c, code_point: cp(c), ...(id === null ? { count: 0, corpus_count: 0 } : familyTotal(familyRows(cp(c), writeFamilies.get(id)!, counts, filed, claims), cp(c))) } });
+    const writes = written.map(c => {
+      const id = idOf(c), wf = id === null ? null : writeFamilies.get(id)!;
+      return {
+        char: c,
+        code_point: cp(c),
+        ...(wf
+          ? { ...familyTotal(familyRows(cp(c), wf, counts, filed, claims), cp(c)), checked_count: familyChecked(cp(c), wf, counts, filed, claims) }
+          : { count: 0, corpus_count: 0, checked_count: 0 }),
+      };
+    });
     // A character of another script has its own grapheme too, so it is a shared form.
     const writers = [...(object?.writers ?? []).map(([c, shared]) => ({ char: c, code_point: cp(c), shared: !!shared })),
       ...lent.map(w => ({ char: w.char, code_point: cp(w.char), shared: true }))];
@@ -607,14 +615,15 @@ async function familyUsage(env: Env, ctx: ExecutionContext, origin: string, card
       }];
     }));
     const key = cp(card.data.grapheme?.char ?? card.data.char);
-    const rows = familyRows(key, family.texts, counts, filed, claims), total = familyTotal(rows, key);
+    const rows = familyRows(key, family.texts, counts, filed, claims);
+    const total = { ...familyTotal(rows, key), checked_count: familyChecked(key, family.texts, counts, filed, claims) };
     const held = hasFiner ? undefined : soleForms(rows.values()).get(key);
     const sole = held ? cp(held) : !total.count && !total.corpus_count && members.length === 1 ? members[0].code_point : null;
     return { forms, total, sole };
   });
 }
 // The shape of the totals an edge copy holds; a change of what they count raises it.
-const TOTALS_SHAPE = 6;
+const TOTALS_SHAPE = 7;
 // The crops grapheme claims file, read once a request.
 type Claimed = () => Promise<FiledAt[]>;
 function claimsKept(env: Env, version: string): Claimed {
@@ -637,6 +646,19 @@ function familyTotal(rows: Rows, key: string) {
   const total = { count: 0, corpus_count: 0 };
   for (const row of rows.values()) if (row.grapheme === key) { total.count += row.collected; total.corpus_count += row.corpus }
   return total;
+}
+const sumCheckedKind = (cells: Cell[] | undefined, kind: number) =>
+  (cells ?? []).filter(c => c.kind === kind && c.state === CHECKED_STATE).reduce((n, c) => n + c.n, 0);
+function familyChecked(key: string, texts: Map<number, string>, counts: Map<number, Cell[]>, filed: Map<number, Cell[]>, claims: FiledAt[]): number {
+  const rows: Rows = new Map(), { away, here } = claimsAt(claims, key, [...texts.keys()]);
+  for (const [id, label] of texts) for (const kind of [0, 1]) {
+    addCrops(rows, { label, grapheme: key }, kind, sumCheckedKind(counts.get(id), kind));
+    addCrops(rows, { label: '', grapheme: key }, kind, sumCheckedKind(filed.get(id), kind));
+  }
+  fileClaims(rows, away.filter(r => r.state === CHECKED_STATE), r => ({ label: r.char === null ? '' : texts.get(r.char)!, grapheme: key }));
+  fileClaims(rows, here.filter(r => r.state === CHECKED_STATE), () => null);
+  const { count, corpus_count } = familyTotal(rows, key);
+  return count + corpus_count;
 }
 
 // Words.
