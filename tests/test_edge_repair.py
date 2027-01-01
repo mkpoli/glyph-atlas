@@ -110,6 +110,7 @@ def atlas(tmp_path):
     [
         "UPDATE crops SET state=1 WHERE id=?",
         "UPDATE crops SET state=2 WHERE id=?",
+        "INSERT INTO form_glyphs(crop,family,issue,decision) VALUES(?,'a','wrong','review')",
         "INSERT INTO crop_field_locks(crop,field,cut,revision,actor,at) VALUES(?,0,1,1,'a',0)",
         "INSERT INTO reviews(crop,gen,at,state) VALUES(?,1,1,0)",
         "INSERT INTO crop_field_locks(crop,field,cut,revision,actor,at) VALUES(?,1,1,1,'a',0)",
