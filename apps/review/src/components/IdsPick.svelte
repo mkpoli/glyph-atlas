@@ -1,22 +1,34 @@
 <script>
   // A form written as an ideographic description sequence for a selection, as a crop's form picker
   // writes one: a button that opens the composer, which hands the whole sequence to `onuse` and closes.
-  // `char` is the character the composer starts from when nothing was typed.
+  // `char` is the character the composer starts from when nothing was typed, `start` a form to start from before
+  // it: the composer follows either until the reader changes the sequence. `templates` are other forms to start from.
   // `items` are the currently selected crops, kept visible in a pinned strip while composing.
+  import { tick, untrack } from 'svelte'
+  import ComposerTemplates from './ComposerTemplates.svelte'
   import Glyph from './Glyph.svelte'
   import LazyIdsComposer from './LazyIdsComposer.svelte'
   import { t } from '../lib/i18n.svelte.js'
-  let { char = '', items = [], disabled = false, title, onuse } = $props()
-  let open = $state(false)
+  let { char = '', start = '', templates = [], items = [], disabled = false, title, onuse } = $props()
+  let open = $state(false), from = $state(''), seq = $state(0), edited = $state(null), template = $state(null), panel = $state(null)
+  function begin(text, key = null) { from = text; template = key; edited = null; seq++ }
+  function toggle() { open = !open; if (open) begin(start) }
+  /** Open the composer at `text`, as a form's card asks. */
+  export function compose(text) {
+    open = true
+    begin(text)
+    tick().then(() => panel?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }))
+  }
+  $effect(() => { const next = start; untrack(() => { if (open && next && !edited && next !== from) begin(next) }) })
   const MAX_THUMBS = 24
   const shown = $derived(items.slice(0, MAX_THUMBS))
   const extra = $derived(Math.max(0, items.length - MAX_THUMBS))
 </script>
 
 <div class="ids-pick">
-  <button type="button" class="ids-open" {disabled} {title} aria-expanded={open} onclick={() => open = !open}>{t('form.ids.compose')}</button>
+  <button type="button" class="ids-open" {disabled} {title} aria-expanded={open} onclick={toggle}>{t('form.ids.compose')}</button>
   {#if open && !disabled}
-    <div class="ids-panel">
+    <div class="ids-panel" bind:this={panel}>
       {#if shown.length}
         <div class="ids-selected-strip" aria-label={t('quiz.focus.selectedCrops')}>
           {#each shown as item (item.id)}
@@ -26,7 +38,10 @@
         </div>
       {/if}
       <div class="ids-composer-scroll">
-        <LazyIdsComposer {disabled} {char} start={char} onuse={sequence => { open = false; onuse(sequence) }} />
+        <ComposerTemplates {templates} active={template} {disabled} onpick={tpl => begin(tpl.start, tpl.key)} />
+        {#key seq}
+          <LazyIdsComposer {disabled} {char} start={from || char} onedit={state => edited = state} onuse={sequence => { open = false; onuse(sequence) }} />
+        {/key}
       </div>
     </div>
   {/if}
@@ -42,5 +57,5 @@
   .ids-selected-thumb :global(.crop-paint),
   .ids-selected-thumb :global(img){max-width:100%;max-height:100%}
   .ids-selected-more{flex:none;padding:0 8px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
-  .ids-composer-scroll{flex:1;min-height:0;overflow:auto}
+  .ids-composer-scroll{display:flex;flex-direction:column;gap:10px;flex:1;min-height:0;overflow:auto}
 </style>

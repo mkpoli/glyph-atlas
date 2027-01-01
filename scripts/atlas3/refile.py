@@ -38,8 +38,10 @@ import sqlite3
 import sys
 import time
 from collections import Counter
+from contextlib import closing
 
 import publish
+import static_runs
 from build import OUT
 from run_answers import PREFIX, RUN_TEXT, Answers, pending, uploaded
 
@@ -233,6 +235,43 @@ def read_batch(atlas, marks, wanted, moved):
     return filing(rows, own, publish.claimed_heads(atlas, set(), crops, moved), held, moved)
 
 
+def refile_static(atlas, moved, run):
+    """Journal changed overlay keys with the load, so a retry invalidates both prefixes."""
+    path = static_runs.current(OUT)
+    if not path or not path.exists():
+        return
+    patch = run / "static-runs.json"
+    if not patch.exists():
+        changes, books, shards = [], set(), set()
+        with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as db:
+            db.execute("CREATE TEMP VIEW runs AS SELECT * FROM replacements WHERE book IS NOT NULL")
+            wanted = sorted(candidates(atlas, db, moved))
+            db.row_factory = sqlite3.Row
+            for start in range(0, len(wanted), BATCH):
+                rows = [db.execute("SELECT * FROM runs WHERE first=? AND size=?", k).fetchone() for k in wanted[start:start + BATCH]]
+                crops = sorted({c for row in rows for c in members(row)})
+                own = characters(atlas, crops)
+                claimed = publish.claimed_heads(atlas, set(), crops, moved)
+                for row in rows:
+                    written = publish.graphemes_of(row["text"] or "")
+                    source = dict(zip(members(row), written, strict=True)) if len(written) == row["size"] else {}
+                    heads = targets(row, source | own, claimed, moved)
+                    if heads and (key := "".join(heads)) != row["graphemes"]:
+                        changes.append((*tuple(row)[:2], key, *tuple(row)[3:]))
+                        books.add(row["book"])
+                        shards.update((row["size"], ord(k[0])) for k in (key, row["graphemes"]))
+        if not changes:
+            return
+        tmp = patch.with_suffix(".tmp")
+        tmp.write_text(json.dumps([changes, sorted(books), sorted(shards)]))
+        tmp.replace(patch)
+    books, shards = static_runs.apply(run, path)
+    with closing(sqlite3.connect(local_runs())) as db, db:
+        db.execute(publish.ANSWERS_OWED)
+        db.executemany("INSERT OR IGNORE INTO answers_owed VALUES('book',?,0)", [(book,) for book in books])
+        db.executemany("INSERT OR IGNORE INTO answers_owed VALUES('shard',?,?)", shards)
+
+
 def answer(atlas, name):
     """Write and upload the answers the filed runs owe, then stamp glyph-atlas-v3 so no cached answer stands."""
     runs = sqlite3.connect(local_runs())
@@ -282,6 +321,7 @@ def refile_moved(atlas):
             continue
         moved = {text: tuple(heads) for text, heads in json.loads((run / HEADS).read_text()).items()}
         count = refile(atlas, moved, run.name)
+        refile_static(atlas, moved, run)
         answer(atlas, run.name)
         with sqlite3.connect(local_runs()) as runs:
             runs.execute("INSERT OR IGNORE INTO imports VALUES(?, unixepoch())", (done,))

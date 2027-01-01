@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import fcntl
+import gzip
 import json
 import shutil
 import sqlite3
+import zlib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -116,40 +118,63 @@ def _is_dictionary_prefix(prefix: str) -> bool:
     return any(prefix == item or prefix.startswith(item) for item in DICTIONARY_PREFIXES)
 
 
-def _published_status(root: Path) -> dict | None:
-    """Summarize the live published atlas SQLite database (books, pages, crops, graphemes, prefixes)."""
+def read_corpus_pages(index: Path) -> dict[str, int]:
+    """Scanned pages of each corpus book, from the index the page lists are published with; empty when it cannot be read.
+    The store sends the file compressed or, honouring its encoding, as plain JSON."""
+    try:
+        raw = index.read_bytes()
+        found = json.loads(gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw)
+    except (OSError, EOFError, ValueError, zlib.error):
+        return {}
+    if not isinstance(found, dict) or not found:
+        return {}
+    if not all(isinstance(k, str) and type(n) is int and n > 0 for k, n in found.items()):
+        return {}
+    return found
+
+
+def corpus_only_books(root: Path) -> list[str]:
+    """Book keys in the published atlas that have only `corpus:` shelf rows (no scanned page rows)."""
+    db = root / "atlas-v3" / "out" / "atlas.sqlite"
+    if not db.is_file():
+        return []
+    connection = sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=2)
+    try:
+        rows = connection.execute("""
+            SELECT b.key
+            FROM books b
+            WHERE EXISTS (SELECT 1 FROM pages p WHERE p.book = b.id AND substr(p.key, 1, 7) = 'corpus:')
+              AND NOT EXISTS (SELECT 1 FROM pages p WHERE p.book = b.id AND substr(p.key, 1, 7) != 'corpus:')
+            ORDER BY b.key
+        """).fetchall()
+        return [key for (key,) in rows]
+    except sqlite3.Error:
+        return []
+    finally:
+        connection.close()
+
+
+def _published_status(root: Path, corpus_pages: dict[str, int] | None = None) -> dict | None:
+    """Summarize the live published atlas SQLite database (books, pages, crops, graphemes, prefixes).
+
+    A `corpus:` row of `pages` is a shelf that stores up to a few hundred crops of a book, not a page of it. A book with
+    such rows alone takes its page count from the corpus index, as `/atlas/books` does (`routes/books.ts`)."""
     db = root / "atlas-v3" / "out" / "atlas.sqlite"
     if not db.is_file():
         return None
     connection = sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=2)
     try:
-        rows = connection.execute("""
+        books = connection.execute("""
             WITH p AS (
-                SELECT book, count(*) AS pages FROM pages GROUP BY book
+                SELECT book, count(*) AS pages FROM pages WHERE substr(key, 1, 7) != 'corpus:' GROUP BY book
             ),
             c AS (
                 SELECT book, count(*) AS crops FROM crops GROUP BY book
-            ),
-            b AS (
-                SELECT id,
-                       CASE WHEN instr(key, ':') > 0 THEN substr(key, 1, instr(key, ':') - 1) ELSE key END AS prefix
-                FROM books
             )
-            SELECT b.prefix, count(*) AS books,
-                   coalesce(sum(p.pages), 0) AS pages,
-                   coalesce(sum(c.crops), 0) AS crops
-            FROM b
+            SELECT b.key, coalesce(p.pages, 0), coalesce(c.crops, 0)
+            FROM books b
             LEFT JOIN p ON p.book = b.id
             LEFT JOIN c ON c.book = b.id
-            GROUP BY b.prefix
-            ORDER BY crops DESC
-        """).fetchall()
-        ecang_rows = connection.execute("""
-            SELECT b.key,
-                   (SELECT count(*) FROM pages p WHERE p.book = b.id) AS pages,
-                   (SELECT count(*) FROM crops c WHERE c.book = b.id) AS crops
-            FROM books b
-            WHERE b.key LIKE 'ecang-heishuicheng:%'
             ORDER BY b.key
         """).fetchall()
         graphemes = connection.execute("SELECT count(*) FROM graphemes").fetchone()[0]
@@ -159,18 +184,29 @@ def _published_status(root: Path) -> dict | None:
     finally:
         connection.close()
 
-    by_prefix = {
-        prefix: {"books": int(books), "pages": int(pages), "crops": int(crops)}
-        for prefix, books, pages, crops in rows
-    }
-    by_book = {
-        key: {"books": 1, "pages": int(pages), "crops": int(crops)}
-        for key, pages, crops in ecang_rows
-    }
+    if corpus_pages is not None:
+        corpus = corpus_pages
+    else:
+        corpus_dir = root / "atlas-v3" / "out" / "corpus-pages"
+        corpus = {**read_corpus_pages(corpus_dir / "index.json.gz"), **read_corpus_pages(corpus_dir / "live-index.json.gz")}
+    by_prefix: dict[str, dict] = {}
+    by_book: dict[str, dict] = {}
+    for key, pages, crops in books:
+        one = {"books": 1, "pages": int(pages or corpus.get(key, 0)), "crops": int(crops)}
+        prefix = key.partition(":")[0]
+        total = by_prefix.setdefault(prefix, dict.fromkeys(one, 0))
+        for name, count in one.items():
+            total[name] += count
+        if key.startswith("ecang-heishuicheng:") or (key.startswith("ancientdoc-") and ":" in key):
+            by_book[key] = one
+    by_prefix = dict(sorted(by_prefix.items(), key=lambda item: -item[1]["crops"]))
     dict_entries = [
         (key, stats) for key, stats in by_prefix.items()
         if _is_dictionary_prefix(key) and key != "ecang-heishuicheng"
-    ] + list(by_book.items())
+    ] + [
+        (key, stats) for key, stats in by_book.items()
+        if key.startswith("ecang-heishuicheng:")
+    ]
     dictionaries = {
         "editions": len(dict_entries),
         "books": sum(stats["books"] for _, stats in dict_entries),
@@ -191,12 +227,12 @@ def _published_status(root: Path) -> dict | None:
     }
 
 
-def status(root: Path) -> dict:
+def status(root: Path, corpus_pages: dict[str, int] | None = None) -> dict:
     """Read saved progress only; expensive archive counts are built by the publisher."""
     honkoku = _honkoku_status(root)
     wikisource = _wikisource_status(root)
     archive = _json(root / "corpus-index" / "archive.json")
-    published = _published_status(root)
+    published = _published_status(root, corpus_pages=corpus_pages)
     result = {**honkoku, "sources": [honkoku, wikisource]}
     extraction = _json(root / "character-extraction" / "status.json")
     if extraction:

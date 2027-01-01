@@ -1,4 +1,5 @@
 import { t } from './i18n.svelte.js'
+import { isSingle } from './ids.js'
 
 // Ids, examples and keys are data; the title and hint shown for each are looked up at render time so a
 // language switch is reflected without rebuilding this list. The keys are letters, because the
@@ -56,10 +57,21 @@ export const addsIssue = (chosen, id) => toggleIssue(chosen, id).length > Math.m
 /** What a save says of the cards chosen: the main problem, and a bad crop beside it. */
 export const issueFields = chosen => ({ issue: chosen[0] ?? null, ...(chosen.length > 1 ? { bad_crop: true } : {}) })
 export const issueTitle = id => issues.some(i => i.id === id) ? t(`issue.${id}.title`) : t('issue.selected')
+/** The cards a flagged crop stands flagged for, the main problem first; one no card names gives none. */
+export const flaggedIssues = record => record?.state !== 'flagged' ? []
+  : (record.flag?.issues ?? [record.issue]).filter(id => issues.some(i => i.id === id))
+/** What a flagged crop's badge says: its problems, or only that it needs fixing. */
+export const flaggedText = record => flaggedIssues(record).map(issueTitle).join(' · ') || t('state.flagged')
+/** The decision a flagged crop holds, as the cards show it chosen; null when no person has made one. */
+export function flaggedChoices(record) {
+  const chosen = flaggedIssues(record)
+  if (!chosen.length || record.flag?.proposed) return null
+  return { issues: chosen, correction: record.flag?.correction ?? null, noneSelected: false, written: null }
+}
 export const issueHint = id => t(`issue.${id}.hint`)
 export const issueNote = id => t(`issue.${id}.note`)
 export const decision = issue => ({ verdict: 'wrong', issue, correction: null })
-export const isSingle = text => [...new Intl.Segmenter('ja', { granularity: 'grapheme' }).segment(text)].length === 1
+export { isSingle }
 const inRange = (c, ...ranges) => ranges.some(([lo, hi]) => c >= lo && c <= hi)
 /** An old-Hangul syllable Unicode has no precomposed code point for, checked in NFD so that 셰 + ᇰ
  * (the NFC spelling of U+1109 U+1168 U+11F0) is one. */

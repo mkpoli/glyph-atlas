@@ -143,6 +143,31 @@ try {
   await browser.evaluate('(() => { const held = window.heldRows; window.heldRows = null; for (const release of held) release() })()')
   console.log('PASS Shuffle deals anew while the next rows load')
 
+  // On a character's own page Shuffle asks both lists for another deal, and an order by year leaves nothing to shuffle.
+  const collection = await browser.evaluate('location.href')
+  await browser.goto(service.base + '/en/grapheme/' + encodeURIComponent('カ'), { waitFor: 'document.querySelector(".shuffle") && !document.querySelector(".shuffle").disabled' })
+  await browser.evaluate(`(() => {
+    const send = window.fetch
+    window.dealsAsked = []
+    window.fetch = (input, init) => {
+      const url = new URL(String(input?.url ?? input), location.href)
+      if (/^\\/layers\\/(occurrences|candidates)$/.test(url.pathname) && !url.searchParams.get('after')) window.dealsAsked.push([url.pathname, url.searchParams.get('seed')])
+      return send(input, init)
+    }
+  })()`)
+  const asked = 'window.dealsAsked.filter(([, seed]) => Number(seed) > 0)'
+  await browser.evaluate('document.querySelector(".shuffle").click()')
+  await browser.waitFor(`new Set(${asked}.map(([path]) => path)).size === 2`)
+  assert(await browser.evaluate(`new Set(${asked}.map(([, seed]) => seed)).size === 1`), 'the two lists of a character were dealt from different seeds')
+  await browser.waitFor('!document.querySelector(".shuffle").disabled')
+  await browser.evaluate('document.querySelector(".shuffle").click()')
+  await browser.waitFor(`new Set(${asked}.map(([, seed]) => seed)).size === 2`)
+  await browser.goto(service.base + '/en/grapheme/' + encodeURIComponent('カ') + '?order=year', { waitFor: 'document.querySelector(".shuffle")' })
+  await Bun.sleep(1000)
+  assert(await browser.evaluate('document.querySelector(".shuffle").disabled'), 'Shuffle was offered on a list by year')
+  await browser.goto(collection, { waitFor: 'document.querySelectorAll(".glyph-tile").length > 0' })
+  console.log('PASS Shuffle deals a character\'s crops anew')
+
   // A crop not already written カ, so the correction to カ below changes it.
   const gridOrder = await browser.evaluate('Array.from(document.querySelectorAll(".glyph-grid [data-unit]")).map(i=>i.dataset.unit)')
   const originalId = gridOrder.slice(9).find(id => units(config.directory)[id]?.unicode !== 'U+30AB')

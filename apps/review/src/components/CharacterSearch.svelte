@@ -589,6 +589,12 @@
       <div id={listId} role={carded ? 'group' : 'listbox'} aria-label={t('search.candidates.label')}>
       {#if loading}<p class="candidate-status" role="status">{t('search.searching')}</p>{/if}
       {#if failed}<p class="candidate-status" role="alert">{t('search.failed')} <button type="button" onclick={() => seek(value)}>{t('common.tryAgain')}</button></p>{/if}
+      {#if answer?.recombination?.elements?.length && items.some(item => item.recombined)}
+        <div class="candidate-recombine-bar">
+          <span class="candidate-recombine-label">{t('search.recombined')}</span>
+          <span class="candidate-recombine-chips">{#each answer.recombination.elements as part (part)}<span class="candidate-recombine-chip">{part}</span>{/each}</span>
+        </div>
+      {/if}
       {#if carded}
         {#each cards as group (group.key)}
           <div class="search-card"><div class="search-card-body"><GraphemeCard {group} onform={form => chose(onform, form)} /></div>{#if onaddtab}<button type="button" class="candidate-add-tab" aria-label={t('explore.tabs.addCandidate', { char: group.char })} title={t('explore.tabs.addCandidate', { char: group.char })} onclick={e => addCandidate({ code_point: group.key, char: group.char }, e)}>+</button>{/if}</div>
@@ -670,4 +676,8 @@
   .candidate-create:hover,.candidate-create.active{background:var(--accent-light)}
   .candidate-create:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   .candidate-grapheme-head{margin:0;padding:6px 10px 2px;font-size:12px;color:var(--muted)}
+  .candidate-recombine-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:7px 12px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
+  .candidate-recombine-label{font-weight:600;color:var(--ink)}
+  .candidate-recombine-chips{display:flex;flex-wrap:wrap;gap:4px}
+  .candidate-recombine-chip{display:inline-grid;place-items:center;min-width:22px;padding:1px 6px;border:1px solid var(--line);border-radius:5px;background:var(--surface);color:var(--ink);font-size:13px;line-height:1.3}
 </style>

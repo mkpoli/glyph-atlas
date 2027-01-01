@@ -14,13 +14,14 @@ import { Problem } from '../busy';
 import { bookDating } from '../dating';
 import { formed, type UnitForm } from '../forms';
 import { honkokuPage } from '../honkoku';
-import { MARKS, WRITTEN, isCropEditable, isPublicHttpsService, pagePhotoContextFor, pendingPreviewFromBundle, underHeads, writtenRecord } from '../cropRecords';
+import { MARKS, RELABELLED, WRITTEN, isCropEditable, isPublicHttpsService, pagePhotoContextFor, pendingPreviewFromBundle, relabelledRecord, underHeads, writtenRecord } from '../cropRecords';
 import { corpusPageByKey } from '../corpusPages';
 import { integer, text } from '../input';
 import { keyHeads, keyText } from '../ledger';
 import { foldKunoji, odorijiVariants } from '../odoriji';
 import { written as splitWritten } from '../representation';
 import { readRecords, recordKey } from '../records';
+import { shadowRuns } from '../runPack';
 import { Timing } from '../timing';
 
 type Json = any;
@@ -217,11 +218,19 @@ export function runPage(crops: Json[], page?: Json | null): { image: string; box
 // type. A run's page lists them in this order and narrows to one (`hand`).
 export const HAND_ORDER: Record<string, number> = { hand: 0, unknown: 1, type: 2 };
 const HAND_NAMES = Object.keys(HAND_ORDER);
-function handGroup(q: URLSearchParams): number | null {
+function handGroups(q: URLSearchParams): number[] | null {
   const value = q.get('hand');
   if (!value || value === 'all') return null;
-  if (!Object.hasOwn(HAND_ORDER, value)) throw new Problem(422, 'Invalid group.');
-  return HAND_ORDER[value];
+  const picked = new Set<number>();
+  for (const raw of value.split(',')) {
+    const term = raw.trim();
+    if (!term) continue;
+    if (term === 'all') return null;
+    if (!Object.hasOwn(HAND_ORDER, term)) throw new Problem(422, 'Invalid group.');
+    picked.add(HAND_ORDER[term]);
+  }
+  if (!picked.size || picked.size === HAND_NAMES.length) return null;
+  return [...picked].sort((a, b) => a - b);
 }
 const RUN_FORMS_MAX = 24, RUN_MAX = 8, RUN_PAGE_CROPS = 192, RUN_COUNT_MAX = 2000, RUN_PROBE_MAX = 5000, RUN_WORKS_MAX = 60, RUN_NEAR_MAX = 12;
 const RUN_COLUMNS = ['first', 'second', 'third'];
@@ -251,11 +260,12 @@ export function runFrom(size: number, anchor: number, book = false) {
 const writtenAs = (crop: string) => `coalesce((SELECT char FROM run_written WHERE crop=${crop}),?)`;
 // A written form (`form`) narrows a run of two or three to the rows written so, each crop tested on each
 // row the run's graphemes key reads, by the crop's key.
-const runWhere = (book: boolean, hand = false, form = 0) => `${book ? "a.book=? AND a.graphemes<>'' AND " : ''}a.size=? AND a.graphemes=?`
-  + Array.from({ length: form }, (_, i) => ` AND ${writtenAs(`a.${RUN_COLUMNS[i]}`)}=?`).join('') + `${hand ? ' AND a.hand=?' : ''}`;
+const runWhere = (book: boolean, hand: boolean | number = false, form = 0) => `${book ? "a.book=? AND a.graphemes<>'' AND " : ''}a.size=? AND a.graphemes=?`
+  + Array.from({ length: form }, (_, i) => ` AND ${writtenAs(`a.${RUN_COLUMNS[i]}`)}=?`).join('')
+  + (hand === false || hand === 0 ? '' : hand === true || hand === 1 ? ' AND a.hand=?' : ` AND a.hand IN (${Array.from({ length: hand }, () => '?').join(',')})`);
 // A group of how the letterforms were made (`hand`) and a book narrow the run; `sort=source` lists a
 // run by book instead, in the order of the books' ids.
-export function runOccurrencesQuery(size: number, anchor: number, book: boolean, hand = false, sort: 'hand' | 'source' = 'hand', form = false) {
+export function runOccurrencesQuery(size: number, anchor: number, book: boolean, hand: boolean | number = false, sort: 'hand' | 'source' = 'hand', form = false) {
   const { from, members } = runFrom(size, anchor, book);
   return `SELECT ${members.map((crop, i) => `${crop} AS m${i}`).join(',')},a.book AS book
     ${from} WHERE ${runWhere(book, hand, form ? size : 0)}
@@ -313,12 +323,12 @@ const ISSUE = (crop: string) => `(SELECT i.key FROM events e LEFT JOIN codes i O
 const issueName = (issue: string | null) => issue === 'reading' ? 'character' : issue;
 // What reviews say of the flagged and marked crops of a page: one `events` (crop, revision) range each.
 export const reviewedQuery = () => `SELECT j.value AS crop,${MARKS('c')} AS marks,r.x,r.y,r.w,r.h,
-  g.text AS char,h.text AS head,${WRITTEN('c.id')} AS written,
+  g.text AS char,h.text AS head,${WRITTEN('c.id')} AS written,${RELABELLED('c')} AS relabelled,
   CASE WHEN s.key='flagged' THEN ${ISSUE('j.value')} END AS issue
   FROM json_each(?) j JOIN crops c ON c.id=j.value JOIN codes s ON s.field='state' AND s.code=c.state
   LEFT JOIN reviews r ON r.crop=c.id LEFT JOIN graphemes g ON g.id=c.char LEFT JOIN graphemes h ON h.id=g.head`;
 type Reviewed = { crop: number; marks: number; issue: string | null; x: number | null; y: number | null; w: number | null; h: number | null;
-  char: string | null; head: string | null; written: number };
+  char: string | null; head: string | null; written: number; relabelled: number };
 
 /** Each crop as a run's page shows it, by id: its listing item, its box on the page, and its record's
  *  place on the page (`runPage`). A crop with no listing item is absent. */
@@ -352,7 +362,7 @@ async function runCrops(env: Env, ids: number[], ctx?: ExecutionContext): Promis
   const crop = new Map(listed.map(id => [publicId(id), id]));
   const since = new Map(reviewed.map(row => [row.crop, row]));
   const reviewOf = (item: Json) => since.get(crop.get(item.id)!);
-  const shownRecords = items.map(item => item.origin === 'corpus' ? formed(item, forms.get(crop.get(item.id)!) ?? null, { codePoints }) : item);
+  const shownRecords = items.map(item => item.origin === 'corpus' ? formed(relabelledRecord(item, reviewOf(item)), forms.get(crop.get(item.id)!) ?? null, { codePoints }) : item);
   const filed = await underHeads(env, items.map((item, i) => ({ record: shownRecords[i], char: reviewOf(item)?.char ?? null, head: reviewOf(item)?.head ?? null })));
   const corpusPageKeys = [...new Set(
     [...given.entries()]
@@ -390,7 +400,7 @@ async function runOccurrences(env: Env, ctx: ExecutionContext, url: URL, timing:
   if (parts.length < 2 || parts.length > RUN_MAX) throw new Problem(422, `A run is two to ${RUN_MAX} characters.`);
   const document = text(q.get('document'), 256, 'document');
   const most = Math.floor(RUN_PAGE_CROPS / parts.length);
-  const offset = integer(q, 'offset', 0), group = handGroup(q);
+  const offset = integer(q, 'offset', 0), groups = handGroups(q);
   const sort = q.get('sort') === 'source' ? 'source' : q.get('sort') && q.get('sort') !== 'hand' ? null : 'hand';
   if (!sort) throw new Problem(422, 'Invalid sort.');
   // A written form of the run: as many characters, and a run of two or three, whose rows hold its text.
@@ -401,7 +411,7 @@ async function runOccurrences(env: Env, ctx: ExecutionContext, url: URL, timing:
   const limit = Math.min(integer(q, 'limit', Math.min(48, most), most), RUN_COUNT_MAX - offset);
   const stamps = await catalogueStamps(env), version = catalogueKey(stamps);
   timing.step('version');
-  const key = new Request(`${url.origin}/atlas/runs?${new URLSearchParams({ text: value, document: document ?? '', form: form ?? '', hand: String(group ?? ''), sort, limit: String(limit), offset: String(offset), v: version })}`);
+  const key = new Request(`${url.origin}/atlas/runs?${new URLSearchParams({ text: value, document: document ?? '', form: form ?? '', hand: groups ? groups.join(',') : '', sort, limit: String(limit), offset: String(offset), v: version })}`);
   const cached = await caches.default.match(key);
   timing.step(cached ? 'cache-hit' : 'cache-miss');
   if (cached) return await cached.json() as Json;
@@ -424,7 +434,7 @@ async function runOccurrences(env: Env, ctx: ExecutionContext, url: URL, timing:
   const written = form ? runCharacters(form).flatMap((c, i) => [folded[i], c]) : [];
   const bound = [...links.map(i => span(i, 2)), ...scope, Math.min(size, 3), span(anchor, Math.min(size, 3)), ...written];
   const styled = (n: number) => [...bound, n];
-  const occurrences = db.prepare(runOccurrencesQuery(size, anchor, book !== null, group !== null, sort, Boolean(form))).bind(...(group === null ? bound : styled(group)), limit, offset);
+  const occurrences = db.prepare(runOccurrencesQuery(size, anchor, book !== null, groups ? groups.length : 0, sort, Boolean(form))).bind(...(groups === null ? bound : [...bound, ...groups]), limit, offset);
   // The first page also counts each group, which counts the run as a whole or in the group chosen, names
   // its books, and lists the written forms a run of two or three gathers, whichever form is chosen.
   const first = offset ? [] : [
@@ -437,6 +447,12 @@ async function runOccurrences(env: Env, ctx: ExecutionContext, url: URL, timing:
     !offset && size <= 3 && book === null ? runAnswer(env, formsShard(size, span(0, size)), pub, ctx) : null]);
   timing.step('rows');
   const found = page.results as ({ book: number } & Record<`m${number}`, number>)[];
+  shadowRuns(env, ctx, 'occurrences', async pack => {
+    const expected = found.map(row => [row.book, ...Array.from({ length: size }, (_, i) => row[`m${i}`])]);
+    const actual = await pack.occurrences({ parts: folded, book, hands: groups, form: form ? runCharacters(form) : null,
+      source: sort === 'source', offset, limit });
+    return JSON.stringify(actual) === JSON.stringify(expected);
+  });
   const hands = rest.slice(0, HAND_NAMES.length).map(result => result.results[0] as { n: number });
   const works = rest[HAND_NAMES.length]?.results as { book: number; n: number }[] | undefined;
   const forms = !offset && size <= 3 ? book === null
@@ -459,12 +475,12 @@ async function runOccurrences(env: Env, ctx: ExecutionContext, url: URL, timing:
     return [{ crops: members.map(c => ({ ...c!.item, crop_box: c!.whole.crop_box ?? null, dating: dated ?? {} })),
       vertical: true, page: runPage(members.map(c => c!.whole), members[0]!.page), honkoku_url: honkoku }];
   });
-  const chosen = group === null ? hands : hands.slice(group, group + 1);
+  const chosen = groups === null ? hands : groups.map(g => hands[g]);
   const counted = hands.length ? { n: chosen.reduce((sum, h) => sum + h.n, 0) } : undefined;
   const listedWorks = works && works.map(row => ({ id: books.get(row.book)?.key ?? null, title: books.get(row.book)?.title ?? null, count: row.n }))
     .filter((work): work is { id: string; title: string | null; count: number } => work.id !== null)
     .sort((a, b) => b.count - a.count || byCodePoint(a.id, b.id)).slice(0, RUN_WORKS_MAX);
-  const body = { text: value, size, document, form, hand: group === null ? 'all' : HAND_NAMES[group], sort, next_offset: offset + found.length, items,
+  const body = { text: value, size, document, form, hand: groups === null ? 'all' : groups.map(g => HAND_NAMES[g]).join(','), sort, next_offset: offset + found.length, items,
     ...(counted && { total: Math.min(counted.n, RUN_COUNT_MAX), more: counted.n > RUN_COUNT_MAX, vertical: true,
       hands: Object.fromEntries(HAND_NAMES.map((name, i) => [name, Math.min(hands[i].n, RUN_COUNT_MAX)])), hand_groups: HAND_NAMES, works: listedWorks, forms }) };
   ctx.waitUntil(caches.default.put(key, Response.json(body, { headers: { 'cache-control': `public, max-age=${FACETS_TTL}` } })));
@@ -539,6 +555,34 @@ async function runRelated(env: Env, ctx: ExecutionContext, url: URL) {
       return db.prepare(runLongCountQuery(c.chars.length, c.anchor)).bind(span(c.anchor, 3), ...links.map(i => span(i, 2)));
     })) as D1Result<{ n: number }>[]
     : [];
+  shadowRuns(env, ctx, 'related', async pack => {
+    const near = async (n: number, prefix: string, except = '') => (await pack.counts(prefix, n))
+      .filter(r => r.text !== except).sort((a, b) => b.n - a.n || byCodePoint(a.text, b.text)).slice(0, RUN_NEAR_MAX);
+    const same = (rows: Json[], expected: Json[]) => rows.length === expected.length &&
+      rows.every((r, i) => r.text === expected[i].text && r.n === expected[i].n && r.vertical === expected[i].vertical);
+    if (size === 2 && !same(await near(3, whole), longer.results)) return false;
+    if (size <= 3 && !same(await near(size, lead, whole), siblings.results)) return false;
+    for (const [i, key] of inside.entries()) {
+      const exists = (await pack.counts(key, size - 1)).some(r => r.text === key);
+      if (exists !== Boolean(held[i].results.length)) return false;
+    }
+    for (const [n, terms, result] of [[2, short2, iter2], [3, short3, iter3]] as const) {
+      for (const key of terms) {
+        const row = (await pack.counts(key, n)).find(r => r.text === key);
+        if (row?.n !== result.results.find((r: Json) => r.text === key)?.n) return false;
+      }
+    }
+    for (const key of longTris) {
+      if ((await pack.counts(key, 3)).find(r => r.text === key)?.n !== triCount.get(key)) return false;
+    }
+    for (const [i, candidate] of longCandidates.entries()) {
+      const cap = RUN_COUNT_MAX + 1;
+      const matches = await pack.occurrences({ parts: candidate.chars, book: null, hands: null, form: null,
+        source: false, offset: 0, limit: cap }, { anchor: candidate.anchor, cap });
+      if (matches.length !== longCounts[i].results[0].n) return false;
+    }
+    return true;
+  });
   // Deduplicate R2 form-shard reads across longer, siblings, and short iteration-mark hits.
   const shards = new Map<string, Promise<Json | null>>();
   const readShard = (name: string) => {

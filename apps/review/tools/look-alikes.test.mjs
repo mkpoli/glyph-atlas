@@ -121,3 +121,12 @@ describe('similarity form hints', () => {
     expect(preselectForm([])).toBeNull()
   })
 })
+
+it('a neighbour redrawn onto something else offers neither its character nor its form', () => {
+  const cut = { x: 0, y: 0, w: 100, h: 100 }
+  const near = box => ({ similar: [{ id: 'n', label: '圖', score: 0.96, crop_box: cut, box, box_pending: true }] })
+  const moved = near({ x: 300, y: 0, w: 100, h: 100 }), nudged = near({ x: 4, y: 0, w: 100, h: 100 })
+  expect([lookAlikeLabels(moved, '口'), similarForms(moved, ['圖', '図'])]).toEqual([[], []])
+  expect(lookAlikeLabels(nudged, '口')).toEqual(['圖'])
+  expect(similarForms(nudged, ['圖', '図']).map(form => form.char)).toEqual(['圖'])
+})

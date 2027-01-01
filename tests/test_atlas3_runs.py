@@ -200,7 +200,7 @@ def test_a_run_with_other_crops_is_updated_in_place(layout, monkeypatch, tmp_pat
     root, publish, remote = layout
     path = catalogue(tmp_path / "c.sqlite", [unit("ex:a1", "hl:p1", {"x": 0, "y": 0, "w": 10, "h": 10}, "あ")],
                      [("ex:a1", 2, "ex:b1", None, "あい", "book:a", 1, 1, 0, "あい")])
-    run(publish, monkeypatch, path)
+    run(publish, monkeypatch, path, "--with-runs")
     parts = "".join(p.read_text() for p in (root / "out" / "publish").glob("*/runs-*.sql"))
     assert f"UPDATE runs SET second={ids(root)['ex:b1']} WHERE" in parts and "DELETE FROM runs" not in parts
     assert remote.dbs["glyph-atlas-v3-runs"].execute("SELECT second FROM runs").fetchall() == [(ids(root)["ex:b1"],)]
@@ -224,7 +224,7 @@ def test_a_publish_needs_the_written_crops_loaded(layout, monkeypatch, tmp_path)
     before_0002(root, remote)
     path = catalogue(tmp_path / "c.sqlite", [unit("ex:a1", "hl:p1", {"x": 0, "y": 0, "w": 10, "h": 10}, "あ")])
     with pytest.raises(SystemExit, match="runs.py --send"):
-        run(publish, monkeypatch, path)
+        run(publish, monkeypatch, path, "--with-runs")
 
 
 def test_a_row_the_publisher_wrote_for_a_crop_in_no_run_stays(layout, monkeypatch):  # noqa: F811
@@ -292,6 +292,6 @@ def test_empty_grapheme_runs_are_omitted_and_cleared_anchors_delete_prior_rows(l
     con.commit()
     con.close()
 
-    run(publish, monkeypatch, cat)
+    run(publish, monkeypatch, cat, "--with-runs")
     assert runs_db.execute("SELECT graphemes FROM runs WHERE first=?", (a1,)).fetchall() == []
     assert runs_db.execute("SELECT size, graphemes, n FROM run_stats WHERE graphemes IN ('', 'あい')").fetchall() == []
