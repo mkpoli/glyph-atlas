@@ -141,7 +141,26 @@ impl Files {
 
     /// An image from the site itself, the last resort.
     pub async fn get_url(&self, url: &str) -> Result<Vec<u8>> {
-        Ok(self.http.get(url).send().await?.error_for_status()?.bytes().await?.to_vec())
+        let _permit = self.at_once.acquire().await?;
+        for attempt in 0..ATTEMPTS {
+            let last = attempt == ATTEMPTS - 1;
+            self.requests.fetch_add(1, Ordering::Relaxed);
+            let answer = async {
+                let response = self.http.get(url).send().await?;
+                let status = response.status();
+                Ok::<_, reqwest::Error>((status, response.bytes().await?))
+            };
+            match answer.await {
+                Ok((status, body)) if status.is_success() => {
+                    self.bytes.fetch_add(body.len() as u64, Ordering::Relaxed);
+                    return Ok(body.to_vec());
+                }
+                Ok((status, _)) if last || !retried(status) => bail!("{url} answered {status}"),
+                Err(error) if last => return Err(error).with_context(|| format!("reading {url}")),
+                _ => pause(attempt).await,
+            }
+        }
+        unreachable!("the last attempt returns")
     }
 }
 
