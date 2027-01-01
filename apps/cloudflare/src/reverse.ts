@@ -67,7 +67,7 @@ export async function modelInfo(env: Env): Promise<Json> {
   };
 }
 
-const FILE = /^(models\/[0-9a-f]{16}\/(?:classifier\.onnx|classes\.json)|runtime\/onnxruntime-web-\d+\.\d+\.\d+(?:-[\w.]+)?\/[\w.-]+\.(?:wasm|mjs|json))$/;
+const FILE = /^(cutter\/[0-9a-f]{16}\/(?:detector|classifier)\.onnx|models\/[0-9a-f]{16}\/(?:classifier\.onnx|classes\.json)|runtime\/onnxruntime-web-\d+\.\d+\.\d+(?:-[\w.]+)?\/[\w.-]+\.(?:wasm|mjs|json))$/;
 const TYPES: Record<string, string> = { onnx: 'application/octet-stream', json: 'application/json', wasm: 'application/wasm', mjs: 'text/javascript' };
 
 /**

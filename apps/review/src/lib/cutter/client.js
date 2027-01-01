@@ -25,6 +25,8 @@ function ask(job, message, transfer = []) {
   })
 }
 
+export const loadModels = files => ask('load', { files: files.map(({ name, url }) => ({ name, url })) })
+export const cutPage = (bitmap, rtl) => ask('cut', { bitmap, rtl }, [bitmap])
 export const pageAreas = bitmap => ask('areas', { bitmap }, [bitmap])
 export const cropPage = (bitmap, boxes, { size, padding }) => ask('crops', { bitmap, boxes, size, padding }, [bitmap])
 export const stop = () => fail('Stopped.')

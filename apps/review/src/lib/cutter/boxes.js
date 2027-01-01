@@ -10,6 +10,12 @@ export const makeUnit = (box, extra = {}) => ({ id: crypto.randomUUID(), box, te
 /** The units a cut page gives, `[x, y, w, h]` boxes in reading order. */
 export const unitsOf = boxes => boxes.map(({ box: [x, y, w, h], kind, probability }) => makeUnit({ x, y, w, h }, { kind, probability }))
 
+/** The units of a cut page beside those a person drew first, which stand: a found box inside a drawn one is left out. */
+export function beside(drawn, found, rtl) {
+  const inside = ({ x, y, w, h }) => drawn.some(({ box }) => x + w / 2 > box.x && x + w / 2 < box.x + box.w && y + h / 2 > box.y && y + h / 2 < box.y + box.h)
+  return drawn.reduce((all, unit) => insert(all, unit, rtl), found.filter(unit => !inside(unit.box)))
+}
+
 /** A drawn box put where it falls in the reading order. */
 export function insert(units, unit, rtl) {
   const at = guessInsertIndex(units, unit, boxOf, orderFor(rtl))

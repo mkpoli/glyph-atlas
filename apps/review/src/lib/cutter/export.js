@@ -23,7 +23,7 @@ export function foldersOf(pages) {
 }
 
 /** Makes the ZIP of the pages that hold boxes, as they are now. `onprogress` hears how many pages are done. */
-export async function bookZip(pages, { rtl, onprogress = () => {} } = {}) {
+export async function bookZip(pages, { rtl, model, onprogress = () => {} } = {}) {
   // A copy: the pages may be edited while the ZIP is made. A page's boxes are replaced, never changed.
   const chosen = pages.filter(page => page.units?.length).map(page => ({ ...page })), entries = [], rows = []
   const folders = foldersOf(pages)
@@ -40,7 +40,7 @@ export async function bookZip(pages, { rtl, onprogress = () => {} } = {}) {
     })
     onprogress(done + 1, chosen.length)
   }
-  const run = { tool: 'glyph-atlas/cutter', reading: rtl ? 'rtl' : 'ltr', size: SIZE, padding: PADDING, pages: chosen.length, crops: rows.length }
+  const run = { tool: 'glyph-atlas/cutter', ...(model ? { model } : {}), reading: rtl ? 'rtl' : 'ltr', size: SIZE, padding: PADDING, pages: chosen.length, crops: rows.length }
   return buildZip([
     { name: 'manifest.jsonl', data: encoder.encode(rows.map(row => JSON.stringify(row)).join('\n') + '\n') },
     { name: 'run.json', data: encoder.encode(JSON.stringify(run, null, 2) + '\n') },
