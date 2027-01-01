@@ -10,6 +10,7 @@ use flate2::write::GzEncoder;
 use parquet::arrow::ArrowWriter;
 use parquet::basic::{Compression as Codec, ZstdLevel};
 use parquet::file::properties::WriterProperties;
+use parquet::schema::types::ColumnPath;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
@@ -117,23 +118,6 @@ fn write_field(out: &mut Vec<u8>, field: &str) {
     }
 }
 
-/// Writes through to a file and hashes what passes.
-struct Hashed<W> {
-    inner: W,
-    hash: Sha256,
-}
-
-impl<W: Write> Write for Hashed<W> {
-    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
-        let n = self.inner.write(data)?;
-        self.hash.update(&data[..n]);
-        Ok(n)
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        self.inner.flush()
-    }
-}
-
 struct Book {
     id: Text,
     title: Text,
@@ -166,15 +150,19 @@ fn write_metadata(batches: Receiver<Arc<Batch>>, target: Arc<Target>) -> Result<
     };
     let (jsonl_file, tsv_file) = (spill(".metadata.jsonl")?, spill(".metadata.tsv")?);
     let mut jsonl = BufWriter::with_capacity(1 << 20, jsonl_file);
-    let mut tsv = Hashed { inner: BufWriter::with_capacity(1 << 20, tsv_file), hash: Sha256::new() };
+    let mut tsv = BufWriter::with_capacity(1 << 20, tsv_file);
+    // Rows and images: an image can change while its row stays the same.
+    let mut content = Sha256::new();
     let header: Vec<&str> = std::iter::once("file_name").chain(COLUMNS.iter().map(|c| c.0)).collect();
-    writeln!(tsv, "{}", header.join("\t"))?;
+    let header = header.join("\t") + "\n";
+    tsv.write_all(header.as_bytes())?;
+    content.update(header);
 
     let mut books: HashMap<Text, Book> = HashMap::new();
     let (mut states, mut chars) = (HashMap::<Text, u64>::new(), HashSet::new());
     let (mut line, mut object) = (Vec::new(), Vec::new());
     for batch in batches {
-        for record in &batch.records {
+        for (record, image) in batch.records.iter().zip(&batch.images) {
             line.clear();
             object.clear();
             let name = image_name(record);
@@ -198,6 +186,8 @@ fn write_metadata(batches: Receiver<Arc<Batch>>, target: Arc<Target>) -> Result<
             line.push(b'\n');
             object.extend(b"}\n");
             tsv.write_all(&line)?;
+            content.update(&line);
+            content.update(Sha256::digest(image));
             jsonl.write_all(&object)?;
 
             *states.entry(record.state.clone()).or_default() += 1;
@@ -224,7 +214,7 @@ fn write_metadata(batches: Receiver<Arc<Batch>>, target: Arc<Target>) -> Result<
         file.seek(SeekFrom::Start(0))?;
         Ok(file)
     };
-    Ok(Summary { books, states, chars, content_sha256: hex::encode(tsv.hash.finalize()), jsonl: rewound(jsonl)?, tsv: rewound(tsv.inner)? })
+    Ok(Summary { books, states, chars, content_sha256: hex::encode(content.finalize()), jsonl: rewound(jsonl)?, tsv: rewound(tsv)? })
 }
 
 type Archive = tar::Builder<GzEncoder<BufWriter<File>>>;
@@ -300,9 +290,12 @@ impl Shard {
                 Column::Number(column) => Arc::new(column.finish()),
             });
         }
+        // WebP is compressed already, and no two images are the same.
+        let pixels = ColumnPath::new(vec!["image".into(), "bytes".into()]);
         let options = WriterProperties::builder()
             .set_compression(Codec::ZSTD(ZstdLevel::try_new(1)?))
-            .set_column_dictionary_enabled("image.bytes".into(), false)
+            .set_column_dictionary_enabled(pixels.clone(), false)
+            .set_column_compression(pixels, Codec::UNCOMPRESSED)
             .build();
         let mut writer = ArrowWriter::try_new(File::create(path)?, schema.clone(), Some(options))?;
         writer.write(&RecordBatch::try_new(schema, arrays)?)?;
@@ -539,6 +532,65 @@ impl Writer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn record(id: &str, char: &str) -> Record {
+        let text = |t: &str| -> Text { t.into() };
+        Record {
+            id: id.into(), public_id: id.into(), char: text(char), book_id: text("book"), book_title: text("音同"), page_id: text("page"),
+            page_number: Some(3), line_id: None, bounds: [Some(1), Some(2), Some(30), None], image_size: [Some(30), Some(40)], production: None,
+            year: Some(1132), state: text("checked"), licence: text("pd"), holder: None, holder_terms: None, attribution: None, rights_url: None,
+            image_sha256: None, verified: [true, false, false, false], versions: ["a", "b", "c", "d"].map(text), recut: false, place: None, image: None,
+        }
+    }
+
+    /// A release of two crops in two shards, with `second` as the image of the second.
+    fn release(name: &str, second: &[u8]) -> (PathBuf, Value) {
+        let folder = std::env::temp_dir().join(format!("dataset-export-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let licence_file = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../LICENSE-DATA"));
+        let target = Target { script: "tangut".into(), version: "2026-12-25".into(), origin: "https://example.test".into(), folder: folder.clone(), licence_file, shard_rows: 1, total: 2 };
+        let writer = Writer::start(target).unwrap();
+        assert!(writer.write(Batch { records: vec![record("1", "𗠜"), record("2", "𗃛")], images: vec![b"first".to_vec(), second.to_vec()] }));
+        let manifest = writer.finish(&Stats::default(), [2, 0, 0]).unwrap();
+        (folder, manifest)
+    }
+
+    #[test]
+    fn a_release_holds_every_image_twice_and_its_rows() {
+        let (folder, manifest) = release("whole", b"second");
+        assert_eq!(manifest["counts"]["crops"], 2);
+        let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(File::open(folder.join("tangut-2026-12-25.tar.gz")).unwrap()));
+        let mut held = HashMap::new();
+        for entry in archive.entries().unwrap() {
+            let mut entry = entry.unwrap();
+            let (name, mut data) = (entry.path().unwrap().display().to_string(), Vec::new());
+            entry.read_to_end(&mut data).unwrap();
+            held.insert(name, data);
+        }
+        assert_eq!((&held["images/1.webp"][..], &held["images/2.webp"][..]), (&b"first"[..], &b"second"[..]));
+        assert_eq!(held["metadata.jsonl"].iter().filter(|b| **b == b'\n').count(), 2);
+        assert_eq!(held.len(), 7);
+
+        let shard = File::open(folder.join("data/train-00001-of-00002.parquet")).unwrap();
+        let reader = parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder::try_new(shard).unwrap();
+        let pixels = reader.metadata().row_group(0).column(0).clone();
+        assert_eq!((pixels.compression(), pixels.dictionary_page_offset()), (Codec::UNCOMPRESSED, None));
+        let rows = reader.build().unwrap().next().unwrap().unwrap();
+        let image = rows.column(0).as_any().downcast_ref::<StructArray>().unwrap();
+        assert_eq!(image.column(0).as_any().downcast_ref::<arrow_array::BinaryArray>().unwrap().value(0), b"second");
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_new_image_under_the_same_row_is_new_content() {
+        let hash = |name: &str, image: &[u8]| {
+            let (folder, manifest) = release(name, image);
+            std::fs::remove_dir_all(folder).unwrap();
+            manifest["content_sha256"].as_str().unwrap().to_owned()
+        };
+        assert_eq!(hash("same-a", b"second"), hash("same-b", b"second"));
+        assert_ne!(hash("same-c", b"second"), hash("other", b"redrawn"));
+    }
 
     #[test]
     fn fields_are_quoted_as_python_quotes_them() {

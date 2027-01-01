@@ -71,7 +71,7 @@ The archive contains `images/<public_id>.webp`, `metadata.jsonl`, `metadata.tsv`
 | `production`, `year` | string / int | Production type and witness year (when known) |
 | `state` | string | Review state (`checked`, `pending`, `seen`) |
 | `licence`, `holder`, `holder_terms`, `attribution`, `rights_url` | string | Per-record image rights and credit |
-| `image_sha256` | string | SHA-256 of the crop image |
+| `image_sha256` | string | SHA-256 of the image the crop was cut from, or of the crop image itself |
 | `url` | string | Canonical crop page URL on Glyph Atlas |
 
 ## Licensing
