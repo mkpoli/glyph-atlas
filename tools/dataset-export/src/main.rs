@@ -92,7 +92,7 @@ async fn main() -> Result<()> {
         std::fs::remove_dir_all(&folder)?;
     }
     let total = records.len();
-    let writer = Writer::start(Target { script, version, origin, folder: folder.clone(), licence_file: "LICENSE-DATA".into(), shard_rows: 50_000, total })?;
+    let writer = Writer::start(Target { script, version, origin, folder: folder.clone(), shard_rows: 50_000, total })?;
 
     let mut batches: Vec<Vec<_>> = Vec::new();
     for record in records {

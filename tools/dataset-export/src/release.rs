@@ -21,6 +21,8 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::thread::{self, JoinHandle};
 
+const LICENCE: &[u8] = include_bytes!("../../../LICENSE-DATA");
+
 /// Records in release order with their images.
 pub struct Batch {
     pub records: Vec<Record>,
@@ -32,7 +34,6 @@ pub struct Target {
     pub version: String,
     pub origin: String,
     pub folder: PathBuf,
-    pub licence_file: PathBuf,
     pub shard_rows: usize,
     pub total: usize,
 }
@@ -481,8 +482,7 @@ impl Writer {
             let size = file.metadata()?.len();
             add(&mut archive, name, size, &mut file)?;
         }
-        let licence = std::fs::read(&target.licence_file).with_context(|| format!("reading {}", target.licence_file.display()))?;
-        for (name, data) in [("README.md", readme.as_bytes()), ("ATTRIBUTION.md", attribution.as_bytes()), ("LICENSE-DATA", &licence)] {
+        for (name, data) in [("README.md", readme.as_bytes()), ("ATTRIBUTION.md", attribution.as_bytes()), ("LICENSE-DATA", LICENCE)] {
             add(&mut archive, name, data.len() as u64, data)?;
             std::fs::write(target.folder.join(name), data)?;
         }
@@ -547,8 +547,7 @@ mod tests {
     fn release(name: &str, second: &[u8]) -> (PathBuf, Value) {
         let folder = std::env::temp_dir().join(format!("dataset-export-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
-        let licence_file = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../LICENSE-DATA"));
-        let target = Target { script: "tangut".into(), version: "2026-12-25".into(), origin: "https://example.test".into(), folder: folder.clone(), licence_file, shard_rows: 1, total: 2 };
+        let target = Target { script: "tangut".into(), version: "2026-12-25".into(), origin: "https://example.test".into(), folder: folder.clone(), shard_rows: 1, total: 2 };
         let writer = Writer::start(target).unwrap();
         assert!(writer.write(Batch { records: vec![record("1", "𗠜"), record("2", "𗃛")], images: vec![b"first".to_vec(), second.to_vec()] }));
         let manifest = writer.finish(&Stats::default(), [2, 0, 0]).unwrap();
