@@ -332,6 +332,10 @@ def test_a_backlog_publishes_once_in_twenty_hours_and_at_once_when_done(tmp_path
     assert publish(1026) == "backlog"
     assert publish(1026, force=True) is None and modes[2:] == ["delta"]
     embed(71, 1)
+    assert publish(1027, dry_run=True) == "backlog"
+    db = similar_sync.open_inventory(store)
+    assert not similar_sync._get_meta(db, "held_back")
+    db.close()
     assert publish(1027) == "backlog"
 
     # A crop whose image could not be read keeps waiting, but is no backlog; the rest goes out at once.
@@ -342,6 +346,10 @@ def test_a_backlog_publishes_once_in_twenty_hours_and_at_once_when_done(tmp_path
     embed(72, 1)
     change(f"UPDATE crops SET updated_at={1030 * hour}")
     assert publish(1034) == "debounced"
+
+    # With the clock set back the usual rules decide, or nothing would go out until it caught up.
+    change("UPDATE crops SET tried_at=NULL WHERE crop_id=1")
+    assert publish(1040) == "backlog" and publish(900) == "debounced"
 
 
 def test_neighbours_saved_in_parts_equal_one_full_pass(tmp_path, monkeypatch):

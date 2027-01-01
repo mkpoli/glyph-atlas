@@ -1232,15 +1232,19 @@ def publish(store: Path, *, k: int = NEIGHBOURS, min_delta: int = 500, max_delta
         )
 
         backlog = db.execute("SELECT count(*) FROM crops WHERE status='active' AND dirty_vec=1 AND tried_at IS NULL").fetchone()[0]
-        last_publish = float(_get_meta(db, "last_publish_at", "0") or 0.0)
-        if backlog and not force and not force_rebase and clock - last_publish < backlog_hours * 3600.0:
-            _set_meta(db, "held_back", "1")
-            db.commit()
+        since = clock - float(_get_meta(db, "last_publish_at") or "-inf")
+        if backlog and not force and not force_rebase and 0 <= since < backlog_hours * 3600.0:
+            if dirty and not dry_run:
+                _set_meta(db, "held_back", "1")
+                db.commit()
             return {"published": False, "reason": "backlog", "waiting": backlog, "dirty": len(dirty)}
         caught_up = not backlog and _get_meta(db, "held_back") == "1"
 
         if not need_rebase and not force and not (caught_up and dirty):
             if not dirty:
+                if not dry_run:
+                    _set_meta(db, "held_back", "")
+                    db.commit()
                 return {"published": False, "reason": "clean"}
             oldest_dirty = min(ts for _, _, ts in dirty)
             if len(dirty) < min_delta and (clock - oldest_dirty) < max_delta_age_hours * 3600.0:
