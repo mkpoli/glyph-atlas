@@ -19,6 +19,8 @@ use tokio::sync::Semaphore;
 const ATTEMPTS: u32 = 6;
 /// A request that receives nothing for this long, connecting included, is given up and made again.
 const SILENCE: Duration = Duration::from_secs(15);
+/// An attempt that brings at least this much has got on, however slowly.
+const PROGRESS: usize = 16 << 10;
 const UNSIGNED: &str = "UNSIGNED-PAYLOAD";
 
 fn hmac(key: &[u8], text: &str) -> Vec<u8> {
@@ -49,7 +51,8 @@ fn addressed(key: &str) -> bool {
 }
 
 enum Answer {
-    Body(Vec<u8>),
+    /// Everything asked for has arrived.
+    Whole,
     Missing,
     /// Asking this bucket again will not help.
     Refused(anyhow::Error),
@@ -64,8 +67,9 @@ struct Found {
     stood_in: bool,
 }
 
-async fn answer_to(request: reqwest::RequestBuilder, range: Option<(u64, u64)>) -> Answer {
-    let response = match request.send().await {
+/// Sends the request and puts what arrives after the bytes already in `held`, also when the answer breaks off.
+async fn answer_to(request: reqwest::RequestBuilder, range: Option<(u64, u64)>, held: &mut Vec<u8>) -> Answer {
+    let mut response = match request.send().await {
         Ok(response) => response,
         Err(error) => return Answer::Again(None, error.into()),
     };
@@ -86,10 +90,17 @@ async fn answer_to(request: reqwest::RequestBuilder, range: Option<(u64, u64)>) 
             return Answer::Refused(anyhow!("answered {status} with {given} for bytes {start}-{}", end - 1));
         }
     }
-    match response.bytes().await {
-        Ok(body) if range.is_some_and(|(start, end)| body.len() as u64 != end - start) => Answer::Again(None, anyhow!("sent {} bytes of a range", body.len())),
-        Ok(body) => Answer::Body(body.to_vec()),
-        Err(error) => Answer::Again(None, error.into()),
+    let wanted = range.map(|(start, end)| held.len() + (end - start) as usize);
+    loop {
+        match response.chunk().await {
+            Ok(Some(part)) if wanted.is_some_and(|wanted| held.len() + part.len() > wanted) => return Answer::Refused(anyhow!("sent more than the range")),
+            Ok(Some(part)) => held.extend_from_slice(&part),
+            Ok(None) => {
+                let short = wanted.map_or(0, |wanted| wanted - held.len());
+                return if short == 0 { Answer::Whole } else { Answer::Again(None, anyhow!("sent {short} bytes too few")) };
+            }
+            Err(error) => return Answer::Again(None, error.into()),
+        }
     }
 }
 
@@ -224,14 +235,26 @@ impl Files {
         let mut turns: Vec<Turn> = group.iter().map(|&index| Turn { index, tries: 0, free: Instant::now() }).collect();
         // The last error of each bucket that has neither given the object nor said that it lacks it.
         let mut failures = BTreeMap::new();
+        // What has arrived of a part of a pack. The pack's name vouches for its bytes, so an answer that breaks off is continued from there.
+        let mut held = Vec::new();
+        let continued = range.is_some() && addressed(key);
         while let Some(at) = (0..turns.len()).min_by_key(|&at| turns[at].free) {
             tokio::time::sleep_until(turns[at].free.into()).await;
             let (index, tries) = (turns[at].index, turns[at].tries + 1);
             let host = &self.buckets[index].host;
-            match self.ask(&self.buckets[index], key, range).await? {
-                Answer::Body(body) => {
+            let before = held.len();
+            let rest = range.map(|(start, end)| (start + before as u64, end));
+            let answer = self.ask(&self.buckets[index], key, rest, &mut held).await?;
+            let brought = held.len() - before;
+            if matches!(answer, Answer::Again(..)) && !(continued && rest.is_some_and(|(start, end)| (brought as u64) < end - start)) {
+                held.clear();
+            }
+            // Slow is not stuck: the count of attempts begins again when one brought something that is kept.
+            let tries = if continued && brought >= PROGRESS { 1 } else { tries };
+            match answer {
+                Answer::Whole => {
                     failures.remove(&index);
-                    return Ok(Some(Found { index, body, stood_in: !failures.is_empty() }));
+                    return Ok(Some(Found { index, body: held, stood_in: !failures.is_empty() }));
                 }
                 Answer::Missing => {
                     failures.remove(&index);
@@ -256,7 +279,7 @@ impl Files {
         failures.into_values().next().map_or(Ok(None), |error| Err(error).with_context(|| format!("reading {key}")))
     }
 
-    async fn ask(&self, bucket: &Bucket, key: &str, range: Option<(u64, u64)>) -> Result<Answer> {
+    async fn ask(&self, bucket: &Bucket, key: &str, range: Option<(u64, u64)>, held: &mut Vec<u8>) -> Result<Answer> {
         // Held for the request alone, so that waiting for one bucket does not keep others from being read.
         let _permit = self.at_once.acquire().await?;
         let path = format!("/{}/{key}", self.name);
@@ -273,14 +296,12 @@ impl Files {
         }
         self.requests.fetch_add(1, Ordering::Relaxed);
         let asked = Instant::now();
-        let answer = answer_to(request, range).await;
+        let before = held.len();
+        let answer = answer_to(request, range, held).await;
+        self.bytes.fetch_add((held.len() - before) as u64, Ordering::Relaxed);
         let took = asked.elapsed();
         self.timed(&bucket.host, took, matches!(answer, Answer::Again(..)));
         Ok(match answer {
-            Answer::Body(body) => {
-                self.bytes.fetch_add(body.len() as u64, Ordering::Relaxed);
-                Answer::Body(body)
-            }
             Answer::Again(wait, error) => Answer::Again(wait, error.context(format!("failed after {took:.1?}"))),
             answer => answer,
         })
@@ -387,6 +408,8 @@ mod tests {
 
     const RANGE: &str = "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-3/9\r\nContent-Length: 4\r\n\r\n";
     const BUSY: &str = "HTTP/1.1 503 Busy\r\nContent-Length: 0\r\n\r\n";
+    /// The second half, for a bucket asked to go on where another broke off.
+    const REST: &str = "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 2-3/9\r\nContent-Length: 2\r\n\r\nk!";
     const LACKS: &str = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n";
 
     /// A bucket on this machine that gives `answers` in turn, the last one for ever; after an answer it is silent for a minute.
@@ -433,10 +456,10 @@ mod tests {
     #[tokio::test]
     async fn a_pack_that_stalls_in_one_bucket_is_read_from_the_other() {
         let pack = format!("packs/{}.bin", "a".repeat(64));
-        let (body, asked) = read(&pack, stalled(), whole()).await;
+        let (body, asked) = read(&pack, stalled(), &[REST]).await;
         assert_eq!((body.unwrap().unwrap(), asked), (b"ink!".to_vec(), [1, 1]));
         // The other bucket is asked again too when it is busy for a moment.
-        let busy = vec![BUSY, whole()[0]].leak();
+        let busy = vec![BUSY, REST].leak();
         let (body, asked) = read(&pack, stalled(), busy).await;
         assert_eq!((body.unwrap().unwrap(), asked[1]), (b"ink!".to_vec(), 2));
     }
@@ -476,12 +499,22 @@ mod tests {
 
     #[tokio::test]
     async fn the_first_bucket_stays_first_after_a_stall() {
-        let ((first, asked), (second, _)) = (bucket(vec![stalled()[0], whole()[0]].leak()).await, bucket(whole()).await);
+        let ((first, asked), (second, _)) = (bucket(vec![stalled()[0], whole()[0]].leak()).await, bucket(&[REST]).await);
         let (files, pack) = (two(first, second), format!("packs/{}.bin", "a".repeat(64)));
         for _ in 0..2 {
             assert_eq!(files.get(&pack, Some((0, 4))).await.unwrap().unwrap(), b"ink!");
         }
         assert_eq!(asked.load(Ordering::Relaxed), 2);
+    }
+
+    #[tokio::test]
+    async fn an_answer_that_breaks_off_is_continued() {
+        let pack = format!("packs/{}.bin", "a".repeat(64));
+        let (body, asked) = read(&pack, vec![stalled()[0], REST].leak(), &[LACKS]).await;
+        assert_eq!((body.unwrap().unwrap(), asked), (b"ink!".to_vec(), [2, 1]));
+        // A numbered pack is read again from the start.
+        let (body, _) = read("pack-10001.bin", vec![stalled()[0], whole()[0]].leak(), &[LACKS]).await;
+        assert_eq!(body.unwrap().unwrap(), b"ink!");
     }
 
     #[tokio::test]
