@@ -91,6 +91,9 @@ async fn answer_to(request: reqwest::RequestBuilder, range: Option<(u64, u64)>, 
         }
     }
     let wanted = range.map(|(start, end)| held.len() + (end - start) as usize);
+    let before = held.len();
+    // Cloudflare's name for the answer, to ask about one that stops.
+    let ray = response.headers().get("cf-ray").and_then(|value| value.to_str().ok()).unwrap_or("none").to_owned();
     loop {
         match response.chunk().await {
             Ok(Some(part)) if wanted.is_some_and(|wanted| held.len() + part.len() > wanted) => return Answer::Refused(anyhow!("sent more than the range")),
@@ -99,7 +102,10 @@ async fn answer_to(request: reqwest::RequestBuilder, range: Option<(u64, u64)>, 
                 let short = wanted.map_or(0, |wanted| wanted - held.len());
                 return if short == 0 { Answer::Whole } else { Answer::Again(None, anyhow!("sent {short} bytes too few")) };
             }
-            Err(error) => return Answer::Again(None, error.into()),
+            Err(error) => {
+                let part = range.map_or(String::new(), |(start, end)| format!(" of bytes {start}-{}", end - 1));
+                return Answer::Again(None, anyhow::Error::from(error).context(format!("stopped after {} bytes{part}, ray {ray}", held.len() - before)));
+            }
         }
     }
 }
