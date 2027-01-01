@@ -1,6 +1,7 @@
 //! The site's files on R2, then B2 for what R2 lacks, and rows from D1.
 
 use anyhow::{Context, Result, bail};
+use bytes::Bytes;
 use chrono::Utc;
 use hmac::{Hmac, Mac};
 use reqwest::{Client, StatusCode};
@@ -14,8 +15,8 @@ use std::time::{Duration, Instant};
 use tokio::sync::Semaphore;
 
 const ATTEMPTS: u32 = 6;
-/// A connection that sends nothing for this long is given up, and the request made again.
-const SILENCE: Duration = Duration::from_secs(10);
+/// A request that receives nothing for this long, connecting included, is given up and made again.
+const SILENCE: Duration = Duration::from_secs(30);
 const UNSIGNED: &str = "UNSIGNED-PAYLOAD";
 
 fn hmac(key: &[u8], text: &str) -> Vec<u8> {
@@ -29,8 +30,18 @@ fn retried(status: StatusCode) -> bool {
 }
 
 /// Waits before the next attempt: as long as the server asks, up to its limit's five minutes, or a little longer each time.
+/// Up to a second is added, so that requests refused together do not return together.
 async fn pause(attempt: u32, asked: Option<u64>) {
-    tokio::time::sleep(asked.map_or(Duration::from_millis(500 << attempt), |seconds| Duration::from_secs(seconds.min(300)))).await;
+    let wait = asked.map_or(Duration::from_millis(500 << attempt), |seconds| Duration::from_secs(seconds.min(300)));
+    tokio::time::sleep(wait + Duration::from_nanos(Utc::now().timestamp_subsec_nanos().into())).await;
+}
+
+/// The body; a refusal counts as one even when its body never arrives.
+async fn body_of(status: StatusCode, response: reqwest::Response) -> reqwest::Result<Bytes> {
+    match response.bytes().await {
+        Err(_) if retried(status) => Ok(Bytes::new()),
+        body => body,
+    }
 }
 
 fn asked_wait(headers: &reqwest::header::HeaderMap) -> Option<u64> {
@@ -92,7 +103,7 @@ impl Files {
     pub fn new(name: String, buckets: Vec<Bucket>, at_once: usize) -> Result<Self> {
         let http = Client::builder()
             .timeout(Duration::from_secs(120))
-            .connect_timeout(SILENCE)
+            .connect_timeout(Duration::from_secs(10))
             .read_timeout(SILENCE)
             .pool_max_idle_per_host(at_once)
             .build()?;
@@ -155,7 +166,7 @@ impl Files {
             let answer = async {
                 let response = request.send().await?;
                 let (status, wait) = (response.status(), asked_wait(response.headers()));
-                Ok::<_, reqwest::Error>((status, wait, response.bytes().await?))
+                Ok::<_, reqwest::Error>((status, wait, body_of(status, response).await?))
             };
             let answer = answer.await;
             let took = asked.elapsed();
@@ -199,7 +210,7 @@ impl Files {
             let answer = async {
                 let response = self.http.get(url).send().await?;
                 let (status, wait) = (response.status(), asked_wait(response.headers()));
-                Ok::<_, reqwest::Error>((status, wait, response.bytes().await?))
+                Ok::<_, reqwest::Error>((status, wait, body_of(status, response).await?))
             };
             match answer.await {
                 Ok((status, _, body)) if status.is_success() => {
@@ -236,7 +247,7 @@ impl Database {
             let answer = async {
                 let response = request.send().await?;
                 let (status, wait) = (response.status(), asked_wait(response.headers()));
-                Ok::<_, reqwest::Error>((status, wait, response.bytes().await?))
+                Ok::<_, reqwest::Error>((status, wait, body_of(status, response).await?))
             };
             match answer.await {
                 Ok((status, _, body)) if status.is_success() => {

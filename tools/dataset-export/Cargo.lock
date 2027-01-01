@@ -302,6 +302,7 @@ dependencies = [
  "anyhow",
  "arrow-array",
  "arrow-schema",
+ "bytes",
  "chrono",
  "flate2",
  "futures",
