@@ -46,6 +46,10 @@ BIN_MAGIC = b"GAS1"
 BASE_SHARD_DIGITS = 3
 DELTA_SHARD_DIGITS = 2
 EMPTY_SCORE = -32768
+#: A neighbour as a shard stores it.
+NEIGHBOUR = np.dtype([("id", "<u8"), ("score", "<i2")])
+#: Shards packed at a time. Most of the time goes to gzip, which runs beside other threads.
+PACKERS = 4
 #: The score of a pair that may not match, under any cosine.
 NO_MATCH = -2.0
 #: The floor of a list that takes no candidates, over any score.
@@ -59,30 +63,32 @@ def public_id(crop_id: int) -> str:
     return _public_id(crop_id)
 
 
-def encode_bin_shard(entries: dict[int, tuple[list[tuple[int, float]], list[tuple[int, float]]]],
-                     *, k: int = NEIGHBOURS) -> bytes:
-    """Serialize `{crop_id: (similar, filed_differently)}` to deterministic `GAS1` binary format."""
-    ordered = sorted(entries.items(), key=lambda kv: kv[0])
-    count = len(ordered)
+def encode_bin_shard(crops: np.ndarray, similar: tuple[np.ndarray, np.ndarray],
+                     differently: tuple[np.ndarray, np.ndarray], *, k: int = NEIGHBOURS) -> bytes:
+    """One `GAS1` shard, in the order of the crop ids. `similar` and `differently` are `(ids, scores)`
+    with a row of up to `k` neighbours for each crop; the score is the cosine in thousandths."""
+    order = np.argsort(crops, kind="stable")
+    count = len(order)
+    ids = np.concatenate([similar[0][order, :k], differently[0][order, :k]], axis=1)
+    scores = np.concatenate([similar[1][order, :k], differently[1][order, :k]], axis=1)
+    filled = (ids > 0) & (scores > EMPTY_SCORE)
+    split = similar[0][:, :k].shape[1]
+    lengths = np.stack([filled[:, :split].sum(axis=1), filled[:, split:].sum(axis=1)], axis=1)
+
+    offsets = np.zeros(count + 1, dtype=np.int64)
+    np.cumsum(2 + lengths.sum(axis=1) * NEIGHBOUR.itemsize, out=offsets[1:])
+    payload = np.empty(offsets[-1], dtype=np.uint8)
+    is_length = np.zeros(offsets[-1], dtype=bool)
+    for n in range(2):
+        payload[offsets[:-1] + n] = lengths[:, n]
+        is_length[offsets[:-1] + n] = True
+    neighbours = np.empty(int(filled.sum()), dtype=NEIGHBOUR)
+    neighbours["id"] = ids[filled]
+    neighbours["score"] = scores[filled]
+    payload[~is_length] = neighbours.view(np.uint8)
+
     header = struct.pack("<4sIHH", BIN_MAGIC, count, k, 0)
-    ids_buf = bytearray(count * 8)
-    offsets_buf = bytearray((count + 1) * 4)
-    payload = bytearray()
-    for i, (cid, (sim, diff)) in enumerate(ordered):
-        struct.pack_into("<Q", ids_buf, i * 8, cid)
-        struct.pack_into("<I", offsets_buf, i * 4, len(payload))
-        sim_slice = sim[:k]
-        diff_slice = diff[:k]
-        payload.append(len(sim_slice))
-        payload.append(len(diff_slice))
-        for nid, score in sim_slice:
-            milli = max(-32767, min(32767, int(round(score * 1000.0))))
-            payload += struct.pack("<Qh", nid, milli)
-        for nid, score in diff_slice:
-            milli = max(-32767, min(32767, int(round(score * 1000.0))))
-            payload += struct.pack("<Qh", nid, milli)
-    struct.pack_into("<I", offsets_buf, count * 4, len(payload))
-    return header + bytes(ids_buf) + bytes(offsets_buf) + bytes(payload)
+    return b"".join([header, crops[order].astype("<u8").tobytes(), offsets.astype("<u4").tobytes(), payload.tobytes()])
 
 
 def compress_deterministic(raw: bytes) -> bytes:
@@ -1100,16 +1106,24 @@ def update_neighbours(store: Path, *, k: int = NEIGHBOURS, block: int = 1024, ga
         db.close()
 
 
+def _read_rows(path: Path, dtype: type, nrows: int, k: int, wanted: int) -> np.ndarray:
+    """The neighbour array at `path`. Shards take their rows from all over it, so where a good part is
+    wanted it is read in one go; single reads from a cold disk take many times as long."""
+    if wanted * 20 >= nrows:
+        return np.fromfile(path, dtype=dtype, count=nrows * k).reshape(nrows, k)
+    return np.memmap(path, dtype=dtype, mode="r", shape=(nrows, k))
+
+
 def _write_bin_shards(store: Path, rows: list[tuple[int, int]], out_dir: Path, *, digits: int, k: int) -> dict:
     """Write gzipped `GAS1` shards for `(crop_id, vector_row)` pairs."""
     paths = _neighbour_paths(store)
     meta = json.loads(paths["meta"].read_text())
     nrows = int(meta["rows"])
     arr_k = int(meta["k"])
-    sim_ids = np.memmap(paths["sim_ids"], dtype=np.uint64, mode="r", shape=(nrows, arr_k))
-    sim_scores = np.memmap(paths["sim_scores"], dtype=np.int16, mode="r", shape=(nrows, arr_k))
-    diff_ids = np.memmap(paths["diff_ids"], dtype=np.uint64, mode="r", shape=(nrows, arr_k))
-    diff_scores = np.memmap(paths["diff_scores"], dtype=np.int16, mode="r", shape=(nrows, arr_k))
+    sim_ids, diff_ids = (_read_rows(paths[name], np.uint64, nrows, arr_k, len(rows)) for name in ("sim_ids", "diff_ids"))
+    sim_scores, diff_scores = (
+        _read_rows(paths[name], np.int16, nrows, arr_k, len(rows)) for name in ("sim_scores", "diff_scores")
+    )
 
     buckets: dict[str, list[tuple[int, int]]] = defaultdict(list)
     for cid, vrow in rows:
@@ -1117,28 +1131,22 @@ def _write_bin_shards(store: Path, rows: list[tuple[int, int]], out_dir: Path, *
 
     shutil.rmtree(out_dir, ignore_errors=True)
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    def pack(shard_name: str) -> tuple[int, bytes]:
+        crops, vrows = np.array(buckets[shard_name], dtype=np.int64).T
+        gz = compress_deterministic(encode_bin_shard(
+            crops, (sim_ids[vrows], sim_scores[vrows]), (diff_ids[vrows], diff_scores[vrows]), k=k))
+        (out_dir / f"{shard_name}.bin.gz").write_bytes(gz)
+        return len(gz), hashlib.sha256(gz).digest()
+
     total_bytes = 0
     digest = hashlib.sha256()
-
-    for shard_name in sorted(buckets):
-        entries = {}
-        for cid, vrow in buckets[shard_name]:
-            s_list = [
-                (int(nid), int(sc) / 1000.0)
-                for nid, sc in zip(sim_ids[vrow, :k], sim_scores[vrow, :k], strict=True)
-                if nid > 0 and sc > EMPTY_SCORE
-            ]
-            d_list = [
-                (int(nid), int(sc) / 1000.0)
-                for nid, sc in zip(diff_ids[vrow, :k], diff_scores[vrow, :k], strict=True)
-                if nid > 0 and sc > EMPTY_SCORE
-            ]
-            entries[cid] = (s_list, d_list)
-        gz = compress_deterministic(encode_bin_shard(entries, k=k))
-        (out_dir / f"{shard_name}.bin.gz").write_bytes(gz)
-        total_bytes += len(gz)
-        digest.update(shard_name.encode())
-        digest.update(hashlib.sha256(gz).digest())
+    names = sorted(buckets)
+    with ThreadPoolExecutor(PACKERS) as pool:
+        for shard_name, (size, content) in zip(names, pool.map(pack, names), strict=True):
+            total_bytes += size
+            digest.update(shard_name.encode())
+            digest.update(content)
 
     return {
         "crops": len(rows),
