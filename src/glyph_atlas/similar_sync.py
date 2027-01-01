@@ -33,6 +33,7 @@ import time
 import unicodedata
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from itertools import groupby
 from pathlib import Path
 
 import numpy as np
@@ -585,8 +586,9 @@ class _Packs:
 
     #: A pack named by the hash of its content is the same file wherever it lies.
     NAME = re.compile(r"[0-9a-f]{64}\.bin")
-    #: Parts this close are read in one request.
-    GAP = 1 << 20
+    #: Parts this close are read in one request. What lies between them is fetched for nothing, and images of
+    #: one run lie far apart: at 1 MB nearly all of the download was gaps.
+    GAP = 32 << 10
     #: The most one request reads.
     STRETCH = 4 << 20
 
@@ -699,22 +701,67 @@ def _fetch_from_site(keys: list[str], base_url: str, *, workers: int = 4,
     return out, absent
 
 
-def _pending(db: sqlite3.Connection, limit: int) -> list[tuple]:
-    """Crops that wait for a vector: those never tried first, then those whose image could not be read. A crop
-    known only by its record comes in the order its record lies in the packs, so that one read serves many."""
-    query = """SELECT crop_id, image_key, record_pack, record_offset, record_size FROM crops
-               WHERE status='active' AND dirty_vec=1 AND tried_at IS {} NULL ORDER BY {} LIMIT ?"""
-    by_place = "image_key IS NULL, iif(image_key IS NULL, record_pack, ''), iif(image_key IS NULL, record_offset, 0), crop_id"
-    rows = db.execute(query.format("", by_place), (limit,)).fetchall()
-    if len(rows) < limit:
-        rows += db.execute(query.format("NOT", "tried_at, " + by_place), (limit - len(rows),)).fetchall()
-    return rows
+#: Crops embedded in one go.
+CHUNK = 2048
 
 
-def _load_images(chunk: list[tuple], packs: _Packs, media_dir: Path, base_url: str, deadline: float | None = None
-                 ) -> tuple[dict[int, bytes], set[int], dict[int, str]]:
+def _in_pack_order(db: sqlite3.Connection, media_dir: Path, limit: int) -> tuple[list[tuple], dict[str, Place]]:
+    """The first `limit` crops with an image key that were never tried, in the order their images lie in the
+    packs, and where those images are. Crops the image map does not place come last."""
+    untried = "status='active' AND dirty_vec=1 AND tried_at IS NULL AND image_key IS NOT NULL"
+    total = db.execute(f"SELECT count(*) FROM crops WHERE {untried}").fetchone()[0]
+    crops = np.empty(total, dtype=np.int64)
+    at = np.empty((total, 3), dtype=np.int64)
+    packs: dict[str, int] = {}
+    n = 0
+    # A shard of the map at a time, so that the keys of millions of crops are never held together.
+    for _prefix, members in groupby(db.execute(f"SELECT image_key, crop_id FROM crops WHERE {untried} ORDER BY image_key"),
+                                    key=lambda row: row[0][:3]):
+        rows = list(members)
+        placed, _unmapped = _image_places(media_dir, {key for key, _cid in rows})
+        for key, cid in rows:
+            pack, offset, size = placed.get(key, (None, 0, 0))
+            crops[n] = cid
+            at[n] = -1 if pack is None else packs.setdefault(pack, len(packs)), offset, size
+            n += 1
+    # By name, so that the order is the same in every run.
+    rank = np.empty(len(packs) + 1, dtype=np.int64)
+    rank[[packs[name] for name in sorted(packs)]] = np.arange(len(packs))
+    rank[-1] = len(packs)
+    first = np.lexsort((crops, at[:, 1], rank[at[:, 0]]))[:limit]
+    names = list(packs)
+    rows: list[tuple] = []
+    places: dict[str, Place] = {}
+    for start in range(0, len(first), 10_000):
+        here = first[start:start + 10_000]
+        part = crops[here].tolist()
+        found = {row[0]: row for row in db.execute(
+            f"""SELECT crop_id, image_key, record_pack, record_offset, record_size FROM crops
+                WHERE crop_id IN ({",".join("?" * len(part))})""", part)}
+        rows += [found[cid] for cid in part]
+        places |= {found[cid][1]: (names[pack], offset, size)
+                   for cid, (pack, offset, size) in zip(part, at[here].tolist(), strict=True) if pack >= 0}
+    return rows, places
+
+
+def _pending(db: sqlite3.Connection, limit: int, media_dir: Path) -> tuple[list[tuple], dict[str, Place]]:
+    """Crops that wait for a vector, and where the map puts the images of some of them: those never tried
+    first, then those whose image could not be read. They come in the order their images, or the records
+    that name their images, lie in the packs, so that one read serves many."""
+    columns = "SELECT crop_id, image_key, record_pack, record_offset, record_size FROM crops WHERE status='active' AND dirty_vec=1"
+    rows, placed = _in_pack_order(db, media_dir, limit)
+    for which in ("tried_at IS NULL AND image_key IS NULL ORDER BY record_pack, record_offset, crop_id",
+                  "tried_at IS NOT NULL ORDER BY tried_at, crop_id"):
+        if len(rows) < limit:
+            rows += db.execute(f"{columns} AND {which} LIMIT ?", (limit - len(rows),)).fetchall()
+    return rows, placed
+
+
+def _load_images(chunk: list[tuple], packs: _Packs, media_dir: Path, base_url: str, deadline: float | None = None,
+                 known: dict[str, Place] | None = None) -> tuple[dict[int, bytes], set[int], dict[int, str]]:
     """The images of `(crop_id, image_key, record_pack, record_offset, record_size)` rows; the crops known to
-    have none; and the image keys found in corpus records. A crop in none of them could not be looked up."""
+    have none; and the image keys found in corpus records. A crop in none of them could not be looked up.
+    `known` are places already looked up in the image map."""
     keys = {row[0]: row[1] for row in chunk if row[1]}
     absent: set[int] = set()
     found: dict[int, str] = {}
@@ -729,7 +776,9 @@ def _load_images(chunk: list[tuple], packs: _Packs, media_dir: Path, base_url: s
             keys[cid] = found[cid] = key
         elif not record.get("image"):
             absent.add(cid)
-    placed, unmapped = _image_places(media_dir, set(keys.values()))
+    placed = {key: known[key] for key in keys.values() if key in known} if known else {}
+    looked_up, unmapped = _image_places(media_dir, set(keys.values()) - placed.keys())
+    placed |= looked_up
     images = {key: raw for key, raw in packs.read(placed).items() if _is_webp(raw)}
     served, refused = _fetch_from_site([key for key in dict.fromkeys(keys.values()) if key not in images], base_url,
                                        deadline=deadline)
@@ -756,7 +805,7 @@ def embed_pending(store: Path, atlas_out: Path, *, checkpoint: Path, work_root: 
         # A mark without a date is from before failed reads and missing images were told apart.
         db.execute("UPDATE crops SET status='active', dirty_vec=1 WHERE status='missing_media' AND tried_at IS NULL")
         db.commit()
-        rows = _pending(db, max_embed)
+        rows, placed = _pending(db, max_embed, atlas_out / "media")
         if not rows:
             return {"embedded": 0, "missing_media": 0, "unread": 0, "remaining": 0}
 
@@ -765,12 +814,11 @@ def embed_pending(store: Path, atlas_out: Path, *, checkpoint: Path, work_root: 
         dim = int(_get_meta(db, "dim", "0") or 0)
 
         embedded = missing = unread = 0
-        chunk_size = 2048
-        for start in range(0, len(rows), chunk_size):
+        for start in range(0, len(rows), CHUNK):
             if deadline is not None and time.time() >= deadline:
                 break
-            chunk = rows[start:start + chunk_size]
-            images, absent, found = _load_images(chunk, packs, atlas_out / "media", base_url, deadline)
+            chunk = rows[start:start + CHUNK]
+            images, absent, found = _load_images(chunk, packs, atlas_out / "media", base_url, deadline, placed)
 
             ok_cids: list[int] = []
             ok_arrays: list[np.ndarray] = []
