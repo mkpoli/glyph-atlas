@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, createReadStream, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -159,6 +159,20 @@ function han2idsDevAssets() {
   }
 }
 
+// The cutter's models, served in development from the local folder `CUTTER_MODELS_DIR`. The live site serves them
+// from its bucket.
+function cutterDevAssets() {
+  const folder = process.env.CUTTER_MODELS_DIR
+  const attach = server => folder && server.middlewares.use('/atlas/similar/files/cutter', (request, response, next) => {
+    const name = /^\/[0-9a-f]{16}\/((?:detector|classifier)\.onnx)$/.exec(request.url ?? '')?.[1]
+    if (!name || !existsSync(join(folder, name))) return next()
+    response.setHeader('content-type', 'application/octet-stream')
+    response.setHeader('content-length', String(statSync(join(folder, name)).size))
+    createReadStream(join(folder, name)).pipe(response)
+  })
+  return { name: 'cutter-dev-assets', configureServer(server) { attach(server) }, configurePreviewServer(server) { attach(server) } }
+}
+
 // Each non-English locale catalogue (`src/locales/<tag>.json`), split into small content-hashed
 // JSON shards (~20–27 KB raw, ~7–9 KB compressed) so slow or lossy connections fetch and retry
 // small static files instead of one monolithic ~100 KB JS chunk.
@@ -301,7 +315,7 @@ function styleSpaceAssets() {
 }
 
 export default defineConfig({
-  plugins: [externalWasm, siteFonts(), styleSpaceAssets(), composerOutlines(), kanjiReadings(), localeShards(), han2idsDevAssets(), sveltekit()],
+  plugins: [externalWasm, siteFonts(), styleSpaceAssets(), composerOutlines(), kanjiReadings(), localeShards(), han2idsDevAssets(), cutterDevAssets(), sveltekit()],
   define: { __ORT_VERSION__: JSON.stringify(ort.version) },
   build: {
     target: 'es2022',

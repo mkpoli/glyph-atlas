@@ -1,6 +1,6 @@
 <script>
-  // Cut a book in the browser: the reader opens pictures or a PDF, boxes the characters and takes them away as
-  // a ZIP. No page is sent anywhere.
+  // Cut a book in the browser: the reader opens pictures or a PDF, the models find the characters on this device,
+  // and the reader corrects the boxes and takes them away as a ZIP. No page is sent anywhere.
   import { onMount, tick, untrack } from 'svelte'
   import { beforeNavigate, goto } from '$app/navigation'
   import Seo from '../components/Seo.svelte'
@@ -10,14 +10,93 @@
   import { isDescription } from '../lib/ids.js'
   import { clampPageBox, movePageBox } from '../lib/pageBatchEdit.js'
   import { wheelFactor } from '../lib/cropBox.js'
-  import { pageAreas, stop } from '../lib/cutter/client.js'
+  import { cutPage, loadModels, pageAreas, running as workerRuns, stop } from '../lib/cutter/client.js'
   import { closeBooks, droppedFiles, pagesOf } from '../lib/cutter/sources.js'
-  import { divide, insert, join, makeUnit, sorted } from '../lib/cutter/boxes.js'
+  import { beside, divide, insert, join, makeUnit, sorted, unitsOf } from '../lib/cutter/boxes.js'
+  import { CREDITS, download, installed, MODELS, short, SIZE, supported, VERSION } from '../lib/cutter/models.js'
   import { bring, MOST, onText, whole } from '../lib/cutter/view.js'
   import { FIRST_LINE, SAMPLE, samplePage } from '../lib/cutter/sample.js'
   import { delocalize, t, formatNumber } from '../lib/i18n.svelte.js'
 
   const MIN_BOX = 6
+
+  // -- the models ------------------------------------------------------------------------------------
+
+  let able = $state(true), stored = $state(null), doubtful = $state(false)
+  let received = $state(null), downloadFailed = $state(false), aborter = null
+  // `off`, `loading`, then the provider that runs the models: `webgpu` or `wasm`.
+  let engine = $state('off'), engineFailed = $state(false)
+  const ready = $derived(engine === 'webgpu' || engine === 'wasm')
+  const megabytes = bytes => t('imageSearch.megabytes', { size: formatNumber(Math.max(1, Math.round(bytes / 1e6))) })
+
+  async function fetchModels() {
+    downloadFailed = false; received = 0; aborter = new AbortController(); keepFocus()
+    try { await download(bytes => received = bytes, aborter.signal); stored = true; go() }
+    catch (error) { if (error.name !== 'AbortError') downloadFailed = true }
+    finally { received = null; aborter = null; keepFocus() }
+  }
+  /** A button that gives way to another hands the keyboard on to it. */
+  async function keepFocus() {
+    await tick()
+    if (document.activeElement === document.body) document.querySelector('.cutter .model button')?.focus()
+  }
+  /** Goes on with the pages that wait, once the models are here. */
+  function go() {
+    if (gone || !stored || !pages.some(p => p.state === 'waiting')) return
+    if (ready) work(); else start()
+  }
+  async function start() {
+    if (engine !== 'off' || gone) return
+    engine = 'loading'; engineFailed = false; faults = 0
+    try { engine = (await loadModels(MODELS)).provider; work() }
+    catch { await breakDown() }
+  }
+  async function breakDown() {
+    stop(); engine = 'off'
+    if (gone) return
+    // The browser may have cleared its store meanwhile; then the download is offered again.
+    stored = await installed().catch(() => false); engineFailed = stored
+  }
+
+  let running = $state(true), busy = false, faults = 0
+  const waiting = $derived((rev, pages.filter(p => p.state === 'waiting' || p.state === 'cutting').length))
+  /** Cuts the waiting pages one by one: the page in view first, then those after it. */
+  async function work() {
+    if (busy || !ready) return
+    busy = true
+    try {
+      while (running && ready && !gone) {
+        const next = [...pages.slice(at), ...pages.slice(0, at)].find(p => p.state === 'waiting')
+        if (!next) break
+        await cut(next)
+      }
+    } finally { busy = false }
+  }
+  async function cut(record) {
+    record.state = 'cutting'; rev++
+    try {
+      const bitmap = await record.open()
+      if (gone) { bitmap.close(); return }
+      record.width ||= bitmap.width; record.height ||= bitmap.height
+      const asked = rtl
+      const result = await cutPage(bitmap, asked).catch(error => { faults++; throw error })
+      if (gone) return
+      faults = 0; record.found = true
+      const found = asked === rtl ? unitsOf(result.boxes) : sorted(unitsOf(result.boxes), rtl)
+      // What a person did to the page before or during the cut stands, and undo goes back to it.
+      if (record.units.length) record.past = [...record.past.slice(-99), record.units]
+      record.units = beside(record.units, found, rtl); record.state = 'done'; edits++
+      if (record === pages[at] && !moved && !chosen.length) { rev++; place() }
+    } catch {
+      if (gone) return
+      record.state = 'failed'
+      // A worker that died takes the models with it, and a graphics card that is lost fails every page.
+      if (faults && (faults > 1 || !workerRuns())) await breakDown()
+    }
+    rev++
+  }
+  function toggleRunning() { running = !running; if (running) work() }
+  function again() { pages[at].state = 'waiting'; rev++; running = true; go() }
 
   // -- the pages -------------------------------------------------------------------------------------
 
@@ -32,8 +111,9 @@
 
   async function add(found) {
     const first = pages.length
-    pages = [...pages, ...found.map(p => ({ units: [], ...p, past: [], areas: [], width: 0, height: 0 }))]
+    pages = [...pages, ...found.map(p => ({ units: [], ...p, state: p.units ? 'done' : 'waiting', past: [], areas: [], width: 0, height: 0 }))]
     await tick(); await show(first)
+    go()
   }
   async function open(files) {
     if (!files.length || opening) return
@@ -268,7 +348,7 @@
       const { bookZip } = await import('../lib/cutter/export.js')
       commit()
       const upTo = edits
-      const blob = await bookZip(pages, { rtl, onprogress: (done, total) => zipping = { done, total } })
+      const blob = await bookZip(pages, { rtl, model: pages.some(p => p.found) ? VERSION : null, onprogress: (done, total) => zipping = { done, total } })
       const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'crops.zip' })
       link.click()
       setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
@@ -293,7 +373,11 @@
     if (back) history.go(back); else goto(to)
   }
 
-  onMount(() => () => { gone = true; stop(); closeBooks() })
+  onMount(() => {
+    able = supported(); doubtful = short()
+    if (able) installed().catch(() => false).then(found => { stored = found; go() })
+    return () => { gone = true; aborter?.abort(); stop(); closeBooks() }
+  })
   const chooseFiles = event => { const files = [...event.currentTarget.files]; event.currentTarget.value = ''; open(files) }
   const numbered = (p, n) => p.number > 1 || pages[n + 1]?.origin === p.origin
 </script>
@@ -314,6 +398,29 @@
 <input class="visually-hidden" type="file" webkitdirectory bind:this={folderPicker} tabindex="-1" aria-hidden="true" onchange={chooseFiles} />
 
 {#snippet credit(source)}<a class="credit" href={source.href} target="_blank" rel="noreferrer" lang="ja">{source.text}</a>{/snippet}
+
+{#snippet credits()}<p class="credits">{#each CREDITS as source, n (source.href)}{#if n}<span aria-hidden="true"> · </span>{/if}{@render credit(source)}{/each}</p>{/snippet}
+
+{#snippet model()}
+  {#if !able}<p class="note" role="alert">{t('cutter.unsupported')}</p>
+  {:else if received !== null}
+    <progress max={SIZE} value={received} aria-label={t('cutter.model.label')}></progress>
+    <span class="count">{t('imageSearch.download.progress', { received: megabytes(received), total: megabytes(SIZE) })}</span>
+    <button type="button" class="ga-button" onclick={() => aborter?.abort()}>{t('common.cancel')}</button>
+  {:else if stored === false}
+    <button type="button" class="ga-button" onclick={fetchModels}>{t('cutter.find', { size: megabytes(SIZE) })}</button>
+    {#if downloadFailed}<p class="fault" role="alert">{t('imageSearch.download.failed')}</p>
+    {:else if doubtful}<p class="note">{t('cutter.memory')}</p>
+    {:else}<p class="note">{t('imageSearch.download.kept')}</p>{/if}
+  {:else if engine === 'loading'}<p class="note" role="status">{t('cutter.model.starting')}</p>
+  {:else if engineFailed}<p class="fault" role="alert">{t('cutter.model.stopped')}</p><button type="button" class="ga-button" onclick={start}>{t('common.retry')}</button>
+  {:else if ready && waiting}
+    <progress max={pages.length} value={pages.length - waiting} aria-label={t('cutter.cutting')}></progress>
+    <span class="count">{t('cutter.progress', { done: formatNumber(pages.length - waiting), total: formatNumber(pages.length) })}</span>
+    <button type="button" class="ga-button" onclick={toggleRunning}>{running ? t('cutter.pause') : t('cutter.resume')}</button>
+    {#if engine === 'wasm'}<p class="note">{t('cutter.slow')}</p>{/if}
+  {/if}
+{/snippet}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <section class="cutter" class:over={dragOver} class:start={!pages.length} ondragover={event => { event.preventDefault(); dragOver = true }}
@@ -340,6 +447,8 @@
       </button>
       {@render credit(SAMPLE.credit)}
     </div>
+    <div class="model">{@render model()}</div>
+    {@render credits()}
   {:else}
     <header class="head">
       <h1>{t('cutter.title')}</h1>
@@ -353,6 +462,7 @@
         {zipping ? t('cutter.zip.making', { done: formatNumber(zipping.done), total: formatNumber(zipping.total) }) : t('cutter.zip')}
       </button>
     </header>
+    <div class="model">{@render model()}</div>
     <div class="faults" role="alert">
       {#if zipFailed}<p class="fault">{t('cutter.zip.failed')}</p>{/if}
       {#if refused.length}<p class="fault">{t('cutter.refused', { names: refused.slice(0, 3).join(', ') })}</p>{/if}
@@ -362,7 +472,7 @@
         <ul>
           {#each pages as p, n (p)}
             <li><button type="button" class:current={n === going} aria-current={n === going ? 'page' : undefined} onclick={() => show(n)}>
-              <span class="name">{p.source.split('/').pop()}{numbered(p, n) ? ` · ${formatNumber(p.number)}` : ''}</span><small>{(rev, p.units.length ? formatNumber(p.units.length) : '')}</small>
+              <span class="name">{p.source.split('/').pop()}{numbered(p, n) ? ` · ${formatNumber(p.number)}` : ''}</span>{#if (rev, p.state === 'cutting' || p.state === 'failed')}<small aria-hidden="true">{p.state === 'failed' ? '!' : '…'}</small><span class="visually-hidden">{t(p.state === 'failed' ? 'cutter.failed' : 'cutter.cutting')}</span>{:else}<small>{p.units.length ? formatNumber(p.units.length) : ''}</small>{/if}
             </button></li>
           {/each}
         </ul>
@@ -384,7 +494,9 @@
           </div>
           {#if one && !adding && !several}<BoxEditor box={one.box} scale={view.scale} origin={{ x: view.x, y: view.y }} onedit={edited} snug bind:held />{/if}
         {/if}
-        {#if unreadable}<p class="status" role="alert">{t('cutter.unreadable')}</p>{/if}
+        {#if unreadable}<p class="status" role="alert">{t('cutter.unreadable')}</p>
+        {:else if page?.state === 'cutting'}<p class="status" role="status">{t('cutter.cutting')}</p>
+        {:else if page?.state === 'failed'}<p class="status" role="alert">{t('cutter.failed')} <button type="button" onclick={again}>{t('common.retry')}</button></p>{/if}
       </div>
       <aside class="side">
         {#if one}
@@ -401,6 +513,7 @@
           </div>
         {/if}
         {#if page?.credit}{@render credit(page.credit)}{/if}
+        {#if ready}{@render credits()}{/if}
       </aside>
     </div>
     <div class="tools">
@@ -415,7 +528,7 @@
 </section>
 
 <style>
-  .cutter{display:grid;grid-template:"head" auto "tools" auto "faults" auto "desk" minmax(0,1fr) / minmax(0,1fr);height:calc(100dvh - 89px);padding:0 4.4vw 16px;font-size:13px}
+  .cutter{display:grid;grid-template:"head" auto "tools" auto "model" auto "faults" auto "desk" minmax(0,1fr) / minmax(0,1fr);height:calc(100dvh - 89px);padding:0 4.4vw 16px;font-size:13px}
   .cutter.start{display:flex;flex-direction:column;gap:20px;height:auto;padding-top:32px;padding-bottom:48px}
   .cutter.over .drop,.cutter.over .stage{border-color:var(--accent);background:var(--accent-light)}
   h1{margin:0;font-size:25px;font-weight:500;letter-spacing:-.7px}
@@ -435,6 +548,18 @@
   .head{grid-area:head;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 0 8px}
   .head h1{flex:1;font-size:17px;letter-spacing:0}
   .faults{grid-area:faults}
+  .model{grid-area:model;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding-bottom:12px}
+  .model:not(:has(*)){display:none}
+  .start .model{padding:0}
+  .model .ga-button{min-height:36px;font-size:12px}
+  .note{margin:0;color:var(--muted);font-size:12px;line-height:1.5}
+  .model .fault{padding:0}
+  .count{font-size:12px;font-variant-numeric:tabular-nums}
+  progress{appearance:none;flex:1;min-width:120px;max-width:360px;height:6px;border:0;border-radius:99px;overflow:hidden;background:var(--surface-sunken)}
+  progress::-webkit-progress-bar{background:var(--surface-sunken)}
+  progress::-webkit-progress-value{background:var(--accent-solid);border-radius:99px}
+  progress::-moz-progress-bar{background:var(--accent-solid);border-radius:99px}
+  .credits{margin:0;color:var(--muted);font-size:11px;line-height:1.6}
   .tools{grid-area:tools;display:flex;flex-wrap:wrap;gap:8px;padding-bottom:12px}
   .head .ga-button,.tools .ga-button,.side .ga-button,.pages .ga-button{min-height:36px;font-size:12px}
   .tools .on{background:var(--accent-solid);border-color:var(--accent-solid);color:var(--on-color)}
@@ -450,6 +575,7 @@
   .pages ul{flex:1;min-height:0;overflow:auto;margin:0;padding:0;list-style:none;scrollbar-width:thin;scrollbar-color:var(--scrollbar) transparent}
   .pages li button{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;padding:6px 8px;border:1px solid transparent;border-radius:6px;background:transparent;text-align:left;font-size:12px}
   .pages li button:hover{background:var(--surface-badge)}
+  .pages li button:focus-visible{outline-offset:-3px}
   .pages li button.current{border-color:var(--accent);background:var(--accent-light)}
   .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .pages small{color:var(--muted);font-variant-numeric:tabular-nums}
@@ -469,6 +595,7 @@
   .leave::backdrop{background:var(--backdrop)}
   .leave h2{margin:0 0 20px;font-size:17px;font-weight:500}
   .status{position:absolute;left:12px;bottom:12px;margin:0;padding:6px 14px;border-radius:20px;background:var(--toast-surface);color:var(--on-color);font-size:12px}
+  .status button{min-height:0;padding:0 4px;border:0;background:transparent;color:inherit;font:inherit;text-decoration:underline}
   .side{display:flex;flex-direction:column;gap:12px;min-height:0;margin:-5px;padding:5px;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--scrollbar) transparent}
   .portrait{width:100%;aspect-ratio:1;border:1px solid var(--line);border-radius:8px}
   .letter{display:flex;align-items:center;gap:8px}
@@ -479,7 +606,7 @@
   @media(pointer:coarse){.touch{display:inline-flex}kbd{display:none}}
   @media(max-width:1000px){.desk{grid-template:"pages pages" auto "stage side" minmax(0,1fr) / minmax(0,1fr) 220px}.pages{grid-area:pages;flex-direction:row}.pages ul{display:flex}.pages li button{max-width:160px}}
   @media(max-width:700px){
-    .cutter{grid-template:"head" auto "faults" auto "desk" auto "tools" auto / minmax(0,1fr);height:auto;padding:0 16px}
+    .cutter{grid-template:"head" auto "model" auto "faults" auto "desk" auto "tools" auto / minmax(0,1fr);height:auto;padding:0 16px}
     .cutter.start{padding-top:20px}
     .folder,kbd{display:none}
     .touch{display:inline-flex}
@@ -490,7 +617,10 @@
     .desk.picked{grid-template-rows:auto max(240px,42dvh) auto}
     .side{display:grid;grid-template-columns:112px minmax(0,1fr);gap:8px 12px;overflow:visible}
     .portrait{grid-row:1 / 3}
-    .side .credit{grid-column:1/-1}
+    .side > .credit,.side .credits{grid-column:1/-1}
+    .side{padding-bottom:16px}
+    .pages{align-items:stretch}
+    .pages ul{padding-right:28px;mask-image:linear-gradient(to left,transparent,#000 28px);mask-origin:border-box}
     .line{flex-direction:column;align-items:stretch;gap:12px;padding:12px}
     .tiles{flex:none;gap:4px}
     .tools{position:sticky;bottom:0;z-index:2;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px -16px 0;padding:8px 16px calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--paper)}
