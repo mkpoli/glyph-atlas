@@ -2,13 +2,20 @@ import { AwsClient } from 'aws4fetch';
 
 // The site's files across two stores (docs/file-storage.md). A new file whose name never takes other
 // contents goes to Backblaze B2; earlier ones, and every file replaced under its name, are in R2 until they
-// are moved. A read asks R2, then B2 for a lasting name R2 lacks.
+// are moved. The image packs are in both or in B2 alone, so a read asks B2 for them, then R2. Any other read
+// asks R2, then B2 for a lasting name R2 lacks.
+const MOVED = /^packs\//;
 const LASTING = new RegExp('^(?:packs/|v3/(?:pages|pub|review-evidence)/|fonts/|avatars/|datasets/[^/]+/[^/]+/'
   + '|reverse/(?:models|runtime)/|similar/[^/]+/)');
 
 const ORIGIN = 'https://s3.us-west-004.backblazeb2.com/glyph-atlas/';
 // How long B2 may stay silent, before an answer or within one, and the pause before the one retry of a busy answer.
 const SILENT_MS = 10_000, RETRY_MS = 250;
+// How long the moved files are read from R2 first after B2 failed, so that an outage is not waited for in every read.
+const REST_MS = 30_000;
+// Up to this size a moved file, or the piece of it that was asked for, is received whole before it is given
+// on, so that a transfer that breaks off is still answered from R2.
+const WHOLE_BYTES = 4 << 20;
 const B2_CURSOR = 'b2:';
 
 type Keys = { B2_KEY_ID?: string; B2_APPLICATION_KEY?: string };
@@ -117,12 +124,39 @@ export function b2Store(id: string, secret: string, send: Fetcher = request => f
   return store as unknown as Store;
 }
 
+/** `file` with its bytes at hand. */
+async function received(file: R2ObjectBody) {
+  const response = new Response(await file.arrayBuffer()), { key, size, httpEtag, etag, uploaded } = file;
+  let body: ReadableStream | null | undefined;
+  return { key, size, httpEtag, etag, uploaded, get body() { return body ??= response.body }, arrayBuffer: () => response.arrayBuffer(),
+    text: () => response.text(), json: () => response.json(), blob: () => response.blob() } as unknown as R2ObjectBody;
+}
+
 /** One store over both. The site's own writes, whose names are new for new contents, go to B2, and to R2 while B2 fails. */
-export function bothStores(r2: Store, b2: Store): R2Bucket {
+export function bothStores(r2: Store, b2: Store, now: () => number = Date.now): R2Bucket {
+  let restUntil = 0;
+  async function read<T>(key: string, from: (store: Store) => Promise<T | null>): Promise<T | null> {
+    if (!LASTING.test(key)) return await from(r2);
+    if (!MOVED.test(key) || now() < restUntil) return await from(r2) ?? await from(b2);
+    let held: T | null;
+    try { held = await from(b2); }
+    catch (error) {
+      restUntil = now() + REST_MS;
+      console.error('b2 read failed, read from r2', key.split('/')[0], String(error));
+      const copy = await from(r2);
+      // In neither store that answered: B2 may hold it, so this is a failure and no missing file.
+      if (copy === null) throw error;
+      return copy;
+    }
+    return held ?? await from(r2);
+  }
   const store = {
-    get: async (key: string, options?: R2GetOptions) => await r2.get(key, options as any)
-      ?? (LASTING.test(key) ? await b2.get(key, options as any) : null),
-    head: async (key: string) => await r2.head(key) ?? (LASTING.test(key) ? await b2.head(key) : null),
+    get: (key: string, options?: R2GetOptions) => read(key, async store => {
+      const file = await store.get(key, options as any);
+      const length = (options?.range as { length?: number } | undefined)?.length ?? file?.size;
+      return file && store === b2 && MOVED.test(key) && length! <= WHOLE_BYTES ? await received(file as R2ObjectBody) : file;
+    }),
+    head: (key: string) => read(key, store => store.head(key)),
     put: async (key: string, value: any, options?: R2PutOptions) => {
       if (!LASTING.test(key)) return await r2.put(key, value, options);
       try { return await b2.put(key, value, options); }
