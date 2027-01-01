@@ -30,6 +30,8 @@ const REQUESTS_AT_ONCE: usize = 512;
 const PACKS_AT_ONCE: usize = 32;
 /// The most records of one pack read together.
 const BATCH: usize = 4_000;
+/// One crop in this many may be missing from its page's file; more than that is a fault and not a page being republished.
+const MISSING: u64 = 200;
 
 fn needed(name: &str) -> Result<String> {
     var(name).ok().filter(|v| !v.is_empty()).with_context(|| format!("{name} is not set"))
@@ -77,6 +79,10 @@ async fn main() -> Result<()> {
     let (records, stats) = records::collect(&db, &files, &script).await?;
     if records.is_empty() {
         bail!("no eligible crops for {script}");
+    }
+    eprintln!("left out: {} withheld, {} flagged, {} unlabelled, {} by licence, {} missing", stats.withheld, stats.flagged, stats.unlabeled, stats.licence, stats.missing_bundle);
+    if stats.missing_bundle * MISSING > records.len() as u64 {
+        bail!("{} of {} crops are missing from the files of their pages", stats.missing_bundle, records.len() as u64 + stats.missing_bundle);
     }
     eprintln!("{} records at {:.0?}", records.len(), begun.elapsed());
     let images = Arc::new(Images::locate(files.clone(), origin.clone(), &records).await?);
