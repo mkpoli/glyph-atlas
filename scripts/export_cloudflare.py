@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import sqlite3
+import time
 from collections import Counter, defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -35,6 +36,7 @@ from glyph_atlas import (
 )
 from glyph_atlas.corpus.api import PROXYABLE, CorpusAPI
 from glyph_atlas.credit_line import credit_line
+from glyph_atlas.page_cut import page_frame
 from glyph_atlas.review import atlas, characters, collection, corpus_source, ledger
 from glyph_atlas.review.context_suggestions import context_guesses
 from glyph_atlas.review.media import MediaCache
@@ -135,12 +137,67 @@ def image_tone(packs, media, url):
     return tone.crop_tone(io.BytesIO(packed) if packed is not None else media.materialize(key))
 
 
-def read_crops(db, media):
+#: Crops an export reads on the GPU without a store; more than this and a missing store is a mistake.
+UNSTORED_READS = 1000
+
+
+def main_checkout(root: Path = images.REPO_ROOT) -> Path:
+    """The checkout a worktree belongs to, which holds the caches and models git ignores, or `root` itself."""
+    link = root / ".git"
+    if link.is_file():
+        # A worktree's .git file names <main checkout>/.git/worktrees/<name>.
+        held = (root / link.read_text(encoding="utf-8").removeprefix("gitdir:").strip()).resolve()
+        if held.parent.name == "worktrees" and held.parents[1].name == ".git":
+            return held.parents[2]
+    return root
+
+
+def share_main_checkout(root: Path = images.REPO_ROOT) -> None:
+    """Point a worktree's export at the main checkout's cache, and at its models where the worktree has
+    none. A variable already set is kept."""
+    main = main_checkout(root)
+    if main == root:
+        return
+    if not os.environ.get(images.ENV_CACHE):
+        os.environ[images.ENV_CACHE] = str(main / "cache")
+    for name, path in (("ATLAS_OCR_MODEL_DIR", "cache/models/ndlkotenocr-lite"),
+                       ("ATLAS_CLASSIFIER_MODEL", "models/classifier/artifacts/classifier.onnx")):
+        if not os.environ.get(name) and not (root / path).exists():
+            os.environ[name] = str(main / path)
+
+
+def suggestion_cache() -> Path:
+    """The folder of the suggestion stores: under `$GLYPH_ATLAS_CACHE`, or the main checkout's `cache/`."""
+    cache = images.cache_root() if os.environ.get(images.ENV_CACHE) else main_checkout() / "cache"
+    return cache / "cloudflare-suggestions"
+
+
+def open_readings(path: Path) -> sqlite3.Connection:
+    """The store of one model signature's readings, a row an image, made if it is absent. Each write
+    commits by itself, so exports running at once share it and one stopped midway keeps what it wrote."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    readings = sqlite3.connect(path, timeout=60, isolation_level=None)
+    # Switching a new file to WAL ignores the timeout when another export is switching it too.
+    for attempt in range(100):
+        try:
+            readings.execute("PRAGMA journal_mode=WAL")
+            break
+        except sqlite3.OperationalError:
+            if attempt == 99:
+                raise
+            time.sleep(0.05)
+    readings.execute("PRAGMA synchronous=NORMAL")
+    readings.execute("CREATE TABLE IF NOT EXISTS readings (key TEXT PRIMARY KEY, result TEXT NOT NULL)")
+    return readings
+
+
+def read_crops(db, media, new_store=False):
     """Store image-only OCR for every crop; a publication never ships a crop unread.
 
     A crop read by other models than the current ones is read again, so one publication never
     mixes models. Results are cached per image and model signature. Every result, stored or
-    cached, is put in the current `rank` order.
+    cached, is put in the current `rank` order. Without a store for the current models, more than
+    `UNSTORED_READS` crops are read only with `new_store`.
     """
     from glyph_atlas.review.suggestions import Recognizer, rank, supports_script
 
@@ -167,28 +224,30 @@ def read_crops(db, media):
     if not rows:
         return
     signature = hashlib.sha256(json.dumps(model.engines, sort_keys=True).encode()).hexdigest()[:16]
-    cache = Path("cache/cloudflare-suggestions") / signature
-    cache.mkdir(parents=True, exist_ok=True)
+    store = suggestion_cache() / f"{signature}.sqlite"
+    if not store.is_file() and len(rows) > UNSTORED_READS and not new_store:
+        raise SystemExit(f"no saved suggestions at {store}: {len(rows)} crops would be read on the GPU. Point "
+                         f"{images.ENV_CACHE} at the cache that holds them, or, if the models are new, pass "
+                         "--new-store. Go on with this export with --resume, leaving out --pages")
+    readings = open_readings(store)
     print(encoded({"stage": "image-suggestions", "total": len(rows)}), flush=True)
     for index, (identity, raw) in enumerate(rows):
         image = json.loads(raw)["image"]
         key = image.rsplit("/", 1)[-1].removesuffix(".webp")
-        saved = cache / (key + ".json")
-        if saved.exists():
-            result = json.loads(saved.read_text())
+        saved = readings.execute("SELECT result FROM readings WHERE key=?", (key,)).fetchone()
+        if saved:
+            result = json.loads(saved[0])
             result["candidates"] = rank(result["candidates"], result.get("votes", []))
         else:
             with Image.open(media.materialize(key)) as picture:
                 result = model.read(picture.convert("RGB"))
             result.update(input_image=image, verified=False)
-            # Renamed into place, so an interrupted export never leaves a partial cache entry.
-            partial = saved.with_suffix(".partial")
-            partial.write_text(json.dumps(result, ensure_ascii=False))
-            partial.replace(saved)
+            readings.execute("INSERT OR REPLACE INTO readings VALUES (?,?)", (key, encoded(result)))
         db.execute("UPDATE units SET visual=? WHERE id=?", (encoded(result), identity))
         if index % 500 == 0:
             db.commit()
             print(encoded({"stage": "image-suggestions", "done": index}), flush=True)
+    readings.close()
     db.commit()
 
 
@@ -306,10 +365,11 @@ def anchor_precut(cut, page, box) -> None:
     cut.update(context=True, crop_editable=True, context_basis="page_photo", crop_box=box.model_dump())
 
 
-def page_rows(db, published, units, pages, documents, photo=None):
+def page_rows(db, published, units, pages, documents, photo=None, alone=()):
     """Rewrite `pages` from the ids of the crops `published`: a page appears once one of its crops does.
-    `photo` gives a page its hosted photograph (`PagePhotos`)."""
-    held = defaultdict(list)
+    `photo` gives a page its hosted photograph (`PagePhotos`). The pages named in `alone` appear without a
+    crop, for their picture; a page of them that holds none is marked `page_only`."""
+    held = defaultdict(list, {page_id: [] for page_id in alone})
     for identity in published:
         unit = units.get(identity)
         if unit is not None and unit.page_id in pages:
@@ -321,6 +381,8 @@ def page_rows(db, published, units, pages, documents, photo=None):
         crops = [u.id for u in sorted(own, key=lambda u: (u.line_id or "", u.seq if u.seq is not None else -1, u.id))]
         doc = documents.get(page.document_id)
         record = page_record(page, doc, crops, catalogue.get(page.document_id), photo(page, doc) if photo else None)
+        if not crops:
+            record["page_only"] = True
         db.execute("INSERT INTO pages VALUES (?,?,?)", (page.id, page.document_id, encoded(record)))
     if photo:
         photo.sync()
@@ -452,6 +514,13 @@ def character_layer(db, corpus):
             db.execute("INSERT OR REPLACE INTO aliases VALUES (?,?,?)", (value, row.code_point, rank))
 
 
+def drop_reference(db, output):
+    """Leave no character reference or catalogue.sql of an earlier full export beside crops written since."""
+    db.execute("DELETE FROM characters")
+    db.execute("DELETE FROM aliases")
+    (output / "catalogue.sql").unlink(missing_ok=True)
+
+
 def in_page_order(items, units):
     """`items` page by page. The listing shuffles its crops, and only a few decoded page images are held
     at once, so cutting in its order decodes a whole page again for almost every crop."""
@@ -459,7 +528,8 @@ def in_page_order(items, units):
 
 
 def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None = None,
-           provenance: dict[str, str] | None = None, crops_only=False):
+           provenance: dict[str, str] | None = None, crops_only=True,
+           new_store=False):
     output.mkdir(parents=True, exist_ok=resume)
     lock = export_lock.hold(output)  # noqa: F841 -- held while the export writes
     frozen = output / "source"
@@ -536,6 +606,8 @@ def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None 
                 spec = media.descriptor(key)
                 path = media.roots[spec["source"]] / spec["path"]
                 box = spec["box"]
+                if box and page:
+                    page_frame({"id": page.id, "width": page.width, "height": page.height})
                 # Hosted pages serve their single packed page photograph as the crop's context view,
                 # avoiding ~25-50x duplicated 960x1280 context cutouts per dense page. Unhosted pages
                 # keep per-crop context cutouts.
@@ -612,8 +684,10 @@ def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None 
             "SELECT id,character,document,hand_order,shuffle FROM units WHERE origin='local'")}
         ngrams.record_runs(db, ngrams.adjacent_ngrams(units.values(), store.horizontal_lines()), published)
         db.commit()
-        read_crops(db, media)
-        if not crops_only:
+        read_crops(db, media, new_store)
+        if crops_only:
+            drop_reference(db, output)
+        else:
             character_layer(db, corpus)
         meta = {"catalogue": {k: v for k, v in listing.items() if k != "items"},
                 "published_at": datetime.now(UTC).isoformat(),
@@ -645,12 +719,16 @@ if __name__ == "__main__":
     parser.add_argument("--cutter-version", default=None, help="optional cutter provenance version stamped in the catalogue")
     parser.add_argument("--ocr-version", default=None, help="optional OCR provenance version stamped in the catalogue")
     parser.add_argument("--style-version", default=None, help="optional style provenance version stamped in the catalogue")
-    parser.add_argument("--crops-only", action="store_true",
-                        help="leave out the character reference and catalogue.sql, which atlas3/publish.py does not read")
+    parser.add_argument("--crops-only", action=argparse.BooleanOptionalAction, default=True,
+                        help="leave out the character reference and catalogue.sql, over 2 GB whatever the crops; "
+                             "only seal_cloudflare.py and export_graphemes.py --catalogue read the reference")
+    parser.add_argument("--new-store", action="store_true",
+                        help="start a suggestion store for models that have none, reading every crop on the GPU")
     args = parser.parse_args()
     pages = {line.strip() for line in args.pages.read_text(encoding="utf-8-sig").splitlines() if line.strip()} if args.pages else None
     if args.pages and not pages:
         parser.error(f"{args.pages} names no page")
+    share_main_checkout()
     from glyph_atlas.field_locks import default_stage_version
     provenance = {
         stage: default_stage_version(
@@ -662,4 +740,4 @@ if __name__ == "__main__":
         for stage, ver in (("cutter", args.cutter_version), ("ocr", args.ocr_version), ("style", args.style_version))
     }
     export(args.dataset, args.output, resume=args.resume, pages=pages, provenance=provenance,
-           crops_only=args.crops_only)
+           crops_only=args.crops_only, new_store=args.new_store)

@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs'
 import { compile } from 'svelte/compiler'
 import { render } from 'svelte/server'
 import * as seo from '../src/lib/seo.js'
+import { BLOG_POSTS } from '../src/lib/blog/posts.js'
 const { bookDescription, cropMeta, indexCollection, ogCardPath, pageDescription } = seo
 mock.module('$lib/seo.js', () => seo)
 mock.module('$lib/citation.js', () => ({ galleryName: shown => shown.char, galleryTitle: shown => shown.char }))
@@ -159,7 +160,9 @@ describe('search indexing', () => {
   })
   it('lists public landing pages and form families in each language', async () => {
     const paths = await pagePaths(() => {})
-    expect(paths).toEqual(['/', '/about', '/changelog', '/contact', '/datasets', '/graphemes', '/hierarchy', '/privacy', '/ranking', '/roadmap', '/stemma', '/timeline', '/forms/%E3%81%8B'])
+    expect(BLOG_POSTS.length).toBeGreaterThan(0)
+    expect(paths).toEqual(['/', '/about', '/blog', ...BLOG_POSTS.map(post => `/blog/${post.slug}`), '/changelog', '/contact', '/datasets', '/graphemes', '/hierarchy', '/privacy', '/ranking', '/roadmap',
+      '/stemma', '/style-space', '/timeline', '/typeset', '/unencoded', '/forms/%E3%81%8B'])
     const body = await urlset('https://atlas.test', paths, LOCALES.map(locale => locale.tag)).text()
     for (const tag of LOCALES.map(locale => locale.tag)) {
       for (const path of paths) expect(body).toContain(`<loc>https://atlas.test${localize(path, tag)}</loc>`)
@@ -167,6 +170,48 @@ describe('search indexing', () => {
     expect(body).not.toContain('hreflang="lzh"')
     expect(body).not.toContain('/review</loc>')
   })
+  it('sends a file in pieces, whole once put together', async () => {
+    const paths = Array.from({ length: 1000 }, (_, i) => `/form/${i}`)
+    const pieces = []
+    for await (const piece of urlset('https://atlas.test', paths, ['en']).body) pieces.push(piece)
+    expect(pieces.length).toBeGreaterThan(3)
+    const body = Buffer.concat(pieces).toString()
+    expect(body.match(/<url>/g)).toHaveLength(1000)
+    expect(body.startsWith('<?xml')).toBe(true)
+    expect(body.endsWith('</url>\n</urlset>\n')).toBe(true)
+  })
+
+  it('reads the character pages once and keeps their list at the edge', async () => {
+    const edge = new Map(), had = globalThis.caches, was = counts
+    globalThis.caches = { default: { match: async key => edge.get(key.url)?.clone(), put: async (key, value) => { edge.set(key.url, value) } } }
+    try {
+      counts = [['か', 'U+304B', 2, 0], ['き', 'U+304D', 0, 3]]
+      const first = await characterPaths(() => {}, 'https://atlas.test')
+      expect(first.length).toBeGreaterThan(0)
+      counts = null
+      expect(await characterPaths(() => {}, 'https://atlas.test')).toEqual(first)
+      // A burst that finds no list reads the counts once; the others take the list it keeps.
+      edge.clear()
+      let reads = 0
+      counts = { [Symbol.iterator]: () => { reads++; return [['か', 'U+304B', 2, 0]][Symbol.iterator]() } }
+      const burst = await Promise.all(Array.from({ length: 8 }, () => characterPaths(() => {}, 'https://atlas.test')))
+      expect(reads).toBe(1)
+      for (const list of burst) expect(list).toEqual(first)
+      // One whose look at the edge began before the list was kept, and ended after, takes the list too.
+      edge.clear(); reads = 0
+      const { match } = caches.default
+      let release, held = true
+      const gate = new Promise(done => { release = done })
+      caches.default.match = async request => { const found = await match(request); if (held) { held = false; await gate } return found }
+      const late = characterPaths(() => {}, 'https://atlas.test')
+      await new Promise(done => setTimeout(done, 5))
+      await characterPaths(() => {}, 'https://atlas.test')
+      release()
+      expect(await late).toEqual(first)
+      expect(reads).toBe(1)
+    } finally { globalThis.caches = had; counts = was }
+  })
+
   it('lists each language\'s pages and sharded character pages as separate sitemap files', async () => {
     const body = await index('https://atlas.test', 2).text()
     for (const { tag } of LOCALES) {
@@ -256,19 +301,21 @@ describe('crop page metadata', async () => {
   })
 
   it('names the grapheme without quoting the unassigned status when an unassigned crop has a grapheme', () => {
+    // A title names a grapheme by its label: its head, then the member shapes its label adds.
+    const ha = 'は𛂞𛂦'
     const record = { id: 'codh:1', label: 'は', written_character: null, identity_status: 'unassigned', grapheme: 'U+306F',
       source: { title: '源氏物語', holder: '国文学研究資料館' }, licence: 'CC BY-SA 4.0' }
     expect(cropMeta(record, fmt(en))).toEqual({
-      title: 'Unassigned crop of は · 源氏物語',
-      description: 'Unassigned crop of は in 源氏物語 · 国文学研究資料館 · CC BY-SA 4.0',
+      title: `Unassigned crop of ${ha} · 源氏物語`,
+      description: `Unassigned crop of ${ha} in 源氏物語 · 国文学研究資料館 · CC BY-SA 4.0`,
     })
     expect(cropMeta(record, fmt(ja))).toEqual({
-      title: '「は」の未割り当ての切り出し · 源氏物語',
-      description: '源氏物語にある「は」の未割り当ての切り出し · 国文学研究資料館 · CC BY-SA 4.0',
+      title: `「${ha}」の未割り当ての切り出し · 源氏物語`,
+      description: `源氏物語にある「${ha}」の未割り当ての切り出し · 国文学研究資料館 · CC BY-SA 4.0`,
     })
     expect(cropMeta({ ...record, source: null, holder: null, licence: 'unknown' }, fmt(en))).toEqual({
-      title: 'Unassigned crop of は',
-      description: 'Unassigned crop of は',
+      title: `Unassigned crop of ${ha}`,
+      description: `Unassigned crop of ${ha}`,
     })
   })
 

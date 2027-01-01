@@ -9,6 +9,7 @@ import re
 import sqlite3
 from pathlib import Path
 
+from catalogue_schema import require_reference
 from cloudflare_schema import (
     CORPUS_COLUMNS,
     CORPUS_REFRESH,
@@ -260,4 +261,5 @@ if __name__ == "__main__":
     parser.add_argument("corpus", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
+    require_reference(args.catalogue / "catalogue.sqlite")
     seal(args.catalogue, args.corpus, args.output)

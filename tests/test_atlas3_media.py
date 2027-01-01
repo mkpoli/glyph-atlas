@@ -3,6 +3,7 @@ import importlib
 import json
 import sqlite3
 import sys
+import weakref
 from subprocess import CompletedProcess
 
 import pytest
@@ -37,6 +38,31 @@ def test_the_map_grows_by_new_keys_and_a_mapped_key_keeps_its_place(layout):  # 
     assert media_map.merge([(fresh, C, 0, 1, None), (KEY, C, 11, 5, None)]) == (1, 1)
     assert shard(root)["keys"]["1" * 61] == [0, 10, 5]
     assert C not in shard(root)["objects"]
+
+
+
+def test_the_index_is_merged_one_shard_at_a_time(layout, monkeypatch):  # noqa: F811
+    media_map = module()
+
+    class Shard(dict):
+        __hash__ = object.__hash__
+
+    real, alive, most = media_map.read_shard, weakref.WeakSet(), 0
+
+    def read(prefix):
+        nonlocal most
+        shard = Shard(real(prefix))
+        alive.add(shard)
+        most = max(most, len(alive))
+        return shard
+
+    monkeypatch.setattr(media_map, "read_shard", read)
+    rows = [(f"{n:03x}" + "5" * 61, A, n, 1, None) for n in range(40)]
+    prefixes, fresh, placed = media_map.grow(rows)
+    assert (len(prefixes), len(fresh), len(placed)) == (40, 40, 40)
+    assert media_map.merge(rows) == (40, 40) and media_map.merge(rows) == (0, 0)
+    assert media_map.remove([row[0] for row in rows]) == 40
+    assert most <= 2
 
 
 def test_a_shard_left_unsent_goes_with_the_next_send(layout):  # noqa: F811
@@ -215,7 +241,7 @@ def test_existing_image_checked_on_publish_and_resume(layout, monkeypatch, tmp_p
         run(publish, monkeypatch, path)
     assert "ex:new" not in ids(root)
 
-    def interrupt(*args):
+    def interrupt(*_args, **_options):
         raise RuntimeError("stopped after allocation")
 
     with monkeypatch.context() as patch:

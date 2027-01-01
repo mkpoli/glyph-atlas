@@ -29,7 +29,7 @@ SCAN = 3000
 BINARY = set("⿰⿱⿴⿵⿶⿷⿸⿹⿺⿻⿼⿽㇯")
 TERNARY = set("⿲⿳")
 UNARY = set("⿾⿿〾")
-TOKEN = re.compile(r"\{\d+\}|&X-\d{5};|.")
+TOKEN = re.compile(r"\{\d+\}|&X-\d{5};|[⿰-⿿㇯〾](?:\[[^\]]*\])?|.")
 
 
 def read_rows(name: str) -> list[list[str]]:
@@ -79,7 +79,8 @@ def _names(component: str) -> list[str]:
 def _parse(tokens: list[str], at: int = 0) -> tuple[tuple, int]:
     """One description from `tokens[at]`: a leaf, or an operator and its operands."""
     token = tokens[at]
-    arity = 2 if token in BINARY else 3 if token in TERNARY else 1 if token in UNARY else 0
+    head = token[0] if token else ""
+    arity = 2 if head in BINARY else 3 if head in TERNARY else 1 if head in UNARY else 0
     if not arity:
         return ("leaf", token), at + 1
     operands, at = [], at + 1

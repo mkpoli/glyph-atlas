@@ -17,7 +17,8 @@
   import MatchedCharacters from '../components/MatchedCharacters.svelte'
   import { idsPattern, isOpenPattern } from '$worker/idsPattern.ts'
   import PeriodFilter from '../components/PeriodFilter.svelte'
-  import { FINE_STYLES, fineStyleOf, matchesStyleFilter, parseStyleParam, styleGroupsOf, styleRank, styleWholeGroups } from '../lib/style.js'
+  import { FINE_STYLES, fineStyleOf, matchesStyleFilter, parseStyleParam, styleRank } from '../lib/style.js'
+  import { REVIEWED_COOKIE, sendReviewedChoice } from '../lib/reviewedFilter.js'
   import { isUnassigned, selectionChars, writtenLabel, visualGroup, matchesVisualGroup, graphemeChar, claimedGrapheme, kanaFolded, UNRESOLVED } from '../lib/identity.js'
   import { UNKNOWN_LAYERS, unknownLayerLabel, isUnknownLayer, matchesLayerFilter } from '../lib/unknownStates.js'
   import { categoryOf } from '../../../cloudflare/src/category.ts'
@@ -33,7 +34,7 @@
   import IdsLabel from '../components/IdsLabel.svelte'
   import FormText from '../components/FormText.svelte'
   import { standing } from '../lib/structures.js'
-  import { cardForms, sharedForms } from '../lib/bulkForms.js'
+  import { cardForms, sharedForms, withLastChoice } from '../lib/bulkForms.js'
   import { cropForm, cropStructureNames, groupCropsByStructure } from '../lib/structureCrops.js'
   import { groupByJibo, jiboStructureMap } from '../lib/kanaJibo.js'
   import WorkFilter from '../components/WorkFilter.svelte'
@@ -64,7 +65,7 @@
   import { t, around, withText, localName, locale, localize, delocalize, formatNumber, formatCompactNumber } from '../lib/i18n.svelte.js'
   import { rememberLastBrowse } from '../lib/cropReturn.js'
   import { SearchGroups, groupOf } from '../lib/searchGroups.svelte.js'
-  import { CHARACTER_ORDERS, LISTING_ORDERS, collectionAddress, expandFor, formAddress, galleryAddress, galleryPage, graphemeAddress, graphemeOf, readCollectionParams, readDisplayParams, structureAddress, workMatchesDocument } from '../lib/addresses.js'
+  import { CHARACTER_ORDERS, LISTING_ORDERS, collectionAddress, expandFor, formAddress, galleryAddress, galleryPage, graphemeAddress, graphemeOf, readCollectionParams, readDisplayParams, selectedGroups, structureAddress, toggleGroupParam, workMatchesDocument } from '../lib/addresses.js'
   import { compareAddress } from '../lib/compare.js'
   import { structureDetail } from '../lib/layers.js'
   import { formGlyphs } from '../lib/forms.js'
@@ -239,7 +240,7 @@
   // Crops already reviewed (confirmed, flagged or hard to read) can be left out of the gallery, so what
   // still needs work is all there is to see and select; the choice is remembered. The Flagged view lists
   // only such crops, so it shows them all. A crop leaves as soon as it is reviewed.
-  let hideReviewed = $state(urlDisplay.reviewed ? urlDisplay.reviewed === 'hide' : stored('atlas.hideReviewed', false))
+  let hideReviewed = $state(urlDisplay.reviewed ? urlDisplay.reviewed === 'hide' : stored(REVIEWED_COOKIE, asked?.hideReviewed ?? false))
   // A pair or trigram is reviewed when every crop of its place is.
   const reviewed = item => item.origin === 'run' ? Boolean(item.crops?.length) && item.crops.every(reviewed)
     : (state => state === 'checked' || waiting(state))(tileState(item))
@@ -256,7 +257,7 @@
   const unreviewed = list => list.filter(item => !hidden(item))
   function toggleReviewed() {
     hideReviewed = !hideReviewed
-    remember('atlas.hideReviewed', hideReviewed)
+    remember(REVIEWED_COOKIE, hideReviewed); sendReviewedChoice(hideReviewed)
     if (hideReviewed) bookAutoLoads = new Map()
     if (!picked && !flagged) load()
     else showInAddress()
@@ -392,7 +393,33 @@
       return countB - countA
     }),
   ])
-  const activeGroup = $derived(groupMap.get(filter) ?? null)
+  const activeGroups = $derived(selectedGroups(filter))
+  const activeGroup = $derived.by(() => {
+    if (!activeGroups.length) return groupMap.get('all') ?? null
+    if (activeGroups.length === 1) return groupMap.get(activeGroups[0]) ?? null
+    const entries = activeGroups.map(g => groupMap.get(g)).filter(Boolean)
+    if (!entries.length) return null
+    const sumCounts = key => {
+      const out = Object.fromEntries(FINE_STYLES.map(s => [s, 0]))
+      let any = false
+      for (const e of entries) {
+        if (!e[key]) continue
+        any = true
+        for (const s of FINE_STYLES) out[s] += e[key][s] ?? 0
+      }
+      return any ? out : null
+    }
+    return {
+      group: filter,
+      total: entries.reduce((sum, e) => sum + (e.total ?? 0), 0),
+      checked: entries.reduce((sum, e) => sum + (e.checked ?? 0), 0),
+      reviewed: entries.reduce((sum, e) => sum + (e.reviewed ?? 0), 0),
+      need_fixing: entries.reduce((sum, e) => sum + (e.need_fixing ?? 0), 0),
+      styles: sumCounts('styles'),
+      styles_reviewed: sumCounts('styles_reviewed'),
+      styles_flagged: sumCounts('styles_flagged'),
+    }
+  })
   const browseStyles = $derived(!flagged && !query.trim() && !grapheme && !work ? (activeGroup?.styles ?? data?.styles ?? null) : (data?.styles ?? null))
   const browseStylesReviewed = $derived(!flagged && !query.trim() && !grapheme && !work ? (activeGroup?.styles_reviewed ?? data?.styles_reviewed ?? null) : (data?.styles_reviewed ?? null))
   const browseStylesFlagged = $derived(!flagged && !query.trim() && !grapheme && !work ? (activeGroup?.styles_flagged ?? data?.styles_flagged ?? null) : (data?.styles_flagged ?? null))
@@ -439,7 +466,7 @@
   let unknownCountsScope = ''
   function unknownFilterParams() {
     const q = choosing ? '' : query.trim()
-    const st = styleGroupsOf(style) || ''
+    const st = style || ''
     const grp = filter && filter !== 'all' ? filter : ''
     const scoped = Boolean(work || q || grapheme || grp || st || showWithheld)
     if (!scoped) return {}
@@ -576,7 +603,7 @@
   // work the graphemes the collection holds crops of.
   const graphemes = $derived.by(() => {
     const groups = gatherGraphemes({ categories, counts: cropCounts, flagged, collected: Boolean(work),
-      ...(filter === 'all' ? {} : { inScript: text => categoryOf(text) === filter }) })
+      ...(activeGroups.length ? { inScript: text => activeGroups.includes(categoryOf(text)) } : {}) })
     return sortGraphemes(groups, order)
   })
   // Read only with a grapheme chosen: gathering the graphemes sorts thousands of them, and every page of
@@ -944,14 +971,13 @@
     ? `${query} (${[...query].map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' ')})`
     : query)
 
-  async function load(append = false, { history = 'push' } = {}) {
+  // `shuffled` deals a character's crops from the seed, within each style; its further pages follow by their cursors.
+  async function load(append = false, { history = 'push', shuffled = false } = {}) {
     choosing = false
     catalogueRequest?.abort()
     // A further page goes before the corpus glyphs shown after the collection's own crops, so the tiles
     // from the end of those crops on are drawn again, a slice at a time.
     if (!append) {
-      // The collection is listed by style group: a fine style the address names reads as its whole group.
-      if (!picked) style = styleWholeGroups(style)
       roleLoads = 0
       if (previewing && (!bare || showWithheld)) { items = []; sample = []; previewing = false }
       const effectiveHistory = suppressNextHistory ? 'none' : history
@@ -989,7 +1015,8 @@
         if (byBook) { await loadBooks(id, append); return }
         // Local records page by their own count, and they are shown before the corpus is asked:
         // a corpus that cannot answer must not hide the records this collection does hold.
-        const found = await occurrences(picked.code_point, { expand, limit: 60, after: append ? localAfter : null, style: style || undefined, withheld: withheldParam(), ...dateParams() })
+        const dealt = shuffled ? seed : undefined
+        const found = await occurrences(picked.code_point, { expand, limit: 60, after: append ? localAfter : null, seed: dealt, style: style || undefined, withheld: withheldParam(), ...dateParams() })
         if (closed || id !== requestId) return
         localWithheld = found.withheld ?? null; localAfter = found.next ?? null; localAnswered = true
         const rows = found.items.map(item => ({ ...item, origin: 'collection' }))
@@ -1007,7 +1034,7 @@
         corpusFault = null
         try {
           const leads = await layerCandidates(picked.code_point, 60, null,
-            { scope: corpusScope(expand), visual_group: visual || undefined, style: style || undefined, ...dateParams() })
+            { scope: corpusScope(expand), seed: dealt, visual_group: visual || undefined, style: style || undefined, ...dateParams() })
           if (closed || id !== requestId) return
           corpusStyles = leads.styles ?? null; corpusStylesReviewed = leads.styles_reviewed ?? null; corpusStylesFlagged = leads.styles_flagged ?? null; corpusAnswered = true
           corpus = (leads.glyph_items ?? []).map(item => ({ ...item, label: writtenLabel(item), origin: 'corpus' }))
@@ -1038,12 +1065,12 @@
       const asState = append ? data?.listed_state ?? 'all' : listState()
       if (!append && !flagged) loadUnknownCounts()
       const result = unknown && !ordered
-        ? await unknownListing({ layer: unknown, document: work, q: query, grapheme, group: filter, style: styleGroupsOf(style) || null, state: asState, withheld: withheldParam(), cursor: append ? data?.next : null, limit: firstFold ? HOME_FIRST_LIMIT : 60 },
+        ? await unknownListing({ layer: unknown, document: work, q: query, grapheme, group: filter, style: style || null, state: asState, withheld: withheldParam(), cursor: append ? data?.next : null, limit: firstFold ? HOME_FIRST_LIMIT : 60 },
           { signal: catalogueRequest.signal, priority: data ? 'low' : 'high' })
         : hasLayerFilter
-        ? await layerFilterListing({ g: layerG, st: layerSt, fm: layerFm, document: work, q: query, grapheme, group: filter, style: styleGroupsOf(style) || null, state: asState, withheld: flagged ? 'show' : withheldParam(), order: asOrder, seed, cursor: append ? data?.next : null, limit: firstFold ? HOME_FIRST_LIMIT : 60 },
+        ? await layerFilterListing({ g: layerG, st: layerSt, fm: layerFm, document: work, q: query, grapheme, group: filter, style: style || null, state: asState, withheld: flagged ? 'show' : withheldParam(), order: asOrder, seed, cursor: append ? data?.next : null, limit: firstFold ? HOME_FIRST_LIMIT : 60 },
           { signal: catalogueRequest.signal, priority: data ? 'low' : 'high' })
-        : await catalogue({ grapheme, ids, document: work, q: query, group: filter, style: styleGroupsOf(style) || null, state: asState,
+        : await catalogue({ grapheme, ids, document: work, q: query, group: filter, style: style || null, state: asState,
         reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), cursor: append ? data?.next : null, seed, order: asOrder, limit: firstFold ? HOME_FIRST_LIMIT : 60,
         facets: light ? 'counts' : null },
         // The rows of a page the server rendered without them are its first screen.
@@ -1184,7 +1211,7 @@
   function requestSample(limit = 60) {
     // A listing in code-point order is the collection's crops alone.
     const sampled = !query && !picked && !grapheme && !work && !ordered
-    const pending = flagged ? request('/atlas/corpus/reviews?state=flagged') : sampled ? layerGallery(limit, seed, filter, styleGroupsOf(style)) : null
+    const pending = flagged ? request('/atlas/corpus/reviews?state=flagged') : sampled ? layerGallery(limit, seed, filter, style) : null
     // Settled here, so a failure waits for `showSample` instead of surfacing as unhandled.
     return pending?.then(page => ({ page }), error => ({ error })) ?? null
   }
@@ -1630,7 +1657,7 @@
       readGroupStats()
       if (!flagged) loadUnknownCounts(true)
       if (updated.origin !== 'corpus' && !structure && !form && !hasLayerFilter) {
-        const summary = await catalogue({ grapheme, ids, document: work, q: query, group: filter, style: styleGroupsOf(style) || null, state: data?.listed_state ?? listState(),
+        const summary = await catalogue({ grapheme, ids, document: work, q: query, group: filter, style: style || null, state: data?.listed_state ?? listState(),
           reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), order: orderedRows, limit: 1 })
         if (!closed) data = withSummary(data, summary, picked)
       }
@@ -1680,7 +1707,22 @@
     return () => { live = false; clearTimeout(timer) }
   })
   const pickedRead = $derived(pickedForms?.code_point === picked?.code_point ? pickedForms : null)
-  const bulkChoices = $derived(bulkForms ? bulkForms.targets : picked ? pickedRead?.targets ?? cardTargets(picked) : [])
+  // The character and the style are chosen for one selection. A save, or a selection emptied, lets go of them, so the
+  // next crops are never given what the last ones were; the character stays one of the choices, to be chosen again.
+  let bulkLast = $state('')
+  function releaseChoice() {
+    if (bulkTarget) bulkLast = bulkTarget
+    bulkTarget = ''; bulkStyle = null; bulkBasis = ''
+  }
+  /** Run one of the bar's saves; the choice is released once it has saved something, and kept to try again otherwise. */
+  async function saving(save) {
+    const last = bulkDone
+    await save()
+    if (bulkDone && bulkDone !== last) releaseChoice()
+  }
+  const noneSelected = $derived(!selected.size && !bulkBusy)
+  $effect(() => { if (noneSelected) untrack(releaseChoice) })
+  const bulkChoices = $derived(withLastChoice(bulkForms ? bulkForms.targets : picked ? pickedRead?.targets ?? cardTargets(picked) : [], bulkLast))
   const bulkStructInfo = $derived(bulkForms ? bulkForms.structures : picked ? pickedRead?.structures ?? cardStructInfo : cardStructInfo)
   const bulkCardChar = $derived(bulkForms ? bulkForms.char : picked?.char ?? '')
   // Crops "Looks right" confirmed on this page: their tick says so, so they drop the empty select box until chosen again.
@@ -1811,14 +1853,9 @@
   }
   const writtenAs = item => item.written_character || item.label
   /** A tile after a correction, as it now stands. */
-  function correctedRecord(item, result) {
-    return { ...item, label: bulkTarget, char: bulkTarget, written_character: bulkTarget, identity_status: 'assigned',
+  function correctedRecord(item, result, target) {
+    return { ...item, label: target, char: target, written_character: target, identity_status: 'assigned',
       state: result?.state ?? 'checked', revision: result?.revision ?? item.revision + 1 }
-  }
-  /** A tile after a correction, or null when the correction takes it out of what this view shows. */
-  function corrected(item, result) {
-    const next = correctedRecord(item, result)
-    return (flagged && !waiting(next.state)) || !fitsGallery(next) ? null : next
   }
   /** Tiles changed (`null` takes one out of the gallery); `now` is each crop as it is, which a run's crops take. */
   function patch(change, now = change) {
@@ -1848,7 +1885,7 @@
     const target = [...items, ...local, ...dealtRuns.flatMap(run => run.crops ?? [])].find(crop => crop.id === id)
     if (target?.origin !== 'corpus') {
       runsChanged()
-      const summary = await catalogue({ grapheme, ids, document: work, q: query, group: filter, style: styleGroupsOf(style) || null, state: data?.listed_state ?? listState(),
+      const summary = await catalogue({ grapheme, ids, document: work, q: query, group: filter, style: style || null, state: data?.listed_state ?? listState(),
         reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), order: orderedRows, limit: 1 }).catch(() => null)
       if (summary && !closed) data = withSummary(data, summary, picked)
     }
@@ -1933,7 +1970,7 @@
       kept += (result.unchanged ?? []).length
       for (const item of part) if (byId[item.id]) {
         before[item.id] = item
-        const next = now[item.id] = correctedRecord(item, byId[item.id])
+        const next = now[item.id] = correctedRecord(item, byId[item.id], target)
         after[item.id] = (flagged && !waiting(next.state)) || !fitsGallery(next) ? null : next
       }
     }
@@ -2371,7 +2408,14 @@
   // crops, so its box reads the site's.
   const graphemeByKey = $derived(new Map(graphemes.map(group => [group.key, group])))
   const searchGroups = untrack(() => flagged) ? new SearchGroups() : null
-  function shuffle() { let next; do next = shuffleSeed(); while (next === seed); seed = next; listIn('random') }
+  // A character's crops start in their own order, which seed 0 deals too.
+  function shuffle() {
+    let next; do next = shuffleSeed(); while (next === seed || picked && !next)
+    seed = next
+    if (picked) load(false, { shuffled: true }); else listIn('random')
+  }
+  // A character's crops by year, by book or by structure, and those of one structure or form, have an order of their own.
+  const shuffleable = $derived(picked ? !(structure || form || byBook || byStructure || byYear) : !ids || flagged)
   /** Deals the collection from the seed, or lists it character by character in one of `LISTING_ORDERS`. */
   function listIn(value) {
     if (hasLayerFilter) return
@@ -2432,7 +2476,7 @@
    * address bar keeps what the view had moved on to; a link to the address the page was first loaded at
    * keeps that page, and with it this view. The view follows the address bar.
    */
-  function followAddress() {
+  function followAddress(hideUnlessNamed = false) {
     const { path } = delocalize(location.pathname)
     if (path + location.search === shownAddress() && !picking()) return
     const named = galleryPage(path), wanted = new URLSearchParams(location.search)
@@ -2450,7 +2494,8 @@
       }
     }
     let withheldChanged = false, reviewedChanged = false, reportedChanged = false
-    const nextReviewed = askedDisplay.reviewed === 'hide'
+    // An address opened without the option keeps the reader's choice; an entry gone Back to without it showed them all.
+    const nextReviewed = askedDisplay.reviewed ? askedDisplay.reviewed === 'hide' : hideUnlessNamed
     if (nextReviewed !== hideReviewed) { hideReviewed = nextReviewed; reviewedChanged = true }
     const nextReported = askedDisplay.reported === 'show'
     if (nextReported !== showReported) { showReported = nextReported; reportedChanged = true }
@@ -2506,7 +2551,7 @@
   // shuffle alone, and deals the same crops again; a read on its way is kept as not asked, and asked again.
   const HOME_PREVIEW_KEY = 'atlas.homePreview'
   let previewing = $state(false)
-  let growing = false, current = entry()
+  let growing = $state(false), current = entry()
   const capture = () => ({ data, items, error, refused, grapheme, work, layerG, layerSt, layerFm, ids, matched, flagged, showReported, seed, deal, orderedRows, query, filter, picked, expand, structure, form, local, corpus, visual, analysis,
     familyTotal, unassignedCount, corpusTotal, corpusFault, localAfter, corpusAfter, localAnswered, style, styled, dateOrder, bookSort, bookPer, galleryWork, galleryBooks, booksAfter,
     yearRange, decadeCounts, decadesFor: decadeCounts ? decadesFor : '', localStyles, corpusStyles, localStylesReviewed, corpusStylesReviewed, localStylesFlagged, corpusStylesFlagged, corpusAnswered, split, sample, sampleFault,
@@ -2535,7 +2580,7 @@
     countsAsked = back.countsAsked; runs = back.runs; runsFailed = back.runsFailed; runsFor = back.runsFor;
     runKind = back.runKind; homeRuns = back.homeRuns; scattered = back.scattered; scatteredFor = back.scatteredFor;
     charRuns = back.charRuns; charRunsFor = back.charRunsFor; confirmedHere = back.confirmedHere; if (back.roles) roles = back.roles; if (back.hideReviewed !== undefined) hideReviewed = back.hideReviewed;
-    selecting = back.selecting ?? false
+    selecting = back.selecting ?? false; releaseChoice()
     if (back.selected) setSelection(new Set(back.selected), new Map(back.selectedRecords ?? []))
     else clearSelection()
     loading = false; reach = untrack(() => display.length)
@@ -2557,7 +2602,13 @@
     current = entry()
     if (!addressed) return
     const view = navigation.type === 'popstate' ? keptView() : null
-    if (!view || view.partial || view.showWithheld !== showWithheld) { followAddress(); return }
+    if (!view || view.partial || view.showWithheld !== showWithheld) {
+      const linked = navigation.type !== 'popstate'
+      followAddress(linked && stored(REVIEWED_COOKIE, hideReviewed))
+      // The entry of a link then says what is shown, as the one the view opened on does.
+      if (linked && shownAddress().split('?')[0] === delocalize(location.pathname).path) showInAddress('replace')
+      return
+    }
     // Reads the view had on their way answer for what it showed before.
     requestId += 1; pickId += 1; runsRequest += 1; catalogueRequest?.abort()
     clearTimeout(searchTimer); choosing = false
@@ -2571,7 +2622,7 @@
   let wasInspecting = untrack(() => Boolean(page.state.inspect))
   $effect(() => {
     const inspecting = Boolean(page.state.inspect)
-    if (wasInspecting && !inspecting && addressed) followAddress()
+    if (wasInspecting && !inspecting && addressed) followAddress(untrack(() => hideReviewed))
     wasInspecting = inspecting
   })
   // A character's page, and the collection's when no search or filter narrows it, come without the
@@ -2602,6 +2653,9 @@
   onMount(() => { if (restored ? summarized(restored.data) : !opened && !(first && !first.result.categories?.length)) return; readSummary(); return () => summaryRequest?.abort() })
   // The crop count is read again every half minute while the tab is in view; a hidden tab waits.
   onMount(() => {
+    // A choice kept in this browser before the server could read it is sent along from now on.
+    const keptChoice = stored(REVIEWED_COOKIE, null)
+    if (keptChoice !== null) sendReviewedChoice(keptChoice)
     const redirected = !back && first ? openEmptyGrapheme(first.result) || openSplit(first.result) : false
     if (!collection) readCollection()
     if (!groupStats) readGroupStats()
@@ -2618,7 +2672,7 @@
       }
     }
     if (needsLoad) load()
-    if (addressed && !redirected) followAddress()
+    if (addressed && !redirected) followAddress(hideReviewed)
     const timer = setInterval(() => { if (!document.hidden) { readCollection(); readGroupStats() } }, 30000)
     return () => { closed = true; clearInterval(timer); clearTimeout(searchTimer); catalogueRequest?.abort() }
   })
@@ -2875,18 +2929,19 @@
       <div id={mobileFiltersId} class="toolbar-filters" class:mobile-folded={!mobileFiltersOpen}>
         <div class="deal-unit" role="group" aria-label={t('explore.browseOrder')}>
           {#if pageOrderable}<button type="button" class="shuffle list-order" aria-pressed={deal === 'page' && !unordered} title={t('explore.pageOrder.about')} onclick={() => deal !== 'page' && listIn('page')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M16 7v10M12 7v10M8 7v6"/></svg>{t('explore.order.page')}</button>{/if}
-          <button class="shuffle" onclick={shuffle} disabled={loading || Boolean(ids && !flagged)} aria-pressed={orderable || pageOrderable ? deal === 'random' || unordered : undefined} aria-label={t('explore.shuffle.aria')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h3c4 0 8 12 12 12h3M17 14l4 4-4 4M3 18h3c1.7 0 3.5-2.3 5-5M14 8c1.5-1.4 2.6-2 4-2h3M17 2l4 4-4 4"/></svg>{t('explore.shuffle')}</button>
+          <button class="shuffle" onclick={shuffle} disabled={loading && !growing || !shuffleable} aria-pressed={orderable || pageOrderable ? deal === 'random' || unordered : undefined} aria-label={t('explore.shuffle.aria')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h3c4 0 8 12 12 12h3M17 14l4 4-4 4M3 18h3c1.7 0 3.5-2.3 5-5M14 8c1.5-1.4 2.6-2 4-2h3M17 2l4 4-4 4"/></svg>{t('explore.shuffle')}</button>
           {#if orderable}{#each CHARACTER_ORDERS as value}<button type="button" class="shuffle list-order" aria-pressed={deal === value && !unordered} title={t(`explore.${value}Order.about`)} onclick={() => deal !== value && listIn(value)}>{#if value === 'code'}<span class="code-mark" aria-hidden="true">U+</span>{:else if value === 'strokes'}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 6h14M12 6v12.5c0 1-.8 1.6-2.4.6"/></svg>{:else}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d={value === 'most' ? 'M4 6h16M4 12h11M4 18h6' : 'M4 6h6M4 12h11M4 18h16'}/></svg>{/if}{t(`explore.order.${value}`)}</button>{/each}{/if}
         </div>
-        <div class="filter-tabs" aria-label={t('explore.filter.label')}>
+        <div class="filter-tabs" role="group" aria-label={t('explore.filter.label')}>
           {#each filterGroups as value (value)}
             {@const text = t(`explore.filter.${value}`)}
             {@const entry = groupMap.get(value)}
             {@const tabCount = entry ? (flagged ? entry.need_fixing : entry.total) : null}
-            <button type="button" class:active={filter === value} aria-pressed={filter === value} data-group={value}
+            {@const tabActive = value === 'all' ? filter === 'all' : activeGroups.includes(value)}
+            <button type="button" class:active={tabActive} aria-pressed={tabActive} data-group={value}
                     aria-label={tabCount != null ? `${text}, ${formatNumber(tabCount)}` : undefined}
                     title={entry ? t('explore.filter.summary', { label: text, crops: t('explore.meta.crops', { count: entry.total }), reviewed: t('explore.meta.reviewedCrops', { count: entry.reviewed }), fixing: t('explore.bottom.flagged', { count: entry.need_fixing }) }) : undefined}
-                    onclick={() => { filter = value; load() }}><span class="filter-label">{text}</span>{#if tabCount != null}<small class="filter-count" aria-hidden="true">{formatCompactNumber(tabCount)}</small>{/if}</button>
+                    onclick={() => { filter = toggleGroupParam(filter, value); load() }}><span class="filter-label">{text}</span>{#if tabCount != null}<small class="filter-count" aria-hidden="true">{formatCompactNumber(tabCount)}</small>{/if}</button>
           {/each}
         </div>
       </div>
@@ -2895,7 +2950,7 @@
   {#if !picked}
     <div id={mobileFilterStripId} class="filter-strip" class:mobile-folded={!mobileFiltersOpen}>
       <div class="filter-strip-row">
-        <StyleFilter inline grouped counts={browseStyles} reviewed={browseStylesReviewed} flagged={browseStylesFlagged} value={style} onchange={value => { style = value; load() }} />
+        <StyleFilter inline counts={browseStyles} reviewed={browseStylesReviewed} flagged={browseStylesFlagged} value={style} onchange={value => { style = value; load() }} />
         <button type="button" class="flagged-filter" class:active={flagged} aria-pressed={flagged} onclick={toggleFlagged}><span>{t('nav.flagged')}</span>{#if bottomFlagged != null}<small>{formatNumber(bottomFlagged)}</small>{/if}</button>
         <a class="flagged-filter compare-shortcut" href={localize(compareAddress(null, null, { style }))}><span aria-hidden="true">⇄</span><span>{t('nav.compare')}</span></a>
       </div>
@@ -3004,7 +3059,7 @@
   <!-- The toolbar's select switch scrolls away with the toolbar; a copy waits at the foot of the screen while it is out of sight. -->
   {#if reviewer && !selecting && !bulkDone && !bulkError && !bulkReport.length && toggleHidden && display.length}<div class="select-dock">{@render selectToggle(true)}</div>{/if}
   {#if selecting || bulkDone || bulkError || bulkReport.length}<BulkBar {selecting} count={selected.size} {confirmable} runs={runsChosen.length} items={selectedItems} choices={bulkChoices} structures={bulkStructInfo.items} twins={bulkStructInfo.twins} cardChar={bulkCardChar} onfind={char => bulkBasis = char} bind:target={bulkTarget} bind:style={bulkStyle} busy={bulkBusy} error={bulkError} done={bulkDone} report={bulkReport}
-    onconfirm={confirmSelected} onblank={blankSelected} onapply={() => applyBulk(false)} onapplyconfirm={() => applyBulk(true)} onunknown={markStructureUnknownBulk} onselectall={selectShown} onclear={clearSelection} onleave={stopSelecting} onundo={undoBulk} onopen={openReported}
+    onconfirm={() => saving(confirmSelected)} onblank={() => saving(blankSelected)} onapply={() => saving(() => applyBulk(false))} onapplyconfirm={() => saving(() => applyBulk(true))} onunknown={() => saving(markStructureUnknownBulk)} onselectall={selectShown} onclear={clearSelection} onleave={stopSelecting} onundo={undoBulk} onopen={openReported}
     ondismiss={() => { bulkDone = null; bulkError = ''; bulkReport = [] }} />{/if}
   {#if hasMore && !loading && !error && moreByHand}
     <div class="book-more"><button class="quiet-link" onclick={() => { roleLoads = 0; more() }}>{t('nav.more')}</button></div>

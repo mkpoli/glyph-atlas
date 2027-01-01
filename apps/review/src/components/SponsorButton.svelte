@@ -80,6 +80,7 @@
   .face-heart { position: absolute; right: -4px; bottom: -3px; width: 12px; height: 12px; fill: var(--sp-heart); stroke: var(--sp-ring); stroke-width: 2.5; paint-order: stroke;
     overflow: visible; transform-origin: 50% 60%; animation: beat 2.8s ease-in-out infinite; }
   .sponsor:hover .face-heart, .sponsor:focus-visible .face-heart { animation: bounce .6s ease-in-out infinite; }
+  @media (min-width: 1100px) and (max-width: 1399px) { .sponsor { width: 38px; padding: 0; justify-content: center; } .label { display: none; } }
   @media (max-width: 899px) { .sponsor { width: 44px; height: 44px; padding: 0; justify-content: center; } .label { display: none; } .face { width: 30px; height: 30px; } }
 
   .sponsor-dialog { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line); border-radius: 16px;

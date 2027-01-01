@@ -2,6 +2,7 @@ import { categoryOf } from './category';
 import { describe, it, expect } from 'bun:test';
 import { canonical, literal, hira, single, jamoSyllable, wroteLately, markWriter } from './index';
 import { unified, writtenCharacter } from './input';
+import { typed } from './representation';
 import { describedCard, extJCard, jamoCard, substitutionKey } from './routes/character';
 import { dealable, validBatch, validRound } from './routes/review';
 import { ROUND_MAX } from './rounds';
@@ -55,6 +56,18 @@ it('a compatibility ideograph named as a crop\'s character is the unified ideogr
   expect(validBatch({ character: '\ufa30', crops: [{ id: 'one' }] }).character).toBe('\u4fae')
   // A key and a form's text are kept as written.
   expect(literal('U+FA30')).toBe('\ufa30')
+})
+
+it('a character with no code point is named by its description', () => {
+  expect(writtenCharacter('⿰礻密')).toBe('⿰礻密')
+  // A part written by its CDP name is kept as forms store it.
+  expect(writtenCharacter('⿰&CDP-8BD0;木')).toBe((typed('⿰&CDP-8BD0;木') as { value: string }).value)
+  expect(writtenCharacter('⿰\uFA5E木')).toBe((typed('⿰\uFA5E木') as { value: string }).value)
+  expect(validBatch({ character: '⿰礻密', crops: [{ id: 'one' }] }).character).toBe('⿰礻密')
+  // One cut short, one with more after it and two characters are not one character.
+  expect(writtenCharacter(' ⿰礻密 ')).toBe('⿰礻密')
+  expect(writtenCharacter('⿰カ\u3099木')).toBe('⿰ガ木')
+  for (const wrong of ['⿰礻', '⿰礻密規', '礻密']) expect(() => writtenCharacter(wrong)).toThrow('Choose one written character.')
 })
 
 describe('a round names flagged answers, seen crops, or both', () => {

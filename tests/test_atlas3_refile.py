@@ -430,3 +430,20 @@ def test_the_two_databases_are_written_apart(layout, monkeypatch):  # noqa: F811
     monkeypatch.setattr(publish, "send", lambda database, file, stamp: sent.append((database, stamp.split(".")[1])) or real(database, file, stamp))
     load(remote, monkeypatch, "--send", "--heads")
     assert sent == [("glyph-atlas-v3-runs", "refile"), ("glyph-atlas-v3", "runs")]
+
+
+def test_reference_load_refiles_static_only_keys(layout, monkeypatch):  # noqa: F811
+    import static_runs
+
+    root, _, remote = layout
+    crops = spread(root, remote)
+    path = static_runs.current(root / "out")
+    with sqlite3.connect(path) as db:
+        db.executescript(static_runs.SCHEMA)
+        db.execute("INSERT INTO replacements VALUES(?,2,'萅春',1,0,?,NULL,2,'萅春')", (crops["b"], crops["a"]))
+    load(remote, monkeypatch, "--send", "--heads")
+    assert runs_of(remote, crops) == FILED
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT graphemes,text FROM replacements").fetchall() == [("春春", "萅春")]
+    grid = json.loads(gzip.decompress((root / "out/runs-answers/grid-2.json.gz").read_bytes()))
+    assert ["春春", 1] in [row[:2] for row in grid]

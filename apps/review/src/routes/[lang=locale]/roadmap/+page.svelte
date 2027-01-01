@@ -6,8 +6,8 @@
   import RoadmapProposeCard from '$components/RoadmapProposeCard.svelte'
   import { request } from '$lib/client.js'
   import { useSession } from '$lib/session.svelte.js'
-  import { t, localize, formatNumber } from '$lib/i18n.svelte.js'
-  import { HOLDER_LANG, STAGES, detailedTally, editionManifests, editionStats, editionVolumes, editionYearTargets, filterStagesByQuery, filterStagesByStatus, groupStagesByDivision, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, sortWorksByNewest, sortWorksByVotes } from '$lib/roadmap.js'
+  import { around, locale, t, localize, formatNumber } from '$lib/i18n.svelte.js'
+  import { HOLDER_LANG, STAGES, detailedTally, editionManifests, editionStats, editionVolumes, editionYearTargets, filterStagesByQuery, filterStagesByStatus, groupStagesByDivision, isPartOfBook, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, sortWorksByNewest, sortWorksByVotes } from '$lib/roadmap.js'
   import { formatEditionYear, parseEditionYear } from '$lib/editionYear.js'
   import { roadmapWorkAnchor } from '$lib/bookHierarchy.js'
 
@@ -29,9 +29,12 @@
   }
   const stoneTag = edition => dateTag(edition, edition.stone)
   const yearTag = edition => edition.year === edition.stone ? '' : dateTag(edition, edition.year)
+  const imagesTag = edition => edition.pages
+    ? t('roadmap.edition.images', { pages: edition.pages.replaceAll('-', '–').replaceAll(',', ', ') }) : ''
   const pct = (part, total) => total ? Math.round(part / total * 100) : 0
 
   let published = $state(null)
+  let dynamicStages = $state(null)
   let submissions = $state([])
   let overrides = $state([])
   let accounts = $state(null)
@@ -49,9 +52,34 @@
   let openStages = $state(new Set(['dictionaries']))
   const touchedVotes = new Set()
 
-  function yearSaved({ item, override }) {
+  function yearSaved({ edition, item, override }) {
+    if (edition && dynamicStages) {
+      dynamicStages = dynamicStages.map(stage => ({
+        ...stage,
+        works: stage.works.map(work => ({
+          ...work,
+          editions: work.editions.map(ed => ed.id === edition.id ? { ...ed, year: edition.year } : ed),
+        })),
+      }))
+    }
     if (item) submissions = submissions.map(submission => submission.id === item.id ? { ...submission, year: item.year } : submission)
     if (override) overrides = [...overrides, override]
+  }
+
+  async function refreshDynamicCatalog(signal) {
+    try {
+      const res = await fetch('/api/roadmap', { signal, headers: { accept: 'application/json' } })
+      if (!res.ok) return false
+      const payload = await res.json()
+      if (payload?.dynamic && Array.isArray(payload.stages) && payload.stages.length > 0) {
+        dynamicStages = payload.stages
+        if (payload.accounts && typeof payload.accounts === 'object') accounts = payload.accounts
+        return true
+      }
+      return false
+    } catch {
+      return false
+    }
   }
 
   async function toggleVolumes(edition, work) {
@@ -84,7 +112,7 @@
     }
   }
 
-  const displayStages = $derived(mergeSubmissions(STAGES, submissions, accounts, overrides))
+  const displayStages = $derived(dynamicStages ?? mergeSubmissions(STAGES, submissions, accounts, overrides))
   // Only an admin can redate an edition.
   const yearTargets = $derived(session.state.user?.admin ? editionYearTargets(displayStages) : new Map())
   const hasActiveFilter = $derived(Boolean(statusFilter) || searchQuery.trim().length > 0)
@@ -206,14 +234,17 @@
       .then(response => response.ok ? response.json() : null)
       .then(payload => { if (payload?.published) published = payload.published })
       .catch(() => {})
-    fetch('/api/roadmap/submissions', { signal, headers: { accept: 'application/json' } })
-      .then(response => response.ok ? response.json() : null)
-      .then(payload => {
-        if (Array.isArray(payload?.items)) submissions = payload.items
-        if (Array.isArray(payload?.overrides)) overrides = payload.overrides
-        if (payload?.accounts && typeof payload.accounts === 'object') accounts = payload.accounts
-      })
-      .catch(() => {})
+    refreshDynamicCatalog(signal).then(loaded => {
+      if (loaded || controller.signal.aborted) return
+      fetch('/api/roadmap/submissions', { signal, headers: { accept: 'application/json' } })
+        .then(response => response.ok ? response.json() : null)
+        .then(payload => {
+          if (Array.isArray(payload?.items)) submissions = payload.items
+          if (Array.isArray(payload?.overrides)) overrides = payload.overrides
+          if (payload?.accounts && typeof payload.accounts === 'object') accounts = payload.accounts
+        })
+        .catch(() => {})
+    })
     fetch('/api/roadmap/votes', { signal, headers: { accept: 'application/json' } })
       .then(response => response.ok ? response.json() : null)
       .then(payload => {
@@ -312,7 +343,7 @@
     </dl>
   </section>
 
-  <RoadmapProposeCard oncreated={item => { submissions = [item, ...submissions] }} />
+  <RoadmapProposeCard oncreated={item => { if (dynamicStages) refreshDynamicCatalog(); else submissions = [item, ...submissions] }} />
 
   <div class="roadmap-search">
     <input
@@ -395,7 +426,7 @@
                           {@const voteCount = voteKey ? Number(voteCounts[voteKey] ?? 0) : 0}
                           {@const isVoted = voteKey ? myVotes.has(voteKey) : false}
                           <tr>
-                            {#if row === 0}<th scope="rowgroup" rowspan={Math.max(1, work.editions.length)} {lang}>{#if hasPublished}<a class="work-title work-books-link" href={workBooksAddress(work)}>{work.title}</a>{:else}<span class="work-title">{work.title}</span>{/if}{#if work.by || work.volumes}<small class="work-meta">{#if work.by}<span>{work.by}</span>{/if}{#if work.by && work.volumes}<span aria-hidden="true"> · </span>{/if}{#if work.volumes}<span class="work-volumes">{work.volumes}</span>{/if}</small>{/if}{#if work.desc}<p class="work-desc">{work.desc}</p>{/if}{#if work.credit}<small class="work-credit">{#if work.creditImage}<img class="credit-avatar" src={work.creditImage} alt="" />{/if}{t('roadmap.creditTag', { name: work.credit })}</small>{/if}</th>{/if}
+                            {#if row === 0}<th scope="rowgroup" rowspan={Math.max(1, work.editions.length)} {lang}>{#if hasPublished}<a class="work-title work-books-link" href={workBooksAddress(work)}>{work.title}</a>{:else}<span class="work-title">{work.title}</span>{/if}{#if work.aliases?.length}{@const label = around('roadmap.otherTitles', 'titles')}<small lang={locale()}>{label[0]}<span {lang}>{work.aliases.join('、')}</span>{label[1]}</small>{/if}{#if work.by || work.volumes}<small class="work-meta">{#if work.by}<span>{work.by}</span>{/if}{#if work.by && work.volumes}<span aria-hidden="true"> · </span>{/if}{#if work.volumes}<span class="work-volumes">{work.volumes}</span>{/if}</small>{/if}{#if work.desc}<p class="work-desc">{work.desc}</p>{/if}{#if work.credit}<small class="work-credit">{#if work.creditImage}<img class="credit-avatar" src={work.creditImage} alt="" />{/if}{t('roadmap.creditTag', { name: work.credit })}</small>{/if}</th>{/if}
                             {#if edition}
                               {@const yearTarget = yearTargets.get(edition)}
                               {@const hasLiveBooks = edition.status === 'published' || (stats && stats.crops > 0)}
@@ -404,7 +435,7 @@
                               {@const volState = volumesOpen ? volumesBySource[edition.source] : null}
                               {@const volProgress = edition.totalVolumes && stats && stats.books < edition.totalVolumes ? `${formatNumber(stats.books)}/${formatNumber(edition.totalVolumes)}` : null}
                               <td class="edition" {lang}>
-                                <div>{#if hasLiveBooks}<a href={booksAddress(edition, work)}>{edition.edition}</a>{#if edition.links?.length}{#each edition.links as link (link.href)} <a class="edition-link" href={link.href} rel="noopener" target="_blank">{link.label}<span aria-hidden="true"> ↗</span></a>{/each}{:else if edition.href} <a class="ext-scan" href={edition.href} rel="noopener" target="_blank" title={edition.holder || edition.edition} aria-label={edition.holder || edition.edition}>↗</a>{/if}{:else if edition.links?.length}{edition.edition}{#each edition.links as link (link.href)} <a class="edition-link" href={link.href} rel="noopener" target="_blank">{link.label}<span aria-hidden="true"> ↗</span></a>{/each}{:else if edition.href}<a href={edition.href} rel="noopener" target="_blank">{edition.edition}<span aria-hidden="true"> ↗</span></a>{:else}{edition.edition}{/if}{#each editionManifests(edition) as manifest, index (manifest)}<a class="edition-iiif" href={manifest} rel="noopener" target="_blank" title="IIIF Manifest">IIIF{editionManifests(edition).length > 1 ? ` ${formatNumber(index + 1)}` : ''}</a>{/each}{#if stoneTag(edition)}<span class="edition-volumes">{t('roadmap.stoneYear', { year: stoneTag(edition) })}</span>{/if}{#if yearTarget}{#key yearTarget.key}<EditionYearEditor {edition} target={yearTarget} onsaved={yearSaved} />{/key}{:else if yearTag(edition)}<span class="edition-volumes" title={parseEditionYear(edition.year)?.uncertain ? t('roadmap.year.doubtful') : undefined}>{yearTag(edition)}</span>{/if}{#if edition.volumes}<span class="edition-volumes">{edition.volumes}</span>{/if}{#if edition.credit && edition.credit !== work.credit}<span class="edition-credit">{#if edition.creditImage}<img class="credit-avatar" src={edition.creditImage} alt="" />{/if}{t('roadmap.creditTag', { name: edition.credit })}</span>{/if}</div>
+                                <div>{#if hasLiveBooks}<a href={booksAddress(edition, work)}>{edition.edition}</a>{#if edition.links?.length}{#each edition.links as link (link.href)} <a class="edition-link" href={link.href} rel="noopener" target="_blank">{link.label}<span aria-hidden="true"> ↗</span></a>{/each}{:else if edition.href} <a class="ext-scan" href={edition.href} rel="noopener" target="_blank" title={edition.holder || edition.edition} aria-label={edition.holder || edition.edition}>↗</a>{/if}{:else if edition.links?.length}{edition.edition}{#each edition.links as link (link.href)} <a class="edition-link" href={link.href} rel="noopener" target="_blank">{link.label}<span aria-hidden="true"> ↗</span></a>{/each}{:else if edition.href}<a href={edition.href} rel="noopener" target="_blank">{edition.edition}<span aria-hidden="true"> ↗</span></a>{:else}{edition.edition}{/if}{#each editionManifests(edition) as manifest, index (manifest)}<a class="edition-iiif" href={manifest} rel="noopener" target="_blank" title="IIIF Manifest">IIIF{editionManifests(edition).length > 1 ? ` ${formatNumber(index + 1)}` : ''}</a>{/each}{#if stoneTag(edition)}<span class="edition-volumes">{t('roadmap.stoneYear', { year: stoneTag(edition) })}</span>{/if}{#if yearTarget}{#key yearTarget.key}<EditionYearEditor {edition} target={yearTarget} onsaved={yearSaved} />{/key}{:else if yearTag(edition)}<span class="edition-volumes" title={parseEditionYear(edition.year)?.uncertain ? t('roadmap.year.doubtful') : undefined}>{yearTag(edition)}</span>{/if}{#if isPartOfBook(edition)}{@const only = around('roadmap.edition.part', 'part')}<span class="edition-part" lang={locale()}>{only[0]}{#if edition.part}<span {lang}>{edition.part}</span>{only[1]}{#if edition.pages}{` · ${imagesTag(edition)}`}{/if}{:else}{imagesTag(edition)}{only[1]}{/if}</span>{/if}{#if edition.volumes}<span class="edition-volumes">{edition.volumes}</span>{/if}{#if edition.credit && edition.credit !== work.credit}<span class="edition-credit">{#if edition.creditImage}<img class="credit-avatar" src={edition.creditImage} alt="" />{/if}{t('roadmap.creditTag', { name: edition.credit })}</span>{/if}</div>
                                 {#if edition.brief}
                                   <p class="edition-brief">{edition.brief}</p>
                                 {/if}
@@ -516,6 +547,7 @@
   .roadmap-search { position: relative; margin-bottom: 16px; }
   .roadmap-search input { width: 100%; box-sizing: border-box; padding: 9px 36px 9px 14px; border: 1px solid var(--line); border-radius: 10px; background: light-dark(#fff, #16161b); color: var(--ink); font: inherit; font-size: 13px; transition: border-color .15s; }
   .roadmap-search input:focus { outline: none; border-color: var(--accent); }
+  .roadmap-search input::-webkit-search-cancel-button { display: none; }
   .search-clear { position: absolute; inset-inline-end: 8px; inset-block-start: 50%; transform: translateY(-50%); border: 0; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; padding: 4px 6px; cursor: pointer; }
   .search-clear:hover { color: var(--ink); }
   .roadmap-empty { padding: 28px 16px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 12px; margin: 0; }
@@ -575,6 +607,7 @@
   .work-desc { margin: 5px 0 0; font-family: var(--ui-font, inherit); font-size: 11.5px; line-height: 1.45; color: var(--muted); }
   .edition { font-family: var(--char-font); font-size: 14px; }
   .edition-volumes { display: inline-block; margin-inline-start: 6px; padding: 0 5px; border-radius: 4px; background: light-dark(#f2f2f5, #25252d); color: var(--muted); font-family: var(--ui-font, inherit); font-size: 11px; font-variant-numeric: tabular-nums; vertical-align: 1px; }
+  .edition-part { display: inline-block; margin-inline-start: 6px; padding: 0 5px; border-radius: 4px; background: var(--accent-light); color: var(--accent); font-family: var(--ui-font, inherit); font-size: 11px; font-variant-numeric: tabular-nums; vertical-align: 1px; }
   .edition-link { display: inline-block; margin-inline-start: 6px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--muted); font-size: 11px; line-height: 1.35; text-decoration: none; vertical-align: 1px; white-space: nowrap; }
   .edition-link:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-light); text-decoration: none; }
   .edition-iiif { display: inline-block; margin-inline-start: 6px; padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--muted); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10px; font-weight: 600; line-height: 1.3; text-decoration: none; vertical-align: 1px; white-space: nowrap; }

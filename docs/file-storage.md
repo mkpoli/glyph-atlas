@@ -44,3 +44,14 @@ store directly, since a union takes a name it cannot look up for a new one:
 rclone config create atlasfiles union upstreams="r2: b2:" \
   action_policy=epall create_policy=ff search_policy=ff
 ```
+
+## Moving the earlier packs
+
+The `copy-packs` workflow (`scripts/copy_packs.py`) copies packs from R2 to B2, a given amount at a time,
+compares the checksums both stores report and reads a sample back in full. It deletes nothing; the site
+goes on reading R2 first. Reading everything back is avoided, since B2 charges for downloads past three
+times the amount stored and refuses reads past its daily cap.
+
+```sh
+gh workflow run copy-packs.yml -f gigabytes=10
+```

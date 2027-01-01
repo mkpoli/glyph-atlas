@@ -36,7 +36,7 @@ const SPACE_VOLUME_SPLIT = new RegExp(
 )
 
 // Generic key prefixes that do NOT identify a single edition (multiple distinct works share them).
-const GENERIC_PREFIXES = new Set(['hl', 'hk', 'hng', 'codh', 'ws', 'ndl', 'nlk', 'eap140', 'khs'])
+const GENERIC_PREFIXES = new Set(['hl', 'hk', 'hng', 'codh', 'ws', 'ndl', 'nlk', 'eap140', 'khs', 'dunhuang'])
 
 /**
  * Split balanced trailing full-width parentheses `HEAD（INNER）` -> `{ head, inner }`,

@@ -119,9 +119,9 @@ def test_longkan_nlk_label_uses_catalogue_title():
     import edition_stemma
 
     expected = "(新修)龍龕手鑑（韓國國立中央圖書館）"
-    assert mod.EDITION_LABELS["longkan-nlk"] == expected
+    assert mod.EDITION_LABELS["longkan-cnts"] == expected
     repo = Path(__file__).resolve().parent.parent
-    nlk = edition_stemma.edition_registry(repo / "data/sources", {"longkan-nlk"})["longkan-nlk"]
+    nlk = edition_stemma.edition_registry(repo / "data/sources", {"longkan-cnts"})["longkan-cnts"]
     assert nlk.label == expected
     assert "朝鮮刻本" not in nlk.printing
 

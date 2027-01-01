@@ -57,20 +57,18 @@ def pack_ends(places):
     return ends
 
 
-def grow(rows):
-    """The local shards that (key, object, offset, size, content_type) rows add keys to, as merged, the
-    rows whose keys are new, and where each key's image is served from, as {key: [object, offset, size]}.
+def grown(rows):
+    """One local shard after another that (key, object, offset, size, content_type) rows name, as (prefix, the
+    shard as merged or None when it gains no key, the rows whose keys are new, and where each key's image is
+    served from, as {key: [object, offset, size]}). All shards together take gigabytes, so none is kept here.
     A key names one image, so a key already mapped keeps its place, and a copy of its image in another
-    pack (a page exported again) is left unused. A new key in a pack not named by its content stops the
-    run before any shard is written."""
+    pack (a page exported again) is left unused. A new key in a pack not named by its content stops the run."""
     by_prefix = defaultdict(list)
     for row in rows:
         by_prefix[row[0][:3]].append(tuple(row))
-    grown, fresh, placed = {}, [], {}
     for prefix, members in sorted(by_prefix.items()):
-        shard = read_shard(prefix)
+        shard, fresh, placed = read_shard(prefix), [], {}
         objects = {name: i for i, name in enumerate(shard["objects"])}
-        grew = False
         for key, obj, offset, size, content_type in members:
             old = shard["keys"].get(key[3:])
             if old is not None:
@@ -83,21 +81,35 @@ def grow(rows):
                 objects[obj] = len(shard["objects"])
                 shard["objects"].append(obj)
             shard["keys"][key[3:]] = [objects[obj], offset, size] + ([] if content_type in (None, WEBP) else [content_type])
-            grew = True
             fresh.append((key, obj, offset, size, content_type))
             placed[key] = [obj, offset, size]
-        if grew:
-            grown[prefix] = shard
-    return grown, fresh, placed
+        yield prefix, shard if fresh else None, fresh, placed
+
+
+def grow(rows):
+    """What a merge of the rows would do, with nothing written: the prefixes of the shards that gain keys, the
+    rows whose keys are new, and where each key's image is served from."""
+    prefixes, fresh, placed = [], [], {}
+    for prefix, shard, new, places in grown(rows):
+        if shard:
+            prefixes.append(prefix)
+        fresh += new
+        placed |= places
+    return prefixes, fresh, placed
 
 
 def merge(rows):
     """Merge (key, object, offset, size, content_type) rows into the local shards and return the number
     of new keys and of shards they fall in."""
-    grown, fresh, _placed = grow(rows)
-    if grown:
-        write(grown)
-    return len(fresh), len(grown)
+    rows = [tuple(row) for row in rows]
+    if not all(addressed(row[1]) for row in rows):
+        grow(rows)  # A key that may not be added stops the run before any shard is written.
+    keys = shards = 0
+    for prefix, shard, fresh, _placed in grown(rows):
+        if shard:
+            write({prefix: shard})
+            keys, shards = keys + len(fresh), shards + 1
+    return keys, shards
 
 
 def write(shards):
@@ -119,15 +131,13 @@ def remove(keys):
     by_prefix = defaultdict(list)
     for key in keys:
         by_prefix[key[:3]].append(key)
-    changed, gone = {}, 0
+    gone = 0
     for prefix, members in sorted(by_prefix.items()):
         shard = read_shard(prefix)
         found = [key for key in members if shard["keys"].pop(key[3:], None) is not None]
         if found:
-            changed[prefix] = shard
+            write({prefix: shard})
             gone += len(found)
-    if changed:
-        write(changed)
     return gone
 
 
@@ -166,15 +176,14 @@ def main():
     lock = open(OUT / "mirror.lock", "w")  # noqa: SIM115 -- held until the process exits
     fcntl.flock(lock, fcntl.LOCK_EX)
     src = sqlite3.connect(f"file:{args.media}?mode=ro", uri=True)
-    rows = src.execute("SELECT key, object, offset, size, content_type FROM media")
-    grown, fresh, placed = grow(rows)
-    print(f"{len(fresh)} new images in {len(grown)} shards", flush=True)
+    rows = src.execute("SELECT key, object, offset, size, content_type FROM media").fetchall()
+    prefixes, fresh, placed = grow(rows)
+    print(f"{len(fresh)} new images in {len(prefixes)} shards", flush=True)
     if args.dry_run:
         print("dry run: nothing written or uploaded", flush=True)
         return
     verify_media_packs(pack_ends(placed.values()))
-    if grown:
-        write(grown)
+    merge(fresh)
     print(f"{send(upload)} shards uploaded", flush=True)
 
 

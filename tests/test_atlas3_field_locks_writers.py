@@ -200,7 +200,7 @@ def test_publish_live_d1_guards_and_force_override(tmp_path, monkeypatch):
         {"id": "c0", "box": {"x": 1, "y": 1, "w": 12, "h": 12}},
         catalogue_revision=0,
         review_columns=True,
-        settling_redraw=False,
+        settling_redraw=None,
     )
     for stmt in m_recut.page_sql[1]:
         live.execute(stmt)
@@ -368,7 +368,7 @@ def test_default_stage_version_and_publish_stamping(tmp_path, monkeypatch):
         {"id": "c0", "box": [2, 2, 10, 10]},
         catalogue_revision=0,
         review_columns=True,
-        settling_redraw=True,
+        settling_redraw={"x": 2, "y": 2, "w": 10, "h": 10},
     )
     assert field_states(m.atlas, cid0)[Field.BBOX].version == "legacy"
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { cropCut, cropPaint, cropShape, cropTone, isPaddedCrop, pendingCropWindow } from '../src/lib/cropPaint.js'
+import { cropCut, cropPaint, cropShape, cropTone, isPaddedCrop, outgrewCut, pendingCropWindow, windowPixels } from '../src/lib/cropPaint.js'
 
 const box = { x: 10, y: 20, w: 40, h: 50 }
 
@@ -120,6 +120,28 @@ describe('pending redrawn crop window for thumbnails', () => {
   it('prefers the pending redrawn box over stale image_size in cropShape', () => {
     const item = { ...base, box: { x: 100, y: 100, w: 80, h: 40 }, box_pending: true }
     expect(cropShape(item)).toEqual([92.8, 52.8])
+  })
+})
+
+describe('a box redrawn since its crop was read', () => {
+  // A crop cut to the upper half of 鸚, whose box a reviewer drew over the whole character.
+  const half = { image: '/atlas/media/a.webp', crop_box: { x: 1408, y: 2699, w: 148, h: 133 }, box: { x: 1408, y: 2699, w: 148, h: 271 }, box_pending: true,
+    context_image: 'https://images.test/context.jpg', context_box: { x: 964, y: 1959, w: 1036, h: 1613 } }
+  it('holds something else than the readings are of', () => {
+    expect(outgrewCut(half)).toBe(true)
+    expect(outgrewCut({ ...half, box: half.crop_box, box_pending: false }, { x: 1408, y: 2699, w: 148, h: 271 })).toBe(true)
+    expect(outgrewCut({ ...half, crop_box: { x: 2816, y: 5398, w: 296, h: 542 }, source_scale: [2, 2] })).toBe(false)
+  })
+  it('keeps the readings when it was only nudged, or never redrawn', () => {
+    expect(outgrewCut({ ...half, box: { x: 1404, y: 2694, w: 152, h: 142 } })).toBe(false)
+    expect(outgrewCut({ ...half, box: half.crop_box, box_pending: false })).toBe(false)
+    expect(outgrewCut({ ...half, crop_box: null })).toBe(false)
+  })
+  it('is read from its place in the picture it is shown in', () => {
+    const win = pendingCropWindow(half), at = windowPixels(win, 900, 1401)
+    expect(at.x).toBeCloseTo((win.cut.x - 964) * 900 / 1036)
+    expect(at.y).toBeCloseTo((win.cut.y - 1959) * 1401 / 1613)
+    expect(at.h).toBeGreaterThan(271 * 1401 / 1613 - 0.001)
   })
 })
 
