@@ -35,6 +35,7 @@
   import { CODES, KEYS, OPERATORS, OP_NAMES, arity, isDescription, isNode, isPart, isTianComponent, isSequence, layout, neighbor, nextEmpty, parse, partAt, paths,
     dropAction, promote, rangeToken, reorderSiblings, replaceAt, samePath, slotAt, swapOp, swapParts, tokenize, within, unalias, unwrap, clear, wrap, write,
     namingOperator, isComponent, leaves, EMPTY } from '../lib/ids.js'
+  import { historyShortcut, recordSnapshot, redoStep, undoStep } from '../lib/idsComposerHistory.js'
   import { lookupChar, pickOwnIds, regionNames, startCharacter, tokens, variants } from '../lib/decompose.js'
   import { ids } from '../lib/layers.js'
   import { drawnFigures, componentVariantForms, figuresFor, variationSequenceMap } from '../lib/partFigures.js'
@@ -44,13 +45,12 @@
   // The key that puts each operator, and its name.
   const KEY = Object.fromEntries(Object.entries(KEYS).map(([key, op]) => [op, key]))
   const name = op => t(`form.ids.op.${OP_NAMES[op]}`)
-  const HISTORY = 100
   const PART_DRAG = 'application/x-ids-part'
   // Where the preview's drawings come from and the terms they carry.
   const SOURCES = 'https://github.com/mkpoli/glyph-atlas/blob/main/docs/licensing.md#composer-drawings'
 
   let tree = $state(null), chosen = $state(null), lone = $state(false), draft = $state(''), piece = $state(''), note = $state('')
-  let field = $state(null), slot = $state(null), root = $state(null), treeEl = $state(null), query = $state('')
+  let field = $state(null), slot = $state(null), root = $state(null), treeEl = $state(null), undoBtn = $state(null), redoBtn = $state(null), query = $state('')
   let past = $state.raw([]), future = $state.raw([]), typing = false, run = false
   // What the IDS route answered for each character met so far (its descriptions and regional
   // shapes, or that it is loading or failed), and what the variant table says of each component in
@@ -217,31 +217,44 @@
   const picked = $derived(chosen ? partAt(tree, chosen) : undefined)
   const text = part => part === null || part === undefined ? '' : write(part)
 
-  // A change to the tree, kept for undoing, a run of typing in the field as one; the field shows it
-  // unless the reader is typing there.
-  function change(next, select) {
-    if (!(typing && run)) past = [...past.slice(1 - HISTORY), { tree: $state.snapshot(tree), chosen }]
+  // A change to the tree (or sequence draft), kept for undoing, a run of typing in the field as one;
+  // the field shows it unless the reader is typing there.
+  const snapshot = () => ({ tree: $state.snapshot(tree), chosen, draft })
+  function change(next, select, nextDraft = undefined) {
+    past = recordSnapshot(past, snapshot(), { merge: typing && run })
     run = typing
     future = []
-    commit(next, select)
+    commit(next, select, nextDraft)
   }
-  function commit(next, select) {
+  function commit(next, select, nextDraft = undefined) {
     draftRev += 1
     tree = next; chosen = select; lone = false; note = ''
-    if (!typing) draft = write(next)
+    if (nextDraft !== undefined) draft = nextDraft
+    else if (!typing) draft = write(next)
     const part = select ? partAt(next, select) : undefined
     piece = text(part)
     if (typeof part === 'string') { read(characterOf(part)); readFigures(characterOf(part)) }
   }
-  // One step back or forward: the state left is kept on the other side.
-  function step(from, to) {
-    const last = from.at(-1)
-    to.push({ tree: $state.snapshot(tree), chosen })
-    commit(last.tree, last.chosen)
-    return from.slice(0, -1)
+  function undo({ fromButton = false } = {}) {
+    run = false
+    const stepped = undoStep(past, future, snapshot())
+    if (!stepped) return false
+    past = stepped.past
+    future = stepped.future
+    commit(stepped.state.tree, stepped.state.chosen, stepped.state.draft ?? write(stepped.state.tree))
+    if (fromButton && !past.length) tick().then(() => redoBtn?.focus())
+    return true
   }
-  function undo() { run = false; if (past.length) { const to = [...future]; past = step(past, to); future = to.slice(-HISTORY) } }
-  function redo() { run = false; if (future.length) { const to = [...past]; future = step(future, to); past = to.slice(-HISTORY) } }
+  function redo({ fromButton = false } = {}) {
+    run = false
+    const stepped = redoStep(past, future, snapshot())
+    if (!stepped) return false
+    past = stepped.past
+    future = stepped.future
+    commit(stepped.state.tree, stepped.state.chosen, stepped.state.draft ?? write(stepped.state.tree))
+    if (fromButton && !future.length) tick().then(() => undoBtn?.focus())
+    return true
+  }
 
   // The field, read as it is typed: ASCII operator names become operators where the caret is.
   function edit(event) {
@@ -254,11 +267,19 @@
       const offset = [...written].slice(0, at).join('').length
       field.setSelectionRange(offset, offset)
     }
-    draft = written
+    if (written === draft) return
     const found = parse(written, { open: true })
-    if (found.problem) return
+    if (found.problem) {
+      past = recordSnapshot(past, snapshot(), { merge: run })
+      run = true
+      future = []
+      draftRev += 1
+      draft = written
+      note = ''
+      return
+    }
     typing = true
-    change(found.tree, null)
+    change(found.tree, null, written)
     typing = false
   }
   // Sync a non-empty text selection in the sequence field with the tree's chosen part so clicking an
@@ -740,12 +761,34 @@
   // the page's own shortcuts (a crop's review letters, the forms page's undo) leave it alone.
   function keydown(event) {
     if (event.isComposing || event.key === 'Process' || disabled) return
-    if (event.target.closest?.('input, textarea, select, [contenteditable="true"], .ids-context-menu, .ids-forms-menu')) return
-    // Undo and redo work from anywhere in the editor; the focus stays in a picker or start-from-character search that has it.
-    const command = event.ctrlKey || event.metaKey, inPicker = Boolean(event.target.closest?.('.ids-pick-tabs, .ids-pick-panel, .ids-start'))
-    const after = () => { if (!inPicker) focusChosen() }
-    if (command && event.key.toLowerCase() === 'z') { event.preventDefault(); if (event.shiftKey) redo(); else undo(); after(); return }
-    if (command && event.key.toLowerCase() === 'y') { event.preventDefault(); redo(); after(); return }
+    const inSequenceField = event.target === field
+    if (!inSequenceField && event.target.closest?.('input, textarea, select, [contenteditable="true"], .ids-context-menu, .ids-forms-menu')) return
+    // Undo and redo work from anywhere in the editor (including the IDS sequence field); focus stays
+    // in the sequence field, picker, or start-from-character search when it is there.
+    const inPicker = Boolean(event.target.closest?.('.ids-pick-tabs, .ids-pick-panel, .ids-start'))
+    const hist = historyShortcut(event)
+    if (hist) {
+      event.preventDefault()
+      const stepped = hist === 'redo' ? redo() : undo()
+      if (inSequenceField) {
+        tick().then(() => {
+          if (field) {
+            const end = field.value.length
+            field.setSelectionRange(end, end)
+          }
+        })
+      } else if (stepped && !inPicker) {
+        if (chosen !== null) focusChosen()
+        else if (event.target === undoBtn && !past.length) tick().then(() => redoBtn?.focus())
+        else if (event.target === redoBtn && !future.length) tick().then(() => undoBtn?.focus())
+        else tick().then(() => {
+          if (!root?.contains(document.activeElement)) (root?.querySelector('.ids-tree [data-path]') ?? root)?.focus({ preventScroll: true })
+        })
+      }
+      return
+    }
+    if (inSequenceField) return
+    const command = event.ctrlKey || event.metaKey
     // Any other key a picker handles, or pressed inside one (its tabs, its grid, its tree), is the picker's own.
     if (event.defaultPrevented || inPicker) return
     if (command || event.altKey) return
@@ -905,7 +948,7 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="ids-composer" bind:this={root} onkeydown={keydown}>
+<div class="ids-composer" tabindex="-1" bind:this={root} onkeydown={keydown}>
   <div class="ids-start">
     <span class="ids-title">{t('form.ids.start')}</span>
     <div class="ids-start-row">
@@ -1024,8 +1067,8 @@
     </div>
     <button type="button" class="ids-clear" disabled={disabled || !chosen || picked === null} onclick={() => empty(chosen)}>{t('form.ids.clear')}</button>
     <button type="button" class="ids-remove" disabled={disabled || !isNode(picked)} onclick={() => remove(chosen)}>{t('form.ids.unwrap')}</button>
-    <button type="button" class="ids-undo" disabled={disabled || !past.length} title={t('forms.undo.title')} onclick={undo}>{t('forms.undo')}</button>
-    <button type="button" class="ids-redo" disabled={disabled || !future.length} title={t('forms.redo.title')} onclick={redo}>{t('forms.redo')}</button>
+    <button type="button" class="ids-undo" bind:this={undoBtn} disabled={disabled || !past.length} title={t('forms.undo.title')} onclick={() => undo({ fromButton: true })}>{t('forms.undo')}</button>
+    <button type="button" class="ids-redo" bind:this={redoBtn} disabled={disabled || !future.length} title={t('forms.redo.title')} onclick={() => redo({ fromButton: true })}>{t('forms.redo')}</button>
   </div>
   {#if problem}<p class="ids-problem" role="status">{problem}</p>
   {:else if pending}<p class="ids-pending" role="status">{pending}</p>{/if}
