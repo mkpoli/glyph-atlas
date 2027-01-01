@@ -11,7 +11,7 @@ import { SHARDS, phasesOf, rangeCountQuery, rangeQuery, type GalleryQuery, type 
 import { corpusFormsQuery, datingQuery } from '../atlas3Listing';
 import { cropSlotsQuery } from '../cropPanels';
 import { carriedFormsQuery, finerFormCropsQuery, memberCarriedFormsQuery, bookCellsQuery, bookCropsQuery, booksOfQuery, composedCountQuery, composedQuery, composedYears, chronologyQueries, copyOf, familyMembers, graphemeIdsQuery, groupKeysQuery, membersQuery, productionsQuery, visualQuery, writeFamiliesQuery,
-  wordSpellingsQuery, writtenVariants } from './character';
+  widensAcross, wordSpellingsQuery, writtenVariants } from './character';
 import { publish } from './browse.fixture.test';
 import worker from '../index';
 import { WORKING_SET_TABLE } from '../irgWorkingSet';
@@ -448,6 +448,16 @@ describe('a gallery of the collection', () => {
     expect(ids(variants.body.items)).toEqual([crop(PAGE_B, 4), crop(PAGE_B, 3), crop(PAGE_A, 0), crop(PAGE_A, 1), crop(PAGE_B, 0), crop(PAGE_B, 1)]);
     expect([variants.body.total, variants.body.capped, variants.body.scope]).toEqual([6, false, 'variants']);
     expect(writtenVariants(null, '時')).toEqual(['時']);
+  });
+
+  it('opens a pair called 繁簡 without a direction only on seven other sources', () => {
+    const stated = (n: number) => Array.from({ length: n }, (_, i) => ({ relation: 'variant', source: `s${i}`, detail: '', widens: 1 }));
+    const simplified = (detail: string) => ({ relation: 'simplified', source: 'chd', detail, widens: 0 });
+    expect(widensAcross([...stated(7), simplified('繁簡關係 | 中華字海')])).toBe(true);
+    expect(widensAcross([...stated(6), simplified('繁簡關係')])).toBe(false);
+    expect(widensAcross([...stated(9), simplified('')])).toBe(false);
+    expect(widensAcross([...stated(9), simplified('繁簡關係'), simplified('STCharacters')])).toBe(false);
+    expect([widensAcross(stated(1)), widensAcross([])]).toEqual([true, false]);
   });
 
   it('orders by year with the undated last, and narrows to a range or to the undated', async () => {

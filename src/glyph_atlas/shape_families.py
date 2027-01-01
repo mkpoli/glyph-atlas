@@ -236,7 +236,8 @@ RELATED_ONLY = frozenset({"cjkvi/variant", "jisx0212/variant", "jisx0213/variant
 #: blocking pass-2 families.
 NON_GROUPING_SOURCES = frozenset({"mcpdict", "chd", "hdic", "classical-dicts"})
 #: Relations another source uses for the same character in another shape; they corroborate a
-#: reduction between two JIS X 0208 characters and join nothing themselves.
+#: reduction between two JIS X 0208 characters and join nothing themselves. A source of
+#: NON_GROUPING_SOURCES corroborates none: `chd` cites the register notice behind the reduction itself (詰 誥).
 CORROBORATING = frozenset({"variant", "equivalent", "shinjitai", "z"})
 #: The claim of a reduction row that names a 戸籍統一文字 親字・正字 one hop away.
 OYAJI = re.compile(r"^(?P<figure>MJ\d+): 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1$")
@@ -424,15 +425,9 @@ def _oyaji_claims(row: Mapping[str, str], default_figure: Mapping[str, str]) -> 
             if (match := OYAJI.match(claim)) and default_figure.get(match["figure"]) == row["a"]]
 
 
-def _loose_shinjitai(relation: str, source: str) -> bool:
-    """Whether a 新字体 row stands under a source that groups nothing. `han-variants` does not say which of a pair's
-    sources gave which relation, so most rows under `chd` repeat the register map (誥→詰, 逑→述) they would second."""
-    return relation == "shinjitai" and source in NON_GROUPING_SOURCES
-
-
 def _corroborating(row: Mapping[str, str]) -> Mapping[str, str] | None:
     """The row with its independent claims only, or `None` when it has none."""
-    if row["relation"] not in CORROBORATING or row["source"] == "mj-shrink-map" or _loose_shinjitai(row["relation"], row["source"]):
+    if row["relation"] not in CORROBORATING or row["source"] == "mj-shrink-map" or row["source"] in NON_GROUPING_SOURCES:
         return None
     if row["source"] != "cjkvi-variants":
         return row
@@ -637,7 +632,7 @@ def _stated_by(standard: str, edge: Edge) -> bool:
         return True
     if standard != "jis":
         return False
-    return (edge.relation == "shinjitai" and not _loose_shinjitai(edge.relation, edge.source)) or (edge.source == "cjkvi-variants" and any(
+    return edge.relation == "shinjitai" or (edge.source == "cjkvi-variants" and any(
         claim.split()[1].startswith(JAPANESE_TABLES) for claim in edge.detail.split(" | ") if len(claim.split()) > 1))
 
 
@@ -693,7 +688,7 @@ def _join_yixiezi(
         if relation in UNLIKE:
             unlike.setdefault(a, set()).add(b)
             unlike.setdefault(b, set()).add(a)
-        if relation == "simplified" and b in standalone:
+        if relation == "simplified" and b in standalone and row["source"] not in NON_GROUPING_SOURCES:
             merged.add(pair)
         if row["source"] in NON_GROUPING_SOURCES or relation not in refs.WRITTEN_FOR or not any(
                 refs._counts(relation, claim) for claim in row["detail"].split(" | ")):
@@ -829,7 +824,7 @@ def _join_standard_forms(
             unihan.setdefault(b, set()).add(a)
         elif relation == "simplified" and source == "opencc" and any(claim.startswith("STCharacters") for claim in claims):
             opencc.setdefault(b, set()).add(a)
-        elif relation == "shinjitai" and source != "opencc" and not _loose_shinjitai(relation, source):
+        elif relation == "shinjitai" and source != "opencc":
             shinjitai.setdefault(b, set()).add(a)
         for claim in claims:
             if claim.split()[1:2] == ["joyo/variant"]:

@@ -257,6 +257,14 @@ const VARIANTS_SHAPE = 2;
 // A pair any source calls simplified is kept apart even where another lists it as a plain variant
 // (refs.KEPT_APART): cjkvi pairs 干 with 乾 and 幹, which four sources give as simplifications.
 const KEPT_APART = new Set(['simplified']);
+// 繁簡 without a direction keeps a pair apart unless this many sources widen to it (refs.WELL_ATTESTED).
+const UNDIRECTED = '繁簡關係', WELL_ATTESTED = 7;
+/** Whether a gallery widens across a pair, given all its edges (refs.widens). */
+export function widensAcross(edges: { relation: string; source: string; detail: string; widens: number }[]): boolean {
+  const widening = new Set(edges.filter(e => e.widens).map(e => e.source));
+  const apart = edges.filter(e => KEPT_APART.has(e.relation)).map(e => e.detail.split(' | ').includes(UNDIRECTED));
+  return widening.size > 0 && (!apart.length || (apart.every(Boolean) && widening.size >= WELL_ATTESTED));
+}
 // Strings by code point, as Python compares them; `<` compares UTF-16 units and puts 𠀀 before 﨑.
 export const byCodePoint = (a: string, b: string) => {
   const x = [...a], y = [...b];
@@ -271,7 +279,7 @@ const edgesOf = (object: CharacterObject | null): Edge[] => (object?.variants ??
 export function writtenVariants(object: CharacterObject | null, char: string): string[] {
   const by = new Map<string, Edge[]>();
   for (const edge of edgesOf(object)) if (edge.other !== char) by.set(edge.other, [...(by.get(edge.other) ?? []), edge]);
-  const widening = [...by].filter(([, edges]) => edges.some(e => e.widens) && !edges.some(e => KEPT_APART.has(e.relation)))
+  const widening = [...by].filter(([, edges]) => widensAcross(edges))
     .map(([other, edges]) => ({ other, sources: new Set(edges.map(e => e.source)).size }))
     .sort((a, b) => b.sources - a.sources || byCodePoint(a.other, b.other)).slice(0, VARIANTS_SHOWN);
   return [char, ...widening.map(v => v.other)];
@@ -382,7 +390,7 @@ function relatedTo(object: CharacterObject | null, char: string) {
   }
   const attested = (entry: { relations: Json[] }) => new Set(entry.relations.map(r => r.source)).size;
   const ordered = [...byChar.values()].map(({ edges: pair, ...entry }) => ({ ...entry,
-    widens: pair.some(e => e.widens) && !pair.some(e => KEPT_APART.has(e.relation)), written: pair.some(e => e.written) }))
+    widens: widensAcross(pair), written: pair.some(e => e.written) }))
     .sort((a, b) => attested(b) - attested(a) || (a.char.codePointAt(0)! - b.char.codePointAt(0)!));
   return { shown: [...ordered.filter(e => e.widens).slice(0, VARIANTS_SHOWN), ...ordered.filter(e => !e.widens).slice(0, VARIANTS_SHOWN)], related: [...byChar.keys()] };
 }

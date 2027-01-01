@@ -121,6 +121,13 @@ def test_a_gallery_widens_to_exactly_the_cards_first_row():
     assert not {"U+4E7E", "U+5E79"} & set(characters.variant_code_points("U+5E72")), "干 keeps 乾 and 幹 apart"
 
 
+def test_an_undirected_simplification_yields_to_many_sources():
+    for a, b in ("解觧", "答荅", "國囯", "惡悪"):
+        assert refs.to_code_point(b) in characters.variant_code_points(refs.to_code_point(a)), f"{a}/{b}"
+    for a, b in ("泰太", "副付", "合盒", "豫予", "舞午", "果裹"):
+        assert refs.to_code_point(b) not in characters.variant_code_points(refs.to_code_point(a)), f"{a}/{b}"
+
+
 def test_the_local_corpus_side_widens_in_character_then_id_order(monkeypatch):
     answers = {"刻": [{"id": "b"}, {"id": "a"}], "𠚰": [{"id": "c"}]}
     monkeypatch.setattr(characters.corpus_source, "candidates",
