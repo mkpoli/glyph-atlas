@@ -1,6 +1,8 @@
 // A read-only look at the community chat for people who have not signed in. The rooms are world-readable,
 // so the inbox account reads their recent messages and the edge keeps the result for a minute; nothing here
 // writes, and no account is needed to see it (`apps/review/src/lib/community.js` names the same rooms).
+import { edgeCopy } from './edgeCopy';
+
 export const PREVIEW_ROOMS = [
   { alias: '#welcome:glyphatlas.org', name: '歡迎 · Welcome' },
   { alias: '#en:glyphatlas.org', name: 'English' },
@@ -179,6 +181,6 @@ export async function communityPreview(env: PreviewEnv, ctx: ExecutionContext, u
   const rooms = await preview(env);
   const age = rooms.length === 0 ? RETRY_AGE : MAX_AGE;
   const response = Response.json(rooms, { headers: { 'cache-control': `public, max-age=${age}` } });
-  ctx.waitUntil(caches.default.put(key, response.clone()));
+  ctx.waitUntil(caches.default.put(key, edgeCopy(response)));
   return response;
 }

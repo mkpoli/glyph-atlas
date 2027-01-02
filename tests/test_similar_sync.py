@@ -679,3 +679,12 @@ def test_crops_not_asked_for_in_time_keep_their_place(tmp_path, monkeypatch):
     monkeypatch.setattr(similar_sync.time, "time", lambda: now[0])
     similar_sync.embed_pending(store, out, checkpoint=tmp_path, work_root=work, deadline=50.0)
     assert set(_states(store).values()) == {("active", 1, 0)}
+
+
+def test_laps_add_up_by_step(monkeypatch):
+    clock = iter([0.0, 1.0, 3.5, 4.5])
+    monkeypatch.setattr(similar_sync.time, "perf_counter", lambda: next(clock))
+    laps = similar_sync._Laps()
+    for step in ("read", "embed", "read"):
+        laps.lap(step)
+    assert str(laps) == "read 2.0s, embed 2.5s"

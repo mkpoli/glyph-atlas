@@ -1,6 +1,7 @@
 // Live site history & growth metrics for the /timeline page.
 // Reads compact precomputed/small tables (site.collection, standings aggregates, imports,
 // submissions by day, roadmap_submissions count, and ACCOUNTS user signups) and edge-caches for 1 hour.
+import { edgeCopy } from './edgeCopy';
 
 export type GrowthPoint = {
   day: string;
@@ -187,6 +188,6 @@ export async function timelineRoute(env: Env, url: URL, ctx: ExecutionContext): 
   const response = Response.json(body, {
     headers: { 'cache-control': `public, max-age=${TTL}`, 'x-content-type-options': 'nosniff' },
   });
-  ctx.waitUntil(caches.default.put(key, response.clone()));
+  ctx.waitUntil(caches.default.put(key, edgeCopy(response)));
   return response;
 }

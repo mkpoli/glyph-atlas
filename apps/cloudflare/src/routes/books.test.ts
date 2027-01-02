@@ -1,3 +1,4 @@
+import { toBrowser } from '../edgeCopy';
 import { describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -590,7 +591,9 @@ describe('per-book index export', () => {
       const url = new URL('https://glyphatlas.org/atlas/books/codh-tensho%3ATE00039/export?format=json');
       const r1 = await booksRoute(countedEnv, url);
       expect(r1?.status).toBe(200);
-      expect(r1?.headers.get('cache-control')).toBe('public, max-age=3600');
+      // The site's adapter may not keep it under its bare address; the browser still gets its hour.
+      expect(r1?.headers.get('cache-control')).toBe('no-store');
+      expect(toBrowser(r1!).headers.get('cache-control')).toBe('public, max-age=3600');
       expect(d1Batches).toBe(1);
 
       // Ledger, submission, and undo writes must NOT bust the book export edge cache.

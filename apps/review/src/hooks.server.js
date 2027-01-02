@@ -97,7 +97,11 @@ function finalizeServerError(response, event) {
 export async function handle({ event, resolve }) {
   const { pathname, search } = event.url
   if (API.test(pathname)) return finalizeServerError(await api(event), event)
-  if (UNLOCALIZED.test(pathname)) return finalizeServerError(await resolve(event), event)
+  if (UNLOCALIZED.test(pathname)) {
+    // The adapter stores these files too; on the site the browser's own value travels with the copy.
+    const file = finalizeServerError(await resolve(event), event), toSite = globalThis.__GLYPH_ATLAS_API__?.toSite
+    return toSite ? toSite(file) : file
+  }
   const [, first, ...rest] = pathname.split('/')
   if (isLocale(first)) {
     event.locals.locale = first
@@ -111,13 +115,13 @@ export async function handle({ event, resolve }) {
       if (redirected) return new Response(null, { status: 301, headers: { location: localize(redirected, first) + search, 'cache-control': 'public, max-age=86400' } })
     }
     const bridge = globalThis.__GLYPH_ATLAS_API__
-    const htmlVersion = bridge?.publicationVersion ?? bridge?.catalogueVersion
+    const htmlVersion = bridge?.pageVersion
     const edgeCache = typeof caches !== 'undefined' && !env.ATLAS_REVIEW_API && !event.isDataRequest && !event.isSubRequest && event.platform?.env && event.platform?.ctx && htmlVersion && isCacheableHtmlRequest(event.request, strippedPath)
       ? caches.default
       : null
     let cacheKey = null
     if (edgeCache) {
-      const pubVersion = await htmlVersion(event.platform.env).catch(() => null)
+      const pubVersion = await htmlVersion(event.platform.env, strippedPath).catch(() => null)
       if (pubVersion) {
         cacheKey = htmlCacheKey(event.url, { theme, typeface, fontSource, buildVersion, pubVersion })
         const hit = await edgeCache.match(cacheKey).catch(() => null)

@@ -162,6 +162,13 @@ export const STYLE_GROUP_EXPR = 'CASE WHEN style BETWEEN 0 AND 1 THEN 0 WHEN sty
 const STYLE_GROUP_INDEX: Record<StyleGroup, number> = { cursive: 0, unassessed: 1, formal: 2 };
 const STYLE_INDEX_GROUP: readonly StyleGroup[] = ['cursive', 'unassessed', 'formal'];
 const STYLE_GROUP_INDICES = [0, 1, 2] as const;
+// Concrete `crops.style` codes per style group, used when `kind = 1` ranges read `crop_char(char, kind, style, shuffle, id, ...)`.
+export const STYLE_CODES_BY_GROUP: Record<number, readonly (number | null)[]> = {
+  0: [0, 1],
+  1: [2, 3],
+  2: [4, 5, 6, 7, 8, 9, 10, null],
+};
+const ALL_STYLE_CODES: readonly (number | null)[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, null];
 const FINE_STYLE_SET = new Set<string>(FINE_STYLE_NAMES);
 const STYLE_GROUP_OF_FINE: Record<FineStyle, StyleGroup> = {
   regular: 'formal', ming: 'formal', gothic: 'formal', clerical: 'formal', seal: 'formal',
@@ -619,21 +626,90 @@ const markSql = (table: 'suspects' | 'agreed', held: boolean | null) => held ===
 export function ranges(f: Filter, kind: 0 | 1, categories: number[], priorities: number[], tier = false, glyphs = false, doubt: Doubt | null = null): Range[] {
   const styleIndices = filterStyleIndices(f);
   if (f.chars !== null) {
+    const chars = [...f.chars].sort((a, b) => a - b);
+    const kinds = glyphs ? [0, 1] as const : [kind] as const;
+    const corpusStyleCodes = (indices: readonly number[] | null): readonly (number | null)[] =>
+      f.styleCodes?.length ? [...f.styleCodes].sort((a, b) => a - b)
+        : indices ? indices.flatMap(sg => STYLE_CODES_BY_GROUP[sg] ?? [])
+        : ALL_STYLE_CODES;
     if (styleIndices && !tier) {
       const rest = conditions(f, { chars: true, style: true });
-      return [...f.chars].sort((a, b) => a - b).flatMap(char => (glyphs ? [0, 1] : [kind]).flatMap(k => styleIndices.map(sg => ({
-        from: `crops INDEXED BY crop_deal_style WHERE char=? AND kind=? AND kind<2 AND (${STYLE_GROUP_EXPR})=?${rest.sql}${doubt
-          ? markSql('suspects', doubt.marked) + markSql('agreed', doubt.agreed) : ''}`,
-        values: [char, k, sg, ...rest.values,
-          ...(doubt ? [doubt.marked, doubt.agreed].filter(held => held !== null).map(() => doubt.texts.get(char) ?? '') : [])] }))));
+      const out: Range[] = [];
+      for (const char of chars) {
+        const doubtTail = doubt ? markSql('suspects', doubt.marked) + markSql('agreed', doubt.agreed) : '';
+        const doubtVals = doubt ? [doubt.marked, doubt.agreed].filter(held => held !== null).map(() => doubt.texts.get(char) ?? '') : [];
+        for (const k of kinds) {
+          if (k === 0) {
+            for (const sg of styleIndices) {
+              out.push({
+                from: `crops INDEXED BY crop_deal_style WHERE char=? AND char IS NOT NULL AND kind=0 AND kind<2 AND (${STYLE_GROUP_EXPR})=?${rest.sql}${doubtTail}`,
+                values: [char, sg, ...rest.values, ...doubtVals],
+              });
+            }
+          } else {
+            for (const code of corpusStyleCodes(styleIndices)) {
+              out.push(code === null
+                ? {
+                    from: `crops INDEXED BY crop_char WHERE char=? AND kind=1 AND kind<2 AND style IS NULL${rest.sql}${doubtTail}`,
+                    values: [char, ...rest.values, ...doubtVals],
+                  }
+                : {
+                    from: `crops INDEXED BY crop_char WHERE char=? AND kind=1 AND kind<2 AND style=?${rest.sql}${doubtTail}`,
+                    values: [char, code, ...rest.values, ...doubtVals],
+                  });
+            }
+          }
+        }
+      }
+      return out;
     }
     const rest = conditions(f, { chars: true });
     // Browsing a book by character deals its corpus glyphs of that character after its collected crops.
-    return [...f.chars].sort((a, b) => a - b).flatMap(char => (glyphs ? [0, 1] : [kind]).flatMap(k => priorities.map(priority => ({
-      from: `crops INDEXED BY crop_deal WHERE char=? AND kind=? AND kind<2 AND priority=?${rest.sql}${doubt
-        ? markSql('suspects', doubt.marked) + markSql('agreed', doubt.agreed) : ''}`,
-      values: [char, k, priority, ...rest.values,
-        ...(doubt ? [doubt.marked, doubt.agreed].filter(held => held !== null).map(() => doubt.texts.get(char) ?? '') : [])] }))));
+    const out: Range[] = [];
+    for (const char of chars) {
+      const doubtTail = doubt ? markSql('suspects', doubt.marked) + markSql('agreed', doubt.agreed) : '';
+      const doubtVals = doubt ? [doubt.marked, doubt.agreed].filter(held => held !== null).map(() => doubt.texts.get(char) ?? '') : [];
+      for (const k of kinds) {
+        if (k === 0) {
+          for (const priority of priorities) {
+            out.push({
+              from: `crops INDEXED BY crop_deal WHERE char=? AND char IS NOT NULL AND kind=0 AND kind<2 AND priority=?${rest.sql}${doubtTail}`,
+              values: [char, priority, ...rest.values, ...doubtVals],
+            });
+          }
+        } else {
+          const restNoStyle = conditions(f, { chars: true, style: true });
+          const bs = filterBooks(f);
+          if (bs !== null) {
+            const restNoBook = conditions(f, { chars: true, book: true });
+            const bookIds = [...bs].sort((a, b) => a - b);
+            for (const book of bookIds) {
+              for (const priority of priorities) {
+                out.push({
+                  from: `crops INDEXED BY crop_char_book WHERE char=? AND char IS NOT NULL AND kind=1 AND kind<2 AND book=? AND priority=?${restNoBook.sql}${doubtTail}`,
+                  values: [char, book, priority, ...restNoBook.values, ...doubtVals],
+                });
+              }
+            }
+          } else {
+            for (const code of corpusStyleCodes(styleIndices)) {
+              for (const priority of priorities) {
+                out.push(code === null
+                  ? {
+                      from: `crops INDEXED BY crop_char WHERE char=? AND kind=1 AND kind<2 AND style IS NULL AND priority=?${restNoStyle.sql}${doubtTail}`,
+                      values: [char, priority, ...restNoStyle.values, ...doubtVals],
+                    }
+                  : {
+                      from: `crops INDEXED BY crop_char WHERE char=? AND kind=1 AND kind<2 AND style=? AND priority=?${restNoStyle.sql}${doubtTail}`,
+                      values: [char, code, priority, ...restNoStyle.values, ...doubtVals],
+                    });
+              }
+            }
+          }
+        }
+      }
+    }
+    return out;
   }
   const only = tier ? { sql: ' AND priority=?', values: priorities } : { sql: '', values: [] };
   const bs = filterBooks(f);
