@@ -56,15 +56,58 @@ def _make_atlas_out(tmp_path: Path, pages: dict[int, tuple[int, list[dict]]],
     return out
 
 
+def _plain_shard(entries: dict[int, tuple[list[tuple[int, int]], list[tuple[int, int]]]], k: int) -> bytes:
+    """The shard format written out one neighbour at a time."""
+    offsets, payload = [], b""
+    for _, lists in sorted(entries.items()):
+        offsets.append(len(payload))
+        payload += bytes(len(found) for found in lists)
+        payload += b"".join(struct.pack("<Qh", *neighbour) for found in lists for neighbour in found)
+    offsets.append(len(payload))
+    return (struct.pack("<4sIHH", b"GAS1", len(entries), k, 0) + struct.pack(f"<{len(entries)}Q", *sorted(entries))
+            + struct.pack(f"<{len(offsets)}I", *offsets) + payload)
+
+
+def test_encode_bin_shard_writes_the_format_neighbour_by_neighbour():
+    rng = np.random.default_rng(7)
+    crops = rng.choice(1 << 40, 60, replace=False).astype(np.int64) + 1
+    crops[0] = (1 << 52) + 42
+    lists = []
+    for _ in range(2):
+        ids = rng.integers(1, 1 << 53, (60, 6), dtype=np.uint64)
+        scores = rng.integers(-1000, 1001, (60, 6), dtype=np.int16)
+        ids[rng.random((60, 6)) < 0.2] = 0
+        scores[rng.random((60, 6)) < 0.2] = similar_sync.EMPTY_SCORE
+        ids[:3] = 0
+        lists.append((ids, scores))
+    for k in (4, 6):
+        entries = {
+            int(crop): tuple(
+                [(int(i), int(s)) for i, s in zip(ids[row, :k], scores[row, :k], strict=True)
+                 if i and s > similar_sync.EMPTY_SCORE]
+                for ids, scores in lists
+            )
+            for row, crop in enumerate(crops)
+        }
+        assert similar_sync.encode_bin_shard(crops, *lists, k=k) == _plain_shard(entries, k)
+
+
+def test_encode_bin_shard_refuses_a_list_longer_than_a_byte_can_count():
+    lists = np.arange(1, 257, dtype=np.uint64)[None], np.full((1, 256), 500, dtype=np.int16)
+    with pytest.raises(ValueError, match="longer than the format"):
+        similar_sync.encode_bin_shard(np.array([1]), lists, lists, k=256)
+    shard = similar_sync.encode_bin_shard(np.array([1]), lists, lists, k=255)
+    assert shard[28:30] == b"\xff\xff"  # after the header, one crop id and two offsets
+
+
 def test_encode_bin_shard_is_deterministic_and_preserves_53bit_ids():
     big_id = (1 << 52) + 42
     cid1 = (1 << 24) | 1
-    entries = {
-        big_id: ([(cid1, 0.9124)], []),
-        cid1: ([(big_id, 0.9124)], [(big_id, 0.500)]),
-    }
-    raw1 = similar_sync.encode_bin_shard(entries, k=20)
-    raw2 = similar_sync.encode_bin_shard(dict(reversed(list(entries.items()))), k=20)
+    crops = np.array([big_id, cid1])
+    similar = np.array([[cid1], [big_id]], dtype=np.uint64), np.array([[912], [912]], dtype=np.int16)
+    differently = np.array([[0], [big_id]], dtype=np.uint64), np.array([[similar_sync.EMPTY_SCORE], [500]], dtype=np.int16)
+    raw1 = similar_sync.encode_bin_shard(crops, similar, differently, k=20)
+    raw2 = similar_sync.encode_bin_shard(crops[::-1], *((i[::-1], s[::-1]) for i, s in (similar, differently)), k=20)
     assert raw1 == raw2
     assert similar_sync.compress_deterministic(raw1) == similar_sync.compress_deterministic(raw2)
 
