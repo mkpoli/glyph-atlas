@@ -28,6 +28,12 @@ def read(key):
     return json.loads(gzip.decompress(raw))
 
 
+def require_store(remote, bucket):
+    target = f"{remote}:{bucket}/v3"
+    if unlisted.LISTS != target:
+        raise SystemExit(f"page list store {unlisted.LISTS} differs from upload destination {target}")
+
+
 def check_key(book):
     if not book or "/" in book or "\\" in book or book in (".", ".."):
         raise ValueError(f"invalid book key {book!r}")

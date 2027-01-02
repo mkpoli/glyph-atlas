@@ -124,3 +124,13 @@ def test_upload_without_persistent_list_keeps_the_publication_pending(layout, mo
         run(publish, monkeypatch, path)
     with sqlite3.connect(root / "out/mirror.sqlite") as db:
         assert db.execute("SELECT 1 FROM pending").fetchone()
+
+
+def test_bucket_mismatch_stops_before_any_send(layout, monkeypatch):  # noqa: F811
+    root, publish, remote = layout
+    path = pack(root)
+    monkeypatch.setattr(page_lists.unlisted, "LISTS", "r2:other/v3")
+    monkeypatch.setattr(page_lists, "read", lambda key: {SCAN: BOOK} if "/map/" in key else book())
+    with pytest.raises(SystemExit, match="page list store"):
+        run(publish, monkeypatch, path)
+    assert not remote.packs and not remote.uploaded

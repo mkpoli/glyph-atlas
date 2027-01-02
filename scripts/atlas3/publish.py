@@ -1816,6 +1816,8 @@ def leftover(migrated=True):
 def deliver(m, run, *, no_runs=False):
     """Finish a publish whose ids are allocated. Every step can run again: bundles to R2, then each
     part to D1, then the same part to the local copy, in order; then the guarded rows are read back."""
+    if (run / "page-cuts.json").exists():
+        page_lists.require_store(R2_REMOTE, BUCKET)
     skip_runs = no_runs or (run / "no-runs").exists()
     # Image places first, so no crop is listed before its image can be served. The local shards change
     # only here, in a run recorded as pending, so a run that stopped before leaves none for the next.
@@ -3364,6 +3366,8 @@ def main():
     m.atlas.rollback()
     m.runs.rollback()
     try:
+        if page_records and m.allocated:
+            page_lists.require_store(R2_REMOTE, BUCKET)
         page_lists.prepare(run, m.ids, m.allocated, page_records,
                            lambda pid: page_facts[pid] if pid in page_facts else published_facts(pid))
     except SystemExit:

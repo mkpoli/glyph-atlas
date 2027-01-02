@@ -460,3 +460,39 @@ def test_prepare_first_book_preserves_live_index_and_refuses_conflicts(tmp_path,
     with pytest.raises(ValueError, match="another book"):
         corpus_pages_mod.prepare_book(out, key, upload)
     assert not sent
+
+
+def test_first_send_before_publisher_initializes_the_mirror(tmp_path, monkeypatch, corpus_pages_mod):
+    import sys
+
+    _, mirror = _make_atlas_and_mirror(tmp_path, [], {})
+    monkeypatch.setattr(corpus_pages_mod, "OUT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["corpus_pages.py", "--send"])
+    sent = []
+    monkeypatch.setattr(corpus_pages_mod, "upload_dir", lambda folder, prefix: sent.append(folder))
+    monkeypatch.setattr(corpus_pages_mod, "build", lambda *args, **kw: dict.fromkeys(
+        ["books", "pages", "units", "hosted_photos", "packed_photos"], 0))
+    corpus_pages_mod.main()
+    assert sent == [tmp_path / "corpus-pages"]
+    with sqlite3.connect(mirror) as db:
+        db.execute("CREATE TABLE pending(run TEXT)")
+        db.execute("INSERT INTO pending VALUES('waiting')")
+    with pytest.raises(SystemExit):
+        corpus_pages_mod.main()
+    assert len(sent) == 1
+
+
+def test_new_book_send_refuses_a_different_upload_bucket(tmp_path, monkeypatch, corpus_pages_mod):
+    import sys
+
+    import page_lists
+
+    _make_atlas_and_mirror(tmp_path, [], {})
+    monkeypatch.setattr(page_lists.unlisted, "LISTS", "r2:other/v3")
+    monkeypatch.setattr(corpus_pages_mod, "OUT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["corpus_pages.py", "--new-book", "codh:b", "--send"])
+    monkeypatch.setattr(corpus_pages_mod, "build", lambda *args, **kw: dict.fromkeys(
+        ["books", "pages", "units", "hosted_photos", "packed_photos"], 0))
+    monkeypatch.setattr(corpus_pages_mod, "prepare_book", lambda *args: pytest.fail("wrong store"))
+    with pytest.raises(SystemExit, match="page list store"):
+        corpus_pages_mod.main()

@@ -634,7 +634,8 @@ def main() -> None:
         lock = open(OUT / "mirror.lock", "a")  # noqa: SIM115 -- held through the final upload
         fcntl.flock(lock, fcntl.LOCK_EX)
         with sqlite3.connect(f"file:{OUT / 'mirror.sqlite'}?mode=ro", uri=True) as mirror:
-            if mirror.execute("SELECT 1 FROM pending LIMIT 1").fetchone():
+            pending = mirror.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pending'").fetchone()
+            if pending and mirror.execute("SELECT 1 FROM pending LIMIT 1").fetchone():
                 ap.error("finish the pending publication before replacing page lists")
     stats = build(
         CORPUS_ROOT,
@@ -653,11 +654,14 @@ def main() -> None:
     if args.send:
         print(f"uploading to {R2_REMOTE}:{BUCKET}/{R2_PREFIX}/ ...", flush=True)
         if args.new_book:
-            from publish import upload
+            import page_lists
+            import publish
+
+            page_lists.require_store(publish.R2_REMOTE, publish.BUCKET)
 
             if stats["packed_photos"]:
                 ap.error("upload the page photo packs and publish their keys with media_map.py before sending the page list")
-            prepare_book(out_dir, args.new_book, upload)
+            prepare_book(out_dir, args.new_book, publish.upload)
         else:
             upload_dir(out_dir, "")
         print("upload complete", flush=True)
