@@ -7,6 +7,7 @@
   // it. Where the site holds a drawing of the whole sequence, that drawing is shown, badged as final.
   // A sequence too large to draw, or one the composer cannot draw, shows placeholders and says so.
   // The part pointed at in the editor is drawn in the accent colour, told from where the layout puts it.
+  // While a form is pointed at, `caption` writes out the description it would make in place of the badge.
   // The preview only shows: a sequence with an empty slot is never saved (`IdsComposer`).
   import { fade } from 'svelte/transition'
   import { composerDrawer } from '../lib/composer/config.js'
@@ -17,7 +18,7 @@
   import { roughLayout } from '../lib/composer/rough.js'
   import { OP_NAMES, leaves, loadDrawing, within, EMPTY } from '../lib/ids.js'
   import { t } from '../lib/i18n.svelte.js'
-  let { tree, sequence = '', chosen = null, hovered = null } = $props()
+  let { tree, sequence = '', chosen = null, hovered = null, caption = null } = $props()
 
   const id = `ids-cut-${Math.random().toString(36).slice(2, 8)}`
   const parts = $derived(leaves(tree ?? null))
@@ -80,12 +81,17 @@
   // The operators named in words: their characters are too new for most fonts to show.
   const named = $derived(said.params.ops ? { ops: said.params.ops.split(' ').map(op => t(`form.ids.op.${OP_NAMES[op]}`)).join(' · ') } : {})
   const note = $derived(t(NOTES[said.label] ?? `form.ids.preview.${said.label}`, named))
+  // While a form is pointed at, the note under the preview keeps the room it had, so nothing moves under the pointer.
+  let held = $state('')
+  $effect(() => { if (!caption && step !== 'loading') held = noted ? note : '' })
   // The placeholders shown in place of a drawing: where the layout puts each part, else even shares. A part
   // drawn from several characters (`parts.js`) gives the layout more leaves than the tree, which keeps even shares.
   const boxes = $derived(sketched?.text === sequence && sketched.leaves.length === parts.length && !capped ? sketched.leaves : even)
   // Whether the part at a leaf lies in the part being edited, or in the part pointed at.
   const inChosen = index => Boolean(chosen && parts[index] && within(parts[index].path, chosen))
   const inHovered = index => Boolean(hovered && parts[index] && within(parts[index].path, hovered))
+  // The drawing on screen is of the text before this one until the next is drawn.
+  const behind = $derived(Boolean(shown) && shown.text !== sequence)
   // The ink of each leaf, told from where the layout puts it, and that of the part pointed at.
   const ink = $derived(hovered && [shown, sketched, composed].every(made => made?.text === sequence) && sketched.paths.length === sketched.leaves.length
     && (!shown.url || shown.d) ? inkByLeaf(composed.parts, sketched.leaves, shown.d ?? null) : null)
@@ -108,7 +114,7 @@
   <div class="frame">
     {#if shown}
       {#key shown.key}
-        <div class="layer" transition:fade={{ duration: 180 }}>
+        <div class="layer" class:behind transition:fade={{ duration: 180 }}>
           {#if shown.url}
             <span class="final" style:--drawing={`url("${shown.url}")`}></span>
           {:else}
@@ -149,20 +155,29 @@
 <figure class="ids-preview" data-step={step} data-label={said.label} aria-label={t('form.ids.preview.drawing', { sequence })}>
   <div class="ids-preview-large">{@render picture('large')}</div>
   <div class="ids-preview-meta">
-    <div class="ids-preview-small">{@render picture('small')}</div>
-    <span class="ids-preview-badge" title={note}>{t(`form.ids.preview.${said.label}`)}</span>
+    {#if caption}<span class="ids-preview-trial" lang="ja">{@render caption(sequence)}{#if noted}<span class="ids-preview-badge">{t(`form.ids.preview.${said.label}`)}</span>{/if}</span>
+    {:else}
+      <div class="ids-preview-small">{@render picture('small')}</div>
+      <span class="ids-preview-badge" title={note}>{t(`form.ids.preview.${said.label}`)}</span>
+    {/if}
   </div>
-  {#if noted}<p class="ids-preview-note">{note}</p>{/if}
+  {#if caption || step === 'loading' ? held : noted}<p class="ids-preview-note" class:under={caption || step === 'loading'}>{caption || step === 'loading' ? held : note}</p>{/if}
 </figure>
 
 <style>
   .ids-preview{margin:0;display:flex;flex-direction:column;align-items:center;gap:6px;width:120px;flex:none}
   .ids-preview-large{position:relative;width:120px;height:120px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);overflow:hidden}
-  .ids-preview-meta{display:flex;align-items:center;justify-content:center;gap:8px;min-height:22px}
+  .ids-preview-meta{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;min-height:22px}
+  .ids-preview-meta:has(.ids-preview-trial){align-self:stretch}
+  /* A long description wraps over what lies below, so nothing moves under the pointer. */
+  .ids-preview-trial{position:absolute;inset:0 0 auto;z-index:1;pointer-events:none;border-radius:6px;background:var(--surface);font-size:15px;line-height:22px;text-align:center;overflow-wrap:anywhere}
+  .ids-preview-trial .ids-preview-badge{display:block;width:fit-content;margin:2px auto}
+  .ids-preview-note.under{visibility:hidden}
   .ids-preview-small{width:20px;height:20px;color:var(--ink)}
   .frame{position:relative;width:100%;height:100%}
   .layer{position:absolute;inset:0}
   .ids-preview-large .layer{inset:6px}
+  .behind{opacity:.2;transition:opacity .12s .15s}
   .layer :is(svg,.final){display:block;width:100%;height:100%}
   .final{background:currentColor;-webkit-mask:var(--drawing) center/100% 100% no-repeat;mask:var(--drawing) center/100% 100% no-repeat}
   @media (forced-colors: active){.final{forced-color-adjust:none;background:CanvasText}.ink{fill:CanvasText}}

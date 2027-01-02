@@ -137,21 +137,22 @@
     if (part == null) return []
     const place = path ? placeAt(tree, path) : null
     const families = variationFamiliesOfPart(part, { place })
-    const group = (family, trail, current, pick) => ({ key: family.id, family, trail, current, pick })
-    const groups = families.map(family => group(family, [], text(part), id => applyFamily(family, id, path)))
+    // `would` is what a form makes of the whole description (`settled`), null where it changes nothing.
+    const group = (family, trail, current, would) => ({ key: family.id, family, trail, current, would, pick: id => pickForm(would, id) })
+    const groups = families.map(family => group(family, [], text(part), id => withFamily(family, id, path)))
     if (!path) return groups
     const syncBase = syncBaseFor(part, path)
     if (syncBase) {
       const bigFamilies = variationFamiliesOfPart(syncBase, { place })
       const bigOwn = withCombinedForm(ownForms(syncBase, bigFamilies, path), text(part))
-      if (bigOwn) groups.unshift(group(bigOwn, [], text(part), form => applyOwn(form, path)))
+      if (bigOwn) groups.unshift(group(bigOwn, [], text(part), form => withOwn(form, path)))
     } else {
       const own = ownForms(part, families, path)
-      if (own) groups.unshift(group(own, [], text(part), form => applyOwn(form, path)))
+      if (own) groups.unshift(group(own, [], text(part), form => withOwn(form, path)))
     }
     for (const item of nestedFamilies(part, describe, componentFamilies)) {
       for (const family of item.families) {
-        groups.push({ ...group(family, item.trail, item.text, id => applyInside(item, family, id, path)), key: [...item.path, family.id].join('.') })
+        groups.push({ ...group(family, item.trail, item.text, id => withInside(item, family, id, path)), key: [...item.path, family.id].join('.') })
       }
     }
     return groups
@@ -221,6 +222,7 @@
   }
   function reset(text) {
     draftRev += 1
+    noTrial()
     draft = text; chosen = null; lone = false; piece = ''; synced = {}
     tree = parse(text, { open: true }).tree ?? null
   }
@@ -259,6 +261,7 @@
   }
   function commit(next, select, { draft: nextDraft, synced: nextSynced = synced } = {}) {
     draftRev += 1
+    noTrial()
     tree = next; chosen = select; synced = nextSynced ?? {}; lone = false; note = ''
     if (nextDraft !== undefined) draft = nextDraft
     else if (!typing) draft = write(next)
@@ -298,6 +301,7 @@
       const offset = [...written].slice(0, at).join('').length
       field.setSelectionRange(offset, offset)
     }
+    noTrial()
     if (written === draft) return
     const found = parse(written, { open: true })
     if (found.problem) {
@@ -422,39 +426,54 @@
     const own = typeof part === 'string' ? ownForms(part, families) : null
     return own ? [own, ...families] : families
   }
-  function applyInside(item, family, formId, path) {
-    if (disabled || draftBlocked() || family.own && item.text === formId) return
+  function withInside(item, family, formId, path) {
+    if (family.own && item.text === formId) return null
     const form = family.own ? readForm(formId) : chooseVariation(item.part, family, formId)
     const part = partAt(tree, path)
     const next = form === null ? null : replaceNested(part, item.path, form, describe)
-    if (next === null) return
-    settle(next, path, syncBaseFor(part, path) ?? (typeof part === 'string' ? part : null))
+    return next === null ? null : settled(next, path, syncBaseFor(part, path) ?? (typeof part === 'string' ? part : null))
   }
   /**
-   * Puts `next` at `path`. Where it changes the inside of a composite part, `base` or the nearest one around it
-   * that an earlier pick took apart, the result is written as the form of that part it equals, or kept as a
-   * combination of its own beside those forms.
+   * The description with `next` at `path`: `{ tree, select, synced }`. Where it changes the inside of a composite
+   * part, `base` or the nearest one around it that an earlier pick took apart, the result is written as the form of
+   * that part it equals, or kept as a combination of its own beside those forms.
    */
-  function settle(next, path, base = null, from = synced) {
+  function settled(next, path, base = null, from = synced) {
     let at = path, part = next
     for (let n = path.length - 1; !base && n >= 0; n--) {
       base = syncBaseFor(partAt(tree, path.slice(0, n)), path.slice(0, n))
       if (base) { at = path.slice(0, n); part = partAt(replaceAt(tree, path, next), at) }
     }
-    if (!base) { change(replaceAt(tree, path, next), path, { synced: from }); return }
+    if (!base) return { tree: replaceAt(tree, path, next), select: path, synced: from }
     const own = ownForms(base, variationFamiliesOfPart(base, { place: placeAt(tree, at) }), at)
     const landed = matchBigForm(part, [...own?.forms ?? [], { id: base, text: base }], describe)
-    change(replaceAt(tree, at, landed ? readForm(landed.text) : part), landed ? at : path,
-      { synced: withSync(at, landed ? null : { base: lookupChar(base) || base, written: write(part) }, from) })
+    return { tree: replaceAt(tree, at, landed ? readForm(landed.text) : part), select: landed ? at : path,
+      synced: withSync(at, landed ? null : { base: lookupChar(base) || base, written: write(part) }, from) }
   }
   /** A form's text as the part it writes. */
   function readForm(form) {
     const parsed = parse(normaliseParts(form), { open: true })
     return !parsed.problem && parsed.tree != null ? parsed.tree : form
   }
-  function applyOwn(form, path) {
-    if (disabled || draftBlocked() || text(partAt(tree, path)) === form) return
-    settle(readForm(form), path, null, withSync(path, null))
+  const withOwn = (form, path) => text(partAt(tree, path)) === form ? null : settled(readForm(form), path, null, withSync(path, null))
+  function pickForm(would, id) {
+    if (disabled || draftBlocked()) return
+    const next = would(id)
+    if (next) change(next.tree, next.select, { synced: next.synced })
+  }
+  // The description with the form pointed at, or reached from the keyboard, in place: drawn in the preview until
+  // the pointer leaves, and written nowhere. So for a part or a description offered in the chosen one's place.
+  // What the form under the pointer and the one the keyboard is on would do; asked again whenever a description
+  // they read arrives, so the drawing is always what a click would write.
+  let underPointer = $state.raw(null), underKeys = $state.raw(null)
+  const trial = $derived(disabled || dragging || typed.problem && draft ? null : (underPointer ?? underKeys)?.() ?? null)
+  const noTrial = () => { underPointer = null; underKeys = null }
+  // They were offered for the part chosen then.
+  $effect(() => { void chosen; untrack(noTrial) })
+  // A form is always left before the next one is entered, so leaving needs no check of whose trial it ends.
+  const tries = would => {
+    return { onpointerenter: event => { if (event.pointerType !== 'touch') underPointer = would }, onpointerleave: () => { underPointer = null },
+      onfocus: event => { if (event.currentTarget.matches(':focus-visible')) underKeys = would }, onblur: () => { underKeys = null } }
   }
   const pickedGroups = $derived(formGroups(activePart, chosen))
   // The components readers can add a form to: the chosen part, without a selector, then those inside it.
@@ -485,13 +504,12 @@
       import('han-compose/rate-drawing').then(module => { rateDrawing = module.rateDrawing }, () => {})
     }
   })
-  function applyFamily(family, formId, targetPath = chosen) {
-    if (disabled || draftBlocked()) return
+  function withFamily(family, formId, targetPath) {
     const path = targetPath ?? []
     const current = path.length ? partAt(tree, path) : tree
     const next = chooseVariation(current, family, formId)
-    if (next === null) return
-    if (targetPath) settle(next, path, syncBaseFor(current, path)); else change(replaceAt(tree, path, next), targetPath)
+    if (next === null) return null
+    return targetPath ? settled(next, path, syncBaseFor(current, path)) : { tree: replaceAt(tree, path, next), select: targetPath, synced }
   }
   const grassLabel = id => id === 'connected' ? t('form.ids.grass.connected') : id === 'split' ? t('form.ids.grass.split') : t('form.ids.grass.inward')
   const familyLabel = family => family.occurrence?.kind === 'grass' ? `${t('form.ids.grass.head')} · UCV ${family.ucv}` : family.label ?? family.subjects?.[0] ?? ''
@@ -538,6 +556,7 @@
     const W = Math.max(cols * 42 + 16, 180), H = Math.min(12 + counts.reduce((height, n) => height + 24 + Math.ceil(n / 6) * 54, 0), 420)
     const x = Math.max(8, Math.min(r.right - W, innerWidth - W - 8))
     const y = r.bottom + 4 + H > innerHeight - 8 ? Math.max(8, r.top - H - 4) : r.bottom + 4
+    noTrial()
     variantMenu = { path, x, y }
     choose(path, { toggle: false })
     await tick()
@@ -551,7 +570,7 @@
   function closeVariants({ refocus = true } = {}) {
     const path = variantMenu?.path ?? null
     if (variantMenuEl?.matches(':popover-open')) variantMenuEl.hidePopover()
-    variantMenu = null
+    variantMenu = null; noTrial()
     // The form picked may have replaced the part's own button, so the focus waits for the new one.
     if (refocus && path) tick().then(() => {
       const key = CSS.escape(pathKey(path))
@@ -1038,11 +1057,11 @@
             data-variant-form={form.id} data-combined={form.combined ? 'true' : undefined} {...family.own && !trail.length ? dragAs(form.text) : {}}
             aria-pressed={isFamilyFormActive(family, form, current)} title={spelling} aria-label={spelling}
             {@attach family.own && isFigure(form.text) ? idsCard('', { char: form.text, meta: form.mj ?? '' }) : idsCard('')}
-            onclick={() => pick(form.id)}>{@render formFace(family, form)}</button>
+            {...tries(() => group.would(form.id)?.tree ?? null)} onclick={() => pick(form.id)}>{@render formFace(family, form)}</button>
         {/each}
         {#if resetGlyph}
           <button class="ids-rate-option" type="button" {disabled} aria-label={t('form.ids.clear')} title={resetGlyph}
-            onclick={() => pick(null)}><span class="ids-family-glyph" lang="ja">{resetGlyph}</span></button>
+            {...tries(() => group.would(null)?.tree ?? null)} onclick={() => pick(null)}><span class="ids-family-glyph" lang="ja">{resetGlyph}</span></button>
         {/if}
       </div>
     </fieldset>
@@ -1071,7 +1090,7 @@
         {#each startVariants as shape (shape.text)}
           <button type="button" class="ids-shape" class:active={whole === shape.text} aria-pressed={whole === shape.text} {disabled}
             title={shape.regions ? t('form.ids.from.regions', { regions: regionNames(shape.regions, base()) }) : shape.text}
-            onclick={() => { if (whole !== shape.text || chosen !== null) change(shape.tree, null) }}>
+            {...tries(() => whole === shape.text ? null : shape.tree)} onclick={() => { if (whole !== shape.text || chosen !== null) change(shape.tree, null) }}>
             <span class="ids-shape-text" lang="ja">{@render sequenceInline(shape.text)}</span>{#if shape.regions}<span class="ids-shape-regions">{shape.regions}</span>{/if}
           </button>
         {/each}
@@ -1104,7 +1123,7 @@
       <div class="ids-tree-root">{@render box(tree, [], null)}</div>
       {#if ghost}<div class="ids-touch-ghost" aria-hidden="true" style:left="{ghost.x}px" style:top="{ghost.y}px">{ghost.text}</div>{/if}
     </div>
-    <IdsPreview {tree} sequence={whole} {chosen} hovered={pointed} />
+    <IdsPreview tree={trial ?? tree} sequence={trial ? write(trial) : whole} {chosen} hovered={trial ? null : pointed} caption={trial ? sequenceInline : null} />
   </div>
   <!-- svelte-ignore a11y_interactive_supports_focus -->
   <div class="ids-forms-menu" popover="auto" role="menu" tabindex="-1" bind:this={variantMenuEl}
@@ -1112,7 +1131,7 @@
     style:position-anchor={variantMenu ? `--ids-forms-${uid.replace(/[^a-zA-Z0-9_-]/g, '_')}` : undefined}
     style:--menu-x={variantMenu ? `${variantMenu.x}px` : undefined}
     style:--menu-y={variantMenu ? `${variantMenu.y}px` : undefined}
-    ontoggle={event => { if (event.newState === 'closed' && variantMenu) variantMenu = null }}
+    ontoggle={event => { if (event.newState === 'closed' && variantMenu) { variantMenu = null; noTrial() } }}
     onkeydown={variantMenuKey}>
     {#each variantGroups as group (group.key)}
       {@const { family, trail, current } = group}
@@ -1124,11 +1143,11 @@
           <button type="button" role="menuitemradio" class="ids-forms-item" class:combined={form.combined} data-form={form.text} data-combined={form.combined ? 'true' : undefined}
             aria-checked={isFamilyFormActive(family, form, current)} title={spelling} aria-label={spelling}
             {@attach family.own && isFigure(form.text) ? idsCard('', { char: form.text, meta: form.mj ?? '' }) : idsCard('')}
-            onclick={() => pickVariant(group, form.id)}>{@render formFace(family, form)}</button>
+            {...tries(() => group.would(form.id)?.tree ?? null)} onclick={() => pickVariant(group, form.id)}>{@render formFace(family, form)}</button>
         {/each}
         {#if resetGlyph}
           <button type="button" role="menuitemradio" class="ids-forms-item" aria-checked="false" aria-label={t('form.ids.clear')} title={resetGlyph}
-            onclick={() => pickVariant(group, null)}><span class="ids-family-glyph" lang="ja">{resetGlyph}</span></button>
+            {...tries(() => group.would(null)?.tree ?? null)} onclick={() => pickVariant(group, null)}><span class="ids-family-glyph" lang="ja">{resetGlyph}</span></button>
         {/if}
       </div>
     {/each}
@@ -1188,10 +1207,12 @@
       <span class="ids-title">{@render named('form.ids.swaps', picked)}</span>
       <div class="ids-options">
         {#each otherSwaps as item (item.char)}
-          <button type="button" class="ids-swap" {disabled} {...dragAs(item.char)} title={`${picked} → ${item.char} · ${item.count}`} onclick={() => swap(item)}>{#if isPart(item.char) || isTianComponent(item.char) || isDescription(item.char)}<ScriptText text={item.char} script="han" titled={false} />{:else}{item.char}{/if}</button>
+          <button type="button" class="ids-swap" {disabled} {...dragAs(item.char)} title={`${picked} → ${item.char} · ${item.count}`}
+            {...tries(() => { const value = normaliseParts(item.char); return chosen && replaceAt(tree, chosen, parse(value).tree ?? value) })} onclick={() => swap(item)}>{#if isPart(item.char) || isTianComponent(item.char) || isDescription(item.char)}<ScriptText text={item.char} script="han" titled={false} />{:else}{item.char}{/if}</button>
         {/each}
         {#each splits as sequence (sequence)}
-          <button type="button" class="ids-swap ids-split" {disabled} {...dragAs(sequence)} title={t('form.ids.split', { part: picked })} onclick={() => split(sequence)}>{@render sequenceInline(sequence)}</button>
+          <button type="button" class="ids-swap ids-split" {disabled} {...dragAs(sequence)} title={t('form.ids.split', { part: picked })}
+            {...tries(() => { const found = parse(normaliseParts(sequence), { open: true }); return found.problem || !chosen ? null : replaceAt(tree, chosen, found.tree) })} onclick={() => split(sequence)}>{@render sequenceInline(sequence)}</button>
         {/each}
       </div>
     </div>
