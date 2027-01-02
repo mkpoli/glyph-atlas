@@ -2053,9 +2053,15 @@ def test_a_run_spells_its_descriptions_as_its_crops_are_filed(layout):
     _, publish, _ = layout
     mirror = publish.Mirror()
     assert mirror.filed_run("あ⿱日⿰月月い") == "あ⿱日朋い"
-    assert mirror.filed_run("⿱{88}龴日") == mirror.filed("⿱{88}龴") + "日" == "⿱&X-00087;龴日"
-    assert mirror.filed_run("あい") == "あい"
-    assert mirror.filed_run("あ⿱日") == "あ⿱日"
+    descriptions = ("⿱日⿰月月", "⿱{88}龴", "⿰&GW-u5929-g;木", "⿱雨⿱田八", "{88}")
+    for keep in (False, True):
+        mirror.keep_spellings, mirror.files = keep, {}
+        for text in descriptions:
+            assert mirror.filed_run(f"あ{text}日{text}") == f"あ{mirror.filed(text)}日{mirror.filed(text)}"
+        # What is no description stays as it is written.
+        for text in ("", "あい", "か゚⿱日", "⿿[90]日い", "木\U000e0100日", "{x}日"):
+            assert mirror.filed_run(text) == text
+    assert mirror.filed_run("⿱{88}龴日") == "⿱{88}龴日"
 
 
 def test_a_corpus_republish_keeps_a_followed_character_and_moves_its_base(layout, monkeypatch, tmp_path):

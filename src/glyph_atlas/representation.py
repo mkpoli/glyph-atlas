@@ -91,6 +91,11 @@ def _arity(char: str) -> int:
     return 2 if char in BINARY else 3 if char in TERNARY else 1 if char in UNARY else 0
 
 
+def arity(char: str) -> int:
+    """How many descriptions `char` takes, 0 for anything that is no operator."""
+    return _arity(char)
+
+
 def _length(value: str) -> int:
     """How long `value` is, in code points, with each part no code point names counted as one."""
     return len(PART.sub("？", value))

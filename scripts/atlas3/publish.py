@@ -137,7 +137,7 @@ from run_answers import RUN_TEXT, Answers, pending, uploaded
 from static_runs import graphemes_of
 
 from glyph_atlas import registry
-from glyph_atlas.custom_parts import normalise_tokens
+from glyph_atlas.custom_parts import TOKEN
 from glyph_atlas.field_locks import (
     STAGE_RUN_COLUMNS,
     Field,
@@ -149,7 +149,7 @@ from glyph_atlas.field_locks import (
     run_id_subquery,
     stamp_upsert_sql,
 )
-from glyph_atlas.representation import one_spelling, written
+from glyph_atlas.representation import arity, one_spelling
 
 ROOT = Path(__file__).resolve().parents[2]
 # Copies of the live tables and the build output live outside the repository.
@@ -202,6 +202,8 @@ def merged_cuts(*lists):
 
 # What only a description by parts holds: an operator, or a part no code point names.
 DESCRIBED = re.compile("[\u2ff0-\u2fff\u31ef&{#]")
+# One part, operator or character, with the variation selectors after it.
+RUN_UNIT = re.compile(f"(?:(?:{TOKEN.pattern})|.)[\ufe00-\ufe0f\U000e0100-\U000e01ef]*", re.DOTALL)
 RUN_KEY = ("size", "graphemes", "hand", "shuffle", "first")
 # D1 takes an imported file whole; parts stay under the size the publication scripts use.
 PART_BYTES = 40 * 1024 ** 2
@@ -1158,13 +1160,18 @@ class Mirror:
         return self.held
 
     def filed_run(self, graphemes):
-        """A run's graphemes with each description as `filed` gives it."""
+        """A run's graphemes with each description as `filed` gives it. The run is split as it is
+        written, so each description is looked up in the spelling its crop's label has."""
         if not DESCRIBED.search(graphemes):
             return graphemes
-        named = normalise_tokens(graphemes)
-        if "".join(parts := written(named)) != named:
-            return graphemes
-        return "".join(map(self.filed, parts))
+        units, parts = RUN_UNIT.findall(graphemes), []
+        while units:
+            part, open_ = "", 1
+            while open_ and units:
+                unit = units.pop(0)
+                part, open_ = part + unit, open_ - 1 + arity(unit[0])
+            parts.append(self.filed(part) if DESCRIBED.search(part) else part)
+        return "".join(parts)
 
     def grapheme(self, text):
         text = self.filed(text)
