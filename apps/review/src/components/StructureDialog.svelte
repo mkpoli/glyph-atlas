@@ -369,6 +369,7 @@
       return
     }
     if (!me || busy) return
+    if (event.defaultPrevented || event.target?.closest?.('.ids-composer')) return
     const tag = event.target?.tagName
     if (tag === 'INPUT' || tag === 'TEXTAREA') return
     const mod = event.metaKey || event.ctrlKey

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { claimedGrapheme, dedupeGraphemeItems, dedupeGraphemeSuggestions, defaultFormForGraphemeClaim, graphemeSuggestions, readAs, withGraphemeClaim } from '../src/lib/identity.js'
+import { claimedGrapheme, dedupeGraphemeItems, dedupeGraphemeSuggestions, defaultFormForGraphemeClaim, graphemeSelection, graphemeSuggestions, readAs, withGraphemeClaim } from '../src/lib/identity.js'
 import { knownGraphemeHead } from '../../cloudflare/src/graphemeLabel.ts'
 
 const AFTER = 'U+5F8C', QUEEN = 'U+540E'
@@ -58,6 +58,7 @@ describe('a crop\'s grapheme claim', () => {
     expect(defaultFormForGraphemeClaim('前後', claim, '石')).toBe('後')
     expect(defaultFormForGraphemeClaim('後\u{E0100}', claim, '石')).toBe('後\u{E0100}')
     expect(defaultFormForGraphemeClaim('石', claim, '石')).toBeNull()
+    expect(defaultFormForGraphemeClaim('⿰礻密', { grapheme: 'U+7955', char: '祕' }, '石')).toBe('⿰礻密')
     expect(defaultFormForGraphemeClaim('後', claim, '後')).toBeNull()
     expect(defaultFormForGraphemeClaim('後', null, '石')).toBeNull()
   })
@@ -97,5 +98,38 @@ describe('a crop\'s grapheme claim', () => {
       { char: '縂', code_point: 'U+7E02', grapheme: { code_point: 'U+7DCF', char: '総', character_count: 17 } },
     ]
     expect(dedupeGraphemeItems(items).map(item => item.char)).toEqual(['総', '認'])
+  })
+
+  it('highlights the signed-in reviewer\'s own pick on disputed grapheme claims', () => {
+    const BANG = 'U+5E47', BEN = 'U+755A', ME = '77817473-3b96-4101-acd7-c40263b902bb'
+    const disputed = {
+      status: 'disputed',
+      values: [
+        { grapheme: BANG, char: '幇', by: ['dict-gloss'] },
+        { grapheme: BEN, char: '畚', by: [ME] },
+      ],
+      by: ['dict-gloss', ME],
+    }
+    // Reviewer who picked 畚 sees 畚 as active (not 幇).
+    expect(graphemeSelection(disputed, BANG, ME)).toEqual({ current: BEN, unknownCurrent: false })
+    // Supports multiple owned actor keys as an iterable.
+    expect(graphemeSelection(disputed, BANG, ['other-alias', ME])).toEqual({ current: BEN, unknownCurrent: false })
+    // Uninvolved viewer or signed-out visitor sees neither competing chip highlighted as settled.
+    expect(graphemeSelection(disputed, BANG, 'other-user')).toEqual({ current: null, unknownCurrent: false })
+    expect(graphemeSelection(disputed, BANG, null)).toEqual({ current: null, unknownCurrent: false })
+    // Reviewer who picked unresolved in a dispute sees ？ as active.
+    const disputedUnknown = {
+      status: 'disputed',
+      values: [
+        { grapheme: BANG, char: '幇', by: ['dict-gloss'] },
+        { state: 'unresolved', by: [ME] },
+      ],
+      by: ['dict-gloss', ME],
+    }
+    expect(graphemeSelection(disputedUnknown, BANG, ME)).toEqual({ current: null, unknownCurrent: true })
+    // Settled and unclaimed states keep existing behavior.
+    expect(graphemeSelection({ status: 'asserted', values: [{ grapheme: BEN, char: '畚', by: [ME] }] }, BANG, ME)).toEqual({ current: BEN, unknownCurrent: false })
+    expect(graphemeSelection({ status: 'asserted', values: [{ state: 'unresolved', by: [ME] }] }, BANG, ME)).toEqual({ current: null, unknownCurrent: true })
+    expect(graphemeSelection(null, BANG, ME)).toEqual({ current: BANG, unknownCurrent: false })
   })
 })

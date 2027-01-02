@@ -75,16 +75,25 @@
     : [])
   const allGenres = $derived(hierarchy && (open || value) ? hierarchy.groupGenreHierarchy(works, { countOf: size, sortBooks }) : [])
   const genres = $derived(query && hierarchy ? hierarchy.groupGenreHierarchy(filtered, { countOf: size, sortBooks }) : allGenres)
-  const chosen = $derived(
-    works.find(work => work.id === value)
-    ?? (value ? (named?.id === value ? named : { id: value, title: hierarchy ? hierarchy.findWorkLabel(allGenres, value) : value }) : null)
-  )
-  const versionHasValue = ver => Boolean(value) && (ver.filterKey === value || ver.volumes.some(vol => vol.id === value))
-  const bookHasValue = book => Boolean(value) && (book.filterKey === value || book.versions.some(versionHasValue))
-  const corpusHasValue = corpus => Boolean(value) && corpus.books.some(bookHasValue)
-  const genreHasValue = genre => Boolean(value) && genre.books.some(bookHasValue)
-  const around = $derived(hierarchy && value ? hierarchy.neighbourVolumes(allGenres, value) : { prev: null, next: null })
-  const nextUnfinished = $derived(hierarchy && value ? hierarchy.nextUnfinishedVolume(allGenres, value) : null)
+  const selectedValues = $derived(value ? value.split(',').map(s => s.trim()).filter(Boolean) : [])
+  const selectedSet = $derived(new Set(selectedValues))
+  const singleValue = $derived(selectedValues.length === 1 ? selectedValues[0] : '')
+  const labelForId = id => works.find(w => w.id === id)?.title ?? (named?.id === id ? named.title : null) ?? (hierarchy ? hierarchy.findWorkLabel(allGenres, id) : null) ?? id
+  const chosen = $derived.by(() => {
+    if (!selectedValues.length) return null
+    if (selectedValues.length === 1) {
+      const id = selectedValues[0]
+      return works.find(work => work.id === id) ?? (named?.id === id ? named : { id, title: labelForId(id) })
+    }
+    const first = labelForId(selectedValues[0])
+    return { id: value, title: `${first} +${selectedValues.length - 1}` }
+  })
+  const versionHasValue = ver => selectedValues.length > 0 && (selectedSet.has(ver.filterKey) || ver.volumes.some(vol => selectedSet.has(vol.id)))
+  const bookHasValue = book => selectedValues.length > 0 && (selectedSet.has(book.filterKey) || book.versions.some(versionHasValue))
+  const corpusHasValue = corpus => selectedValues.length > 0 && corpus.books.some(bookHasValue)
+  const genreHasValue = genre => selectedValues.length > 0 && genre.books.some(bookHasValue)
+  const around = $derived(hierarchy && singleValue ? hierarchy.neighbourVolumes(allGenres, singleValue) : { prev: null, next: null })
+  const nextUnfinished = $derived(hierarchy && singleValue ? hierarchy.nextUnfinishedVolume(allGenres, singleValue) : null)
   const rawProgress = item => {
     if (!item) return { reviewed: 0, left: 0 }
     if (hierarchy) return hierarchy.workProgress(item)
@@ -103,8 +112,9 @@
     return { state: 'progress', reviewed, left, total, percent: Math.max(1, Math.min(99, Math.round(reviewed / total * 100))) }
   }
   const chosenNode = $derived(
-    works.find(work => work.id === value)
-    ?? (hierarchy && value ? hierarchy.findWorkNode(allGenres, value) : null)
+    singleValue
+      ? (works.find(work => work.id === singleValue) ?? (hierarchy ? hierarchy.findWorkNode(allGenres, singleValue) : null))
+      : null
   )
   const chosenProgress = $derived(progressInfo(chosenNode))
   // A row's hover text: its title, then how many of its crops are reviewed and how many are left.
@@ -154,10 +164,18 @@
   }
 
   function choose(work) {
-    named = work
-    close()
-    toggleButton?.focus()
-    onchange(work?.id ?? '')
+    if (!work) {
+      named = null
+      close()
+      toggleButton?.focus()
+      onchange('')
+      return
+    }
+    const next = new Set(selectedSet)
+    if (next.has(work.id)) next.delete(work.id)
+    else next.add(work.id)
+    named = next.size === 1 && next.has(work.id) ? work : null
+    onchange([...next].join(','))
   }
 
   function step(work) {
@@ -241,16 +259,16 @@
       {#snippet bookNode(book)}
         {#if book.standalone}
           {@const work = book.versions[0].volumes[0].item}
-          <li><button class:chosen={work.id === value} onclick={() => choose(work)} title={rowTitle(work)}>
+          <li><button class:chosen={selectedSet.has(work.id)} aria-pressed={selectedSet.has(work.id)} onclick={() => choose(work)} title={rowTitle(work)}>
             <span lang="ja">{name(work)}</span>{@render rowMeta(work, size(work))}
           </button></li>
         {:else}
           <li class="work-group-item">
             <details class="work-book" open={Boolean(query) || bookHasValue(book)}>
-              <summary class="work-summary work-book-summary" class:chosen-row={book.filterKey === value} title={rowTitle(book, book.title)}>
+              <summary class="work-summary work-book-summary" class:chosen-row={selectedSet.has(book.filterKey)} title={rowTitle(book, book.title)}>
                 <span class="work-group-label" lang="ja">{book.title}</span>
                 {#if book.filterKey}
-                  <button type="button" class="work-pick" class:chosen={book.filterKey === value}
+                  <button type="button" class="work-pick" class:chosen={selectedSet.has(book.filterKey)} aria-pressed={selectedSet.has(book.filterKey)}
                     onclick={e => { e.preventDefault(); e.stopPropagation(); choose({ id: book.filterKey, title: book.title }) }}>{t('nav.explore')}</button>
                 {/if}
                 {@render rowMeta(book, book.count)}
@@ -259,17 +277,17 @@
                 {#each book.versions as ver (ver.key)}
                   {#if ver.label}
                     <details class="work-version" open={Boolean(query) || book.versions.length === 1 || versionHasValue(ver)}>
-                      <summary class="work-summary work-version-summary" class:chosen-row={ver.filterKey === value} title={rowTitle(ver, ver.label)}>
+                      <summary class="work-summary work-version-summary" class:chosen-row={selectedSet.has(ver.filterKey)} title={rowTitle(ver, ver.label)}>
                         <span class="work-group-label" lang="ja">{ver.label}</span>
                         {#if ver.filterKey}
-                          <button type="button" class="work-pick" class:chosen={ver.filterKey === value}
+                          <button type="button" class="work-pick" class:chosen={selectedSet.has(ver.filterKey)} aria-pressed={selectedSet.has(ver.filterKey)}
                             onclick={e => { e.preventDefault(); e.stopPropagation(); choose({ id: ver.filterKey, title: `${book.title}（${ver.label}）` }) }}>{t('nav.explore')}</button>
                         {/if}
                         {@render rowMeta(ver, ver.count)}
                       </summary>
                       <ul class="work-volumes">
                         {#each ver.volumes as vol (vol.id)}
-                          <li><button class:chosen={vol.id === value} onclick={() => choose(vol.item)} title={rowTitle(vol.item)}>
+                          <li><button class:chosen={selectedSet.has(vol.id)} aria-pressed={selectedSet.has(vol.id)} onclick={() => choose(vol.item)} title={rowTitle(vol.item)}>
                             <span lang="ja">{vol.label}</span>{@render rowMeta(vol.item, vol.count)}
                           </button></li>
                         {/each}
@@ -278,7 +296,7 @@
                   {:else}
                     <ul class="work-volumes work-volumes-direct">
                       {#each ver.volumes as vol (vol.id)}
-                        <li><button class:chosen={vol.id === value} onclick={() => choose(vol.item)} title={rowTitle(vol.item)}>
+                        <li><button class:chosen={selectedSet.has(vol.id)} aria-pressed={selectedSet.has(vol.id)} onclick={() => choose(vol.item)} title={rowTitle(vol.item)}>
                           <span lang="ja">{vol.label}</span>{@render rowMeta(vol.item, vol.count)}
                         </button></li>
                       {/each}
@@ -349,7 +367,7 @@
             <button type="button" class="quiet-link" onclick={() => preloadHierarchy({ allowReload: true })}>{t('common.retry')}</button>
           </li>
           {#each fallbackWorks as work (work.id)}
-            <li><button class:chosen={work.id === value} onclick={() => choose(work)} title={rowTitle(work)}>
+            <li><button class:chosen={selectedSet.has(work.id)} aria-pressed={selectedSet.has(work.id)} onclick={() => choose(work)} title={rowTitle(work)}>
               <span lang="ja">{name(work)}</span>{@render rowMeta(work, size(work))}
             </button></li>
           {:else}

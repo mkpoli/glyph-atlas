@@ -17,6 +17,8 @@ export type CorpusPageEntry = {
   link?: string | null;
   source_url: string | null;
   units: CorpusPackedUnit[];
+  /** Boxes on this page that other volumes of the book list (`scripts/atlas3/page_volumes.py`). */
+  others?: CorpusPackedUnit[];
 };
 
 export type CorpusBookBundle = {
@@ -178,9 +180,10 @@ export async function corpusPageByKey(
   if (!book) return null;
   const idx = book.pages.findIndex(p => p.id === pageKey);
   if (idx < 0) return null;
+  const { others, ...page } = book.pages[idx];
   return {
     book,
-    page: book.pages[idx],
+    page: others?.length ? { ...page, units: [...page.units, ...others] } : page,
     previous: idx > 0 ? book.pages[idx - 1].id : null,
     next: idx + 1 < book.pages.length ? book.pages[idx + 1].id : null,
   };

@@ -40,9 +40,11 @@
     saving = true
     error = ''
     try {
-      const response = target.submission
-        ? await fetch(`/api/roadmap/submissions/${encodeURIComponent(target.submission)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ year: value || null }) })
-        : await fetch('/api/roadmap/overrides', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ target_type: 'edition', work_title: target.work_title, edition_match: target.edition_match, op: 'patch', patch: { year: value } }) })
+      const response = edition.id
+        ? await fetch(`/api/roadmap/editions/${encodeURIComponent(edition.id)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ year: value || '' }) })
+        : target.submission
+          ? await fetch(`/api/roadmap/submissions/${encodeURIComponent(target.submission)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ year: value || null }) })
+          : await fetch('/api/roadmap/overrides', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ target_type: 'edition', work_title: target.work_title, edition_match: target.edition_match, op: 'patch', patch: { year: value } }) })
       const payload = await response.json().catch(() => ({}))
       if (!response.ok) { error = payload.detail || t('client.saveFailed'); return }
       focusTag()

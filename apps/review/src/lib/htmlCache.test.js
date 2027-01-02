@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  DYNAMIC_HTML_EDGE_TTL_SECONDS,
   HTML_EDGE_TTL_SECONDS,
   htmlCacheKey,
+  htmlEdgeTtlSeconds,
   isCacheableHtmlRequest,
   isCacheableHtmlResponse,
   toClientHitResponse,
@@ -61,12 +63,24 @@ describe('htmlCache', () => {
 
   test('stores with default 21600s public max-age and serves hits with private, no-cache and x-html-cache: HIT', async () => {
     expect(HTML_EDGE_TTL_SECONDS).toBe(21600)
+    expect(DYNAMIC_HTML_EDGE_TTL_SECONDS).toBe(300)
     const orig = new Response('<html>ok</html>', { status: 200, headers: { 'content-type': 'text/html', 'cache-control': 'private, no-cache' } })
     const stored = toEdgeCachedResponse(orig)
     expect(stored.headers.get('cache-control')).toBe('public, max-age=21600')
+    const dynamicStored = toEdgeCachedResponse(new Response('<html>ok</html>', { status: 200, headers: { 'content-type': 'text/html' } }), htmlEdgeTtlSeconds('/changelog'))
+    expect(dynamicStored.headers.get('cache-control')).toBe('public, max-age=300')
     const hit = toClientHitResponse(stored)
     expect(hit.headers.get('cache-control')).toBe('private, no-cache')
     expect(hit.headers.get('x-html-cache')).toBe('HIT')
     expect(await hit.text()).toBe('<html>ok</html>')
+  })
+
+  test('uses 300s edge TTL for non-pubVersion dynamic routes and 21600s for pubVersion-keyed routes', () => {
+    for (const path of ['/changelog', '/roadmap', '/ranking', '/timeline']) {
+      expect(htmlEdgeTtlSeconds(path)).toBe(300)
+    }
+    for (const path of ['/books', '/books/hl:123', '/pages/hl:123:1', '/crop/ze0003k', '/character/一', '/forms', '/forms/abc', '/datasets', '/blog']) {
+      expect(htmlEdgeTtlSeconds(path)).toBe(21600)
+    }
   })
 })

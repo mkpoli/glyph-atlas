@@ -6,6 +6,7 @@ import gzip
 import json
 import sqlite3
 import struct
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -300,6 +301,58 @@ def _scores(store: Path, k: int) -> list[np.ndarray]:
     return [np.fromfile(paths[name], dtype=np.int16).reshape(-1, k) for name in ("sim_scores", "diff_scores")]
 
 
+def test_a_backlog_publishes_once_in_twenty_hours_and_at_once_when_done(tmp_path, monkeypatch):
+    store, hour = tmp_path / "store", 3600.0
+    vectors = np.random.default_rng(1).normal(size=(100, 4)).astype(np.float16)
+    modes = []
+    monkeypatch.setattr(similar_sync, "_rclone_upload", lambda *args: None)
+    monkeypatch.setattr(similar_sync, "_rclone_put_json", lambda pointer, *args: modes.append("delta" if "delta" in pointer else "base"))
+
+    def embed(first: int, count: int) -> None:
+        _embed(store, vectors[first:first + count], ["字"] * count, first)
+        similar_sync.update_neighbours(store, k=2, device="cpu")
+
+    def change(sql: str) -> None:
+        db = similar_sync.open_inventory(store)
+        db.execute(sql)
+        db.commit()
+        db.close()
+
+    def publish(at: float, **options) -> str | None:
+        return similar_sync.publish(store, k=2, now=at * hour, **options).get("reason")
+
+    embed(0, 60)
+    change("INSERT INTO crops(crop_id, page_id, kind, updated_at) VALUES(1, 1, 0, 0)")
+    assert publish(1000) is None and modes == ["base"]
+
+    # A tenth of the crops is new, which alone would call for a new base.
+    embed(60, 10)
+    assert publish(1006) == "backlog" and publish(1019.9) == "backlog"
+    assert publish(1020) is None and modes == ["base", "base"]
+    embed(70, 1)
+    assert publish(1026) == "backlog"
+    assert publish(1026, force=True) is None and modes[2:] == ["delta"]
+    embed(71, 1)
+    assert publish(1027, dry_run=True) == "backlog"
+    db = similar_sync.open_inventory(store)
+    assert not similar_sync._get_meta(db, "held_back")
+    db.close()
+    assert publish(1027) == "backlog"
+
+    # A crop whose image could not be read keeps waiting, but is no backlog; the rest goes out at once.
+    change("UPDATE crops SET tried_at=5 WHERE crop_id=1")
+    assert publish(1028) is None and modes[3:] == ["delta"]
+
+    # After that the usual rules hold again: a few changes of the day wait for more.
+    embed(72, 1)
+    change(f"UPDATE crops SET updated_at={1030 * hour}")
+    assert publish(1034) == "debounced"
+
+    # With the clock set back the usual rules decide, or nothing would go out until it caught up.
+    change("UPDATE crops SET tried_at=NULL WHERE crop_id=1")
+    assert publish(1040) == "backlog" and publish(900) == "debounced"
+
+
 def test_neighbours_saved_in_parts_equal_one_full_pass(tmp_path, monkeypatch):
     rng = np.random.default_rng(7)
     vectors = rng.normal(size=(300, 8))
@@ -455,10 +508,94 @@ def test_unread_crops_go_behind_the_new_ones_and_old_marks_are_looked_at_again(t
     db.execute("UPDATE crops SET tried_at=5 WHERE crop_id=3")
     db.execute("UPDATE crops SET status='missing_media', dirty_vec=0 WHERE crop_id=1")
     db.commit()
-    assert [row[0] for row in similar_sync._pending(db, 10)] == [4, 2, 5, 6, 3]
+    rows, placed = similar_sync._pending(db, 10, out / "media", 10.0)
+    assert [row[0] for row in rows] == [4, 2, 5, 6, 3] and placed == {}
     db.close()
     similar_sync.embed_pending(store, out, checkpoint=tmp_path, work_root=work)
     assert _states(store)[1] == ("active", 0, 0)
+
+
+def test_crops_come_in_the_order_their_images_lie_in_the_packs(tmp_path, monkeypatch):
+    store, media = tmp_path / "store", tmp_path / "media"
+    media.mkdir()
+    places = {"aaa1": ("packs/b.bin", 50, 5), "aaa2": ("packs/a.bin", 90, 5), "bbb1": ("packs/a.bin", 10, 5),
+              "bbb2": ("packs/b.bin", 0, 5), "ccc1": None}
+    for prefix in ("aaa", "bbb", "ccc"):
+        here = {key: place for key, place in places.items() if key.startswith(prefix) and place}
+        packs = sorted({place[0] for place in here.values()})
+        shard = {"objects": packs, "keys": {key[3:]: [packs.index(p[0]), *p[1:]] for key, p in here.items()}}
+        (media / f"{prefix}.json.gz").write_bytes(gzip.compress(json.dumps(shard).encode()))
+    db = similar_sync.open_inventory(store)
+    db.executemany("INSERT INTO crops(crop_id, page_id, kind, image_key, updated_at) VALUES(?, 1, 0, ?, 0)",
+                   [(1, "ccc1"), *enumerate(sorted(places)[:4], 2), (6, "bbb1")])
+    db.commit()
+    assert similar_sync._pending(db, 10, media, 0.0)[0] == [
+        (cid, key, None, None, None) for cid, key in ((4, "bbb1"), (6, "bbb1"), (3, "aaa2"), (5, "bbb2"), (2, "aaa1"), (1, "ccc1"))]
+    rows, placed = similar_sync._pending(db, 3, media, 0.0)
+    assert [row[0] for row in rows] == [4, 6, 3] and placed == {key: places[key] for key in ("bbb1", "aaa2")}
+    db.execute("DELETE FROM crops WHERE image_key != 'ccc1'")
+    assert similar_sync._pending(db, 3, media, 0.0) == ([(1, "ccc1", None, None, None)], {})
+    db.execute("DELETE FROM crops")
+    assert similar_sync._pending(db, 3, media, 0.0) == ([], {})
+    db.close()
+
+
+def test_records_are_read_first_so_that_their_images_come_in_pack_order_too(tmp_path, monkeypatch):
+    store, out, work = _image_store(tmp_path, monkeypatch, site={})
+    _embed_fakes(monkeypatch)
+    db = similar_sync.open_inventory(store)
+    assert similar_sync._name_images(db, similar_sync._Packs(work), 10, deadline=0.0) == (0, 0)
+    # As many as the run takes, counting those that have a key: 1, 3 and 4.
+    assert similar_sync._name_images(db, similar_sync._Packs(work), 3) == (0, 0)
+    assert similar_sync._name_images(db, similar_sync._Packs(work), 10) == (1, 1)
+    assert db.execute("SELECT image_key FROM crops WHERE crop_id=2").fetchone() == ("2" * 64,)
+    assert {cid: state for cid, state in _states(store).items() if cid > 4} == {5: ("missing_media", 0, 1), 6: ("active", 1, 1)}
+    # The picture of 2 lies behind that of 1 in the one pack there is; 6 has had its turn in this run.
+    assert [row[0] for row in similar_sync._pending(db, 10, out / "media", 0.0)[0]][:2] == [1, 2]
+    assert 6 not in [row[0] for row in similar_sync._pending(db, 10, out / "media", 0.0)[0]]
+    db.close()
+
+
+def test_past_the_deadline_nothing_is_sorted_or_loaded(tmp_path, monkeypatch):
+    store, out, work = _image_store(tmp_path, monkeypatch, site={})
+    _embed_fakes(monkeypatch)
+    monkeypatch.setattr(similar_sync, "_pending", lambda *args: pytest.fail("the queue was sorted"))
+    before = _states(store)
+    result = similar_sync.embed_pending(store, out, checkpoint=tmp_path, work_root=work, deadline=1.0)
+    assert result["embedded"] == 0 and result["remaining"] == sum(state[1] for state in before.values())
+    assert _states(store) == before
+
+
+def test_a_lost_answer_is_asked_for_once_more(tmp_path, monkeypatch):
+    import httpx
+
+    pauses = []
+    monkeypatch.setattr(similar_sync.time, "sleep", pauses.append)
+    packs = similar_sync._Packs(tmp_path, remotes=("one", "two"))
+    packs.links["p"], packs.making["p"] = ["first", "second"], threading.Lock()
+
+    def ask(*answers):
+        asked, left = [], list(answers)
+
+        class Client:
+            def get(self, url, headers):
+                asked.append(url)
+                answer = left.pop(0)
+                if answer is None:
+                    raise httpx.ReadTimeout("lost")
+                return httpx.Response(answer, content=b"abcd")
+
+        return packs._stretch(Client(), "p", 0, 4), asked
+
+    assert ask(None, 206) == (b"abcd", ["first", "first"])
+    assert ask(503, 206) == (b"abcd", ["first", "first"])
+    assert ask(404, 206) == (b"abcd", ["first", "second"])
+    assert ask(None, None, 503, None) == (None, ["first", "first", "second", "second"])
+    assert pauses == [packs.PAUSE] * 4
+    # Once the time of the run is up, nothing is asked for twice.
+    packs.deadline = 1.0
+    assert ask(None, 503) == (None, ["first", "second"])
+    assert len(pauses) == 4
 
 
 def test_near_parts_of_a_pack_are_read_together(tmp_path, monkeypatch):
@@ -494,6 +631,7 @@ def test_crops_not_asked_for_in_time_keep_their_place(tmp_path, monkeypatch):
         now[0] = 100.0
         return {}, set(), {}
 
+    monkeypatch.setattr(similar_sync, "_name_images", lambda *args: (0, 0))
     monkeypatch.setattr(similar_sync, "_load_images", slow)
     monkeypatch.setattr(similar_sync.time, "time", lambda: now[0])
     similar_sync.embed_pending(store, out, checkpoint=tmp_path, work_root=work, deadline=50.0)

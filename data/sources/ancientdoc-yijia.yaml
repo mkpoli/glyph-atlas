@@ -1,7 +1,7 @@
 id: ancientdoc-yijia
 corpus: ancientdoc-yijia
 prefix: ad-yj
-name: AncientDoc古籍語料・醫家類（ByteDance/AncientDoc，哈佛燕京圖書館藏善本）
+name: AncientDoc古籍語料・醫家類（ByteDance/AncientDoc）
 publisher: ByteDance / AncientDoc (Hugging Face Datasets)
 holder: Harvard-Yenching Library / ByteDance AncientDoc
 kind: transcription-corpus
@@ -23,7 +23,9 @@ works:
     work: 思濟堂方書
   温疫方論:
     short_id: wenyi-fanglun
-    title: 温疫方論（AncientDoc 哈佛藏刻本）
+    title: 温疫方論（AncientDoc 資料集）
+    holder: ByteDance AncientDoc
+    attribution: ByteDance/AncientDoc (CC0 1.0)
     work: 温疫方論
   丹方彚编:
     short_id: danfang-huibian
@@ -31,7 +33,9 @@ works:
     work: 丹方彙編
   醫館略述四書:
     short_id: yiguan-lueshu-sishu
-    title: 醫館略述四書（AncientDoc 哈佛藏刻本）
+    title: 醫館略述四書（AncientDoc 資料集）
+    holder: ByteDance AncientDoc
+    attribution: ByteDance/AncientDoc (CC0 1.0)
     work: 醫館略述四書
   隂海陽海二圖:
     short_id: yinhai-yanghai-ertu
@@ -58,6 +62,7 @@ works:
     title: 太醫院校註婦人良方大全（AncientDoc 哈佛藏刻本）
     work: 太醫院校註婦人良方大全
 notes:
+  - "Works that name ByteDance AncientDoc as holder show no Harvard-Yenching seal and no edition evidence that ties them to a Harvard record (checked 2026-12-28)."
   - "Category 医家类 (176 pages across 10 classical medical woodblock prints) from ByteDance/AncientDoc (CC0-1.0)."
   - "Character boxes detected on GPU (models/detector/artifacts/detector.onnx @ 1.5x) and aligned to label.csv OCR text using models/classifier/artifacts/classifier.onnx with align-v1 equivalence."
   - "All detected boxes are kept under the keep-all-cuts policy; unmatched or low-confidence boxes remain unlabelled."

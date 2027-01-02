@@ -6,7 +6,7 @@ import { LOCALES, LOCALE_COOKIE, isLocale, loadLocale, localize, negotiate } fro
 import { THEME_COOKIE, colorScheme, isTheme, themeColorMedia } from '$lib/theme.js'
 import { TYPEFACE_COOKIE, isTypeface } from '$lib/typeface.js'
 import { FONT_SOURCE_COOKIE, isFontSource, noscriptTypefaceSheet, typefaceSheetAttrs } from '$lib/fontSource.js'
-import { htmlCacheKey, isCacheableHtmlRequest, isCacheableHtmlResponse, toClientHitResponse, toEdgeCachedResponse } from '$lib/htmlCache.js'
+import { htmlCacheKey, htmlEdgeTtlSeconds, isCacheableHtmlRequest, isCacheableHtmlResponse, toClientHitResponse, toEdgeCachedResponse } from '$lib/htmlCache.js'
 import { formatServerError, makeErrorRef } from '$lib/errorPage.js'
 import sealFontSheet from './seal-font.css?url'
 import tangutFontSheet from './tangut-font.css?url'
@@ -139,7 +139,7 @@ export async function handle({ event, resolve }) {
     if (!response.headers.has('cache-control')) response.headers.set('cache-control', 'private, no-cache')
     for (const [name, value] of PAGE_HEADERS) if (!response.headers.has(name)) response.headers.set(name, value)
     if (edgeCache && cacheKey && isCacheableHtmlResponse(response)) {
-      event.platform.ctx.waitUntil(edgeCache.put(cacheKey, toEdgeCachedResponse(response.clone())).catch(() => {}))
+      event.platform.ctx.waitUntil(edgeCache.put(cacheKey, toEdgeCachedResponse(response.clone(), htmlEdgeTtlSeconds(strippedPath))).catch(() => {}))
       response.headers.set('x-html-cache', 'MISS')
     }
     return response

@@ -51,7 +51,7 @@ def runs(remote):
 def test_a_crop_goes_to_the_other_character_with_its_run_and_nothing_else_changes(layout, relabel, monkeypatch, tmp_path):  # noqa: F811
     root, publish, remote = layout
     number, before, was = ids(root), crops(remote), entry_of(root, "ex:a1")
-    run(publish, monkeypatch, write(relabel, monkeypatch, tmp_path / "r.sqlite", ("ex:a1", "あ", "う")))
+    run(publish, monkeypatch, write(relabel, monkeypatch, tmp_path / "r.sqlite", ("ex:a1", "あ", "う")), "--with-runs")
     after = crops(remote)
     assert labels(remote)[number["ex:a1"]] == "う"
     changed = {c for c in after[number["ex:a1"]] if after[number["ex:a1"]][c] != before[number["ex:a1"]][c]}
@@ -76,7 +76,7 @@ def test_a_run_is_rewritten_where_its_second_crop_moves_and_its_first_stays(layo
     path = write(relabel, monkeypatch, tmp_path / "r.sqlite", ("ex:a2", "い", "う"))
     assert sqlite3.connect(path).execute("SELECT id, character FROM units ORDER BY id").fetchall() == [("ex:a1", "あ"), ("ex:a2", "う")]
     before = crops(remote)[ids(root)["ex:a1"]]
-    run(publish, monkeypatch, path)
+    run(publish, monkeypatch, path, "--with-runs")
     assert labels(remote)[second] == "う" and runs(remote) == [("あう", 1)]
     assert crops(remote)[ids(root)["ex:a1"]] == before
 
@@ -288,7 +288,7 @@ def test_a_kunojiten_cut_as_its_two_halves_runs_as_one_mark(marks, monkeypatch):
     assert sorted(db.execute("SELECT first, size, graphemes FROM unit_ngrams")) == [
         ("ex:k0", 2, "か〱"), ("ex:k0", 3, "か〱く"), ("ex:k1", 2, "〱く")]
     assert db.execute("SELECT id FROM runless").fetchall() == [("ex:k2",)]
-    run(publish, monkeypatch, catalogue)
+    run(publish, monkeypatch, catalogue, "--with-runs")
     known = ids(root)
     halves = {r["graphemes"] for r in remote.query("glyph-atlas-v3-runs", "SELECT graphemes FROM run_stats")}
     assert {"か〱", "か〱く", "〱く"} <= halves and not halves & {"〱〱", "か〱〱", "〱〱く", "〳〵", "〵く"}
@@ -307,7 +307,7 @@ def test_an_upper_half_that_ends_its_line_starts_no_run(marks, monkeypatch):
     catalogue = relabelled(root, monkeypatch, [{"id": "ex:k1", "label": "〳", "other": "〱"},
                                                {"id": "ex:k2", "label": "〵", "other": "〱"}])
     assert sorted(sqlite3.connect(catalogue).execute("SELECT id FROM runless")) == [("ex:k1",), ("ex:k2",)]
-    run(publish, monkeypatch, catalogue)
+    run(publish, monkeypatch, catalogue, "--with-runs")
     left = remote.query("glyph-atlas-v3-runs", f"SELECT count(*) AS n FROM runs WHERE first IN ({known['ex:k1']}, {known['ex:k2']})")
     assert left == [{"n": 0}]
 
@@ -358,7 +358,7 @@ def test_a_refold_writes_the_runs_of_a_kunojiten_again_and_moves_no_crop(marks, 
         ("ex:k0", 2, "か〱", "か〳"), ("ex:k0", 3, "か〱く", "か〳く"), ("ex:k1", 2, "〱く", "〳く")]
     assert db.execute("SELECT id FROM runless").fetchall() == [("ex:k2",)]
     assert dict(db.execute("SELECT id, character FROM units WHERE id IN ('ex:k1', 'ex:k2')")) == {"ex:k1": "〳", "ex:k2": "〵"}
-    run(publish, monkeypatch, root / "refold.sqlite")
+    run(publish, monkeypatch, root / "refold.sqlite", "--with-runs")
     known = ids(root)
     keys = {r["graphemes"] for r in remote.query("glyph-atlas-v3-runs", "SELECT graphemes FROM run_stats")}
     assert {"か〱", "か〱く", "〱く"} <= keys and not any(set(k) & set("〳〴〵") for k in keys)
@@ -418,7 +418,7 @@ def written_line(tmp_path, monkeypatch, text, charless=()):
     monkeypatch.setattr(publish, "subprocess", SimpleNamespace(run=remote.list_packs))
     monkeypatch.setattr(publish, "answer", lambda: None)
     refolded(tmp_path, monkeypatch)
-    run(publish, monkeypatch, tmp_path / "refold.sqlite")
+    run(publish, monkeypatch, tmp_path / "refold.sqlite", "--with-runs")
     back = {v: k for k, v in ids(tmp_path).items()}
     return sorted((back[r["first"]], r["size"], r["graphemes"]) for r in remote.query(
         "glyph-atlas-v3-runs", "SELECT first, size, graphemes FROM runs"))
@@ -446,10 +446,21 @@ def test_a_refold_keeps_runs_of_a_styled_passed_half(marks, monkeypatch):
     db = refolded(root, monkeypatch)
     tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert "runless" not in tables or ("ex:k2",) not in db.execute("SELECT id FROM runless").fetchall()
-    run(publish, monkeypatch, root / "refold.sqlite")
+    run(publish, monkeypatch, root / "refold.sqlite", "--with-runs")
     assert remote.query("glyph-atlas-v3-runs", f"SELECT count(*) AS n FROM runs WHERE first={known['ex:k2']}") == [{"n": 1}]
 
 
 def test_a_neighbour_with_no_character_keeps_its_runs_by_its_label(tmp_path, monkeypatch):
     assert written_line(tmp_path, monkeypatch, "か〳〵く", charless=(0, 1, 2, 3)) == [
         ("ex:k0", 2, "か〱"), ("ex:k0", 3, "か〱く"), ("ex:k1", 2, "〱く")]
+
+
+def test_relabel_reads_static_window_instead_of_superseded_mirror(layout, relabel, monkeypatch, tmp_path):  # noqa: F811
+    root, publish, remote = layout
+    run(publish, monkeypatch, write(relabel, monkeypatch, tmp_path / "edit.sqlite", ("ex:a1", "あ", "う")))
+    assert runs(remote) == [("あい", 1)]
+    second = ids(root)["ex:a2"]
+    for db in (sqlite3.connect(root / "out" / "atlas.sqlite"), remote.dbs["glyph-atlas-v3"]):
+        db.execute("UPDATE crops SET state=(SELECT state FROM crops WHERE id=?) WHERE id=?", (ids(root)["ex:a1"], second)).connection.commit()
+    path = write(relabel, monkeypatch, tmp_path / "next.sqlite", ("ex:a2", "い", "う"))
+    assert sqlite3.connect(path).execute("SELECT graphemes,text FROM unit_ngrams").fetchall() == [("うう", "うう")]
