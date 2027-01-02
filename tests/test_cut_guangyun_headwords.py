@@ -51,3 +51,10 @@ def test_unlabelled_line_id_disambiguates_collisions():
     assert id1 == "gy-ioc:u2-10-0100-0200-050x060"
     assert id2 == "gy-ioc:u2-10-0100-0200-050x060-2"
     assert id3 == "gy-ioc:u2-10-0100-0200-052x060"
+
+
+def test_neighbour_hold_cannot_reserve_a_later_entry_id():
+    mod = _load()
+    options = {"error": 0, "fit": 0.3, "anchored": True, "column_anchored": True, "side_confirmed": True}
+    assert mod.classify_cell_cut(True, neighbour_conflict=True, **options) == (False, "neighbour_conflict")
+    assert mod.classify_cell_cut(True, neighbour_conflict=False, **options) == (True, None)

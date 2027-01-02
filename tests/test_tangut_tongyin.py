@@ -175,3 +175,36 @@ def test_head_characters_of_a_column_form_no_run(fixture, tmp_path):
     # Notes stand between the head characters, so the three are no sequence of the text.
     assert [(unit.meta["tongyin"], unit.seq) for unit in units] == [("02A51", None), ("02A52", None), ("02A53", None)]
     assert ngrams.adjacent_ngrams(units) == []
+
+
+def test_displaced_column_retains_boxes_and_raw_text(fixture, tmp_path, monkeypatch):
+    scans, data = fixture
+    out = tmp_path / "out"
+
+    def scores(self, image, labels):
+        order = "𗩤𗠜𗠪"
+        return {c: .6 if order.index(c) > order.index(labels[0]) else .3 for c in labels if c}
+
+    monkeypatch.setattr(tangut_tongyin.ShapeReader, "scores", scores)
+    tangut_tongyin.collect(scans, out, items=["inv-207"], data=data, cache=tmp_path / "cache")
+    line, = tables.read(out / "lines.parquet", Line)
+    unit, = tables.read(out / "units.parquet", Unit)
+    assert line.text_raw == line.text == ""
+    assert line.meta["candidate_text"] == "𗩤𗠜𗠪"
+    assert unit.text_source is None and unit.unicode is None
+    assert unit.meta["candidate_char"] == "𗩤"
+    assert unit.meta["neighbour_conflict"]["direction"] == "down"
+    assert unit.id.endswith("02A51") and unit.box.x == 302
+
+
+def test_rejected_places_alone_cannot_hold_a_column(fixture):
+    _, data = fixture
+    rows = tangut_tongyin.read_tsv(data / "inv-207" / "characters.tsv")
+    rows[2]["quality"] = "ok"
+    rows[0]["quality"] = "size"
+
+    class Reader:
+        def scores(self, image, labels):
+            return {"𗩤": .2, "𗠜": .5, "𗠪": .8}
+
+    assert not tangut_tongyin._check_page(Reader(), Image.new("L", (400, 600)), rows)

@@ -68,7 +68,8 @@ export async function answer<T = Json>(env: Env, pub: string, name: string, answ
     return hit;
   }
   const named = () => (pointer?.value.pub ?? pub) === pub;
-  if (named()) for (const held of answers.keys()) if (publicationOf(held) !== pub) answers.delete(held);
+  const dropOthers = () => { for (const held of answers.keys()) if (publicationOf(held) !== pub) answers.delete(held); };
+  if (named()) dropOthers();
   // A publication's answers never change once the pointer names it (answers.py moves the pointer last),
   // so the edge keeps each one it served for a day, as it keeps page bundles: an isolate new to a
   // publication reads it from R2 once per location.
@@ -84,6 +85,8 @@ export async function answer<T = Json>(env: Env, pub: string, name: string, answ
   const value = await read(new Response(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip'))));
   // The pointer may have moved during the read, which then answers and is not kept.
   if (!named()) return value;
+  // It may also have moved away and back, and another publication's answers been kept meanwhile.
+  dropOthers();
   answers.delete(key);
   answers.set(key, value);
   while (answers.size > kept) answers.delete(answers.keys().next().value!);
