@@ -1,0 +1,21 @@
+[package]
+name = "similar-sync"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+half = "2"
+libwebp-sys = { version = "0.9", default-features = false, features = ["std", "sse41", "avx2"] }
+memmap2 = "0.9"
+rayon = "1"
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde_json = "1"
+# No release is for PyTorch 2.14, the one in the environment: 0.26 is for 2.13, and build.sh lets it pass.
+tch = "0.26"
+
+[profile.release]
+debug = false
+lto = "thin"
+strip = true
