@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from glyph_atlas import representation
+from glyph_atlas import custom_parts, representation
 from glyph_atlas.representation import Representation
 
 
@@ -190,6 +190,20 @@ def test_hooked_you_spelling_accepted_standalone_and_in_compounds() -> None:
     assert representation.typed("#(-㇝x1㇇)").value == "#(-㇝x1㇇)"
     assert representation.typed("#(㇝㇇^,0x1)").value == "#(-㇝x1㇇)"
     assert representation.typed("⿰口#(-㇝x1㇇)").value == "⿰口#(-㇝x1㇇)"
+
+
+def test_a_stroke_chain_the_composer_reads_is_a_part_under_its_own_spelling() -> None:
+    wave = "#(-◟-◞◜◝-◟-◞)"
+    for text in (wave, f"⿱⿰力乚{wave}", "⿰木#(㇀x1丿)", "⿰木#(丨𠃍一b丶z)", "⿰木#(-㇀)", "⿰木#(HS一HPWgb丶)", "⿰木#(Qa)", f"⿰木#({'一' * 45})"):
+        assert representation.typed(text) == Representation("ids", text)
+    assert representation.typed("⿱⿰#(㇇◝◞)一一").value == "⿱⿰&X-01485;一一"
+    for text, value in (("⿰木#(HS)", "⿰木𠃍"), ("⿰木#(-丨𠃍-一z)", "⿰木口"), ("⿰木#(-㇝x1㇇)", "⿰木#(-㇝x1㇇)")):
+        assert representation.typed(text) == Representation("ids", value)
+    assert custom_parts.normalise_tokens("⿰木&aH;") == "⿰木&aH;"
+    assert representation.typed("#(HS)") == Representation("unicode", "𠃍")
+    for text in ("#(木一)", "⿰木#(SHSHwg)", "⿰木#(-)", "⿰木#(一x丨)", "⿰木#(㇃一)", "⿰木#(HZ一)", f"⿰木{wave}\ufe00"):
+        with pytest.raises(ValueError):
+            representation.typed(text)
 
 
 def test_variant_operands_are_accepted_standalone_and_in_compounds() -> None:

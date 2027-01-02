@@ -107,7 +107,9 @@ def _babelstone_parts() -> dict[str, str]:
 
 def _babelstone_parts_in(sequence: str) -> str:
     """`sequence` with each custom-part identifier the BabelStone descriptions write as a number
-    written that way (⿰&X-00018;卩 is ⿰{18}卩), so the canonical tables read it as one tree."""
+    written that way (⿰&X-00018;卩 is ⿰{18}卩), so the canonical tables read it as one tree. A stroke
+    chain that names a part or a character is read as what it names."""
+    sequence = re.sub(r"#\([^)]+\)", lambda found: custom_parts.normalise_tokens(found.group()), sequence)
     parts = _babelstone_parts()
     return re.sub(r"&X-[0-9]{5};", lambda found: parts.get(found.group(), found.group()), sequence)
 

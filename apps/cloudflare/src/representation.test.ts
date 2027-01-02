@@ -195,6 +195,15 @@ test('hooked 又 (#(-㇝x1㇇) and legacy alias #(㇝㇇^,0x1)) is accepted stan
   expect(isForm('#(-㇝x1㇇)')).toBe(true)
 })
 
+test('a stroke chain the composer reads is a part under its own spelling', () => {
+  const wave = '#(-◟-◞◜◝-◟-◞)';
+  for (const text of [wave, `⿱⿰力乚${wave}`, '⿰木#(㇀x1丿)', '⿰木#(丨𠃍一b丶z)', '⿰木#(-㇀)', '⿰木#(HS一HPWgb丶)', '⿰木#(Qa)', `⿰木#(${'一'.repeat(45)})`]) expect(typed(text)).toEqual({ scheme: 'ids', value: text, namespace: null, version: null });
+  expect(typed('⿱⿰#(㇇◝◞)一一')).toMatchObject({ value: '⿱⿰&X-01485;一一' });
+  for (const [text, value] of [['⿰木#(HS)', '⿰木𠃍'], ['⿰木#(-丨𠃍-一z)', '⿰木口'], ['⿰木#(-㇝x1㇇)', '⿰木#(-㇝x1㇇)']]) expect(typed(text)).toMatchObject({ scheme: 'ids', value });
+  expect(typed('#(HS)')).toMatchObject({ scheme: 'unicode', value: '𠃍' });
+  for (const text of ['#(木一)', '⿰木#(SHSHwg)', '⿰木#(-)', '⿰木#(一x丨)', '⿰木#(㇃一)', '⿰木#(HZ一)', `⿰木${wave}\uFE00`]) expect(typeof typed(text)).toBe('string');
+})
+
 test('the 礻, 衤, 糸 and 幺 variant operands are accepted standalone and in compounds', () => {
   for (const part of ['&VR-793B-01;', '&VR-793B-02;', '&VR-793B-03;', '&VR-8864-01;', '&VR-8864-02;', '&VR-8864-03;',
     '&VR-7CF9-01;', '&VR-7CF9-02;', '&VR-7CF9-03;', '&VR-5E7A-04;', '&VR-5902-02;', '&VR-5902-06;', '&VR-544A-03;']) {

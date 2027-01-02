@@ -21,6 +21,15 @@ describe('deriving a structure from a written description', () => {
       await structureOfDescription('⿰葛木', SOURCE));
   });
 
+  it('keeps a stroke chain whole, wherever it stands', async () => {
+    // tests/test_structures.py holds the same labels.
+    for (const text of ['#(-◟-◞◜◝-◟-◞)', '⿰木#(HS一)', '⿰木#(㇀x1丿)', '⿰#(HS一)木']) {
+      expect(await structureOfDescription(text, SOURCE)).toEqual({ id: await structureId(text, SOURCE.scheme, SOURCE.policy), label: text });
+    }
+    expect(await structureOfDescription('⿰木#(-丨𠃍-一z)', SOURCE)).toEqual(await structureOfDescription('⿰木口', SOURCE));
+    expect((await structureOfDescription('⿱⿰力乚#(-◟-◞◜◝-◟-◞)', SOURCE))?.label).toBe('⿱劜#(-◟-◞◜◝-◟-◞)');
+  });
+
   it('names no structure for an approximate or malformed description, or tables of another source', async () => {
     expect(await structureOfDescription('〾⿰山夆', SOURCE)).toBeNull();
     expect(await structureOfDescription('㇯鸟丶', SOURCE)).toBeNull();

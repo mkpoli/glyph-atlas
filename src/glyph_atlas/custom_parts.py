@@ -60,7 +60,27 @@ TABLE = Path(__file__).resolve().parents[2] / "data" / "vocab" / "custom-parts.t
 UCV_TABLE = Path(__file__).resolve().parents[2] / "data" / "vocab" / "ucv-parts.tsv"
 #: One part no code point names, in ids-input's grammar (src/core/custom.js): a number of up to four
 #: digits, an entity, a stroke chain.
-TOKEN = re.compile(r"\{[0-9]{1,4}\}|&[A-Za-z][A-Za-z0-9+_-]{0,45};|#\([^\s()\[\]{}#&;]{1,44}\)")
+TOKEN = re.compile(r"\{[0-9]{1,4}\}|&[A-Za-z][A-Za-z0-9+_-]{0,45};|#\([^\s()\[\]{}#&;]{1,126}\)")
+#: The chains that name a character, by what stands in their brackets: a stroke in letters (`HS`) or a
+#: whole character (`-丨𠃍-一z`). Source: NightFurySL2001, （白式）IDS 延展语法导论, §5.3,
+#: <https://nightfurysl2001.github.io/bai-ids/>, as han-compose reads it (`STROKE_CHAINS`).
+STROKE_NAMES: dict[str, str] = json.loads((TABLE.parent / "stroke-names.json").read_text(encoding="utf-8"))
+_LETTERS = "|".join(sorted((name for name in STROKE_NAMES if name.isascii()), key=len, reverse=True))
+#: A stroke chain the composer reads: strokes by their character or in letters (the longest name that
+#: fits, never a shorter one), each after `-` where it is written backwards, and before `x1` or `b` where
+#: it crosses or touches another, with `z` at the end of a closed one (`#(-◟-◞◜◝-◟-◞)`, a wave). One no
+#: table names is its own spelling.
+STROKE_CHAIN = re.compile(
+    rf"#\((?:-?(?:[一丨丿乀丶乁乙乚乛亅𠃊𠃋𠃌𠃍𠃑𠄌𠄎⺄㇀-㇂㇄-㇚㇜-㇢◜-◟]|(?=(?P<name>{_LETTERS}))(?P=name))(?:x[0-9]+|b)?)+z?\)"
+)
+
+
+def _stroke_name(token: str) -> str | None:
+    """The character a stroke chain names. A quarter circle (`#(Qa)`, ◝) is no component by itself, so
+    its chain names none."""
+    return STROKE_NAMES.get(token[2:-1]) if token.startswith("#(") and token[2] != "Q" else None
+
+
 #: A drawing in BabelStone Han PUA's private-use characters, which only that font draws.
 #: The tables' mark for a part they cannot write.
 UNWRITTEN = "？"
@@ -68,7 +88,7 @@ PRIVATE = re.compile(r"[-]")
 IDENTIFIER = re.compile(r"&(X-[0-9]{5});")
 #: One unit of a description in its one spelling: a part written as its identifier, or one character
 #: with the variation selector it may carry.
-UNIT = re.compile(r"&[A-Za-z][A-Za-z0-9+_-]{0,45};|#\([^\s()\[\]{}#&;]{1,44}\)|.[︀-️\U000E0100-\U000E01EF]?", re.DOTALL)
+UNIT = re.compile(r"&[A-Za-z][A-Za-z0-9+_-]{0,45};|#\([^\s()\[\]{}#&;]{1,126}\)|.[︀-️\U000E0100-\U000E01EF]?", re.DOTALL)
 
 
 def _arity(char: str) -> int:
@@ -118,18 +138,19 @@ class Table:
     def unknown(self, text: str) -> list[str]:
         return [
             token for token in TOKEN.findall(text)
-            if token not in VARIATION_SPELLINGS and self.identifier(token) is None
+            if token not in VARIATION_SPELLINGS and self.identifier(token) is None and not STROKE_CHAIN.fullmatch(token)
         ]
 
     def normalise_tokens(self, text: str) -> str:
         """`text` with every custom part token (`{n}`, `&CDP-…;`, `#(…)`) written as its `&X-NNNNN;`
-        identifier (or its spelling when known only as a description), leaving encoded subtrees as written."""
+        identifier (or its spelling when known only as a description), and a stroke chain that names a
+        character as that character, leaving encoded subtrees as written."""
         def written(found: re.Match[str]) -> str:
             if found.group() in VARIATION_SPELLINGS:
                 return VARIATION_SPELLINGS[found.group()]
             key = self.identifier(found.group())
             if key is None:
-                return found.group()
+                return _stroke_name(found.group()) or found.group()
             return self.parts[key].spelling or f"&{key};"
 
         return TOKEN.sub(written, text)

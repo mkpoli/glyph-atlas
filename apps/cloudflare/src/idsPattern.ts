@@ -11,7 +11,7 @@ export const PATTERN_LONGEST = 64;
 export const PARTS_MOST = 8;
 const OPEN = new Set(['⬚', '＋', '□', '？', '?', '＿', '_', '*', '＊']);
 const LETTER = /^[A-Za-zＡ-Ｚａ-ｚ]$/u;
-const PART = /^(?:[\p{Script=Han}\u{2E80}-\u{2FDF}\u{31C0}-\u{31E5}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Tangut}\p{Co}\u{20000}-\u{3FFFD}]|&[^;]+;|\{\d{1,4}\})$/u;
+const PART = /^(?:[\p{Script=Han}\u{2E80}-\u{2FDF}\u{31C0}-\u{31E5}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Tangut}\p{Co}\u{20000}-\u{3FFFD}]|&[^;]+;|\{\d{1,4}\}|#\([^)]+\))$/u;
 const SELECTOR = /[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu;
 
 const read = (text: string): string[] => units(text.replace(/\s/gu, '').replace(SELECTOR, ''))
@@ -35,7 +35,7 @@ export function idsPattern(text: string): string | null {
 }
 
 /** Whether `text` is a pattern with a part left open, which no one character's description is. */
-export const isOpenPattern = (text: string): boolean => /[A-Z⬚]/u.test(idsPattern(text)?.replace(/&[^;]+;/g, '') ?? '');
+export const isOpenPattern = (text: string): boolean => /[A-Z⬚]/u.test(idsPattern(text)?.replace(/&[^;]+;|#\([^)]+\)/g, '') ?? '');
 
 /** Whether a pattern asks for anything besides its arrangement: a part it names, or a letter used twice. */
 export function narrows(pattern: string): boolean {
