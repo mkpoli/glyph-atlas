@@ -56,7 +56,7 @@ from glyph_atlas.classify import Classifier
 from glyph_atlas.detect import Detector
 from glyph_atlas.glossary import Glyph, agrees
 from glyph_atlas.importers.honkoku_data import canvas_page, canvases, clone_revision, fetch_manifest
-from glyph_atlas.neighbour_check import HanReader
+from glyph_atlas.neighbour_check import REFERENCE_HELP, HanReader
 from glyph_atlas.net import DownloadError
 from glyph_atlas.registry import SOURCES, copy_image_rights
 from glyph_atlas.review.suggestions import Recognizer, classifier_path, decode, preprocess
@@ -293,7 +293,7 @@ def main() -> int:
     parser.add_argument("--layout", action=argparse.BooleanOptionalAction, default=True,
                         help="use glyph-cutter kyokaku border and gutter layout gating (default: on)")
     parser.add_argument("--report", type=Path)
-    parser.add_argument("--reference-dir", type=Path, help="fallback shape references named SHA256(UTF-8 text).png")
+    parser.add_argument("--reference-dir", type=Path, help=REFERENCE_HELP)
     args = parser.parse_args()
 
     source = yaml.safe_load((SOURCES / f"{SOURCE}.yaml").read_text(encoding="utf-8"))
