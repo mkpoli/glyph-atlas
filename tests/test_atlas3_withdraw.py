@@ -4,6 +4,7 @@ import importlib
 import json
 import sqlite3
 import sys
+from contextlib import closing
 
 import pytest
 from test_atlas3_publish import (  # noqa: F401 -- the fixture
@@ -66,10 +67,13 @@ def test_a_withdrawn_crop_leaves_the_site_with_its_record_runs_and_images(layout
     publish.media_map.send(remote.upload)
     before = remote.query("glyph-atlas-v3-runs", "SELECT * FROM runs")
     assert [row["graphemes"] for row in before] == ["あい"]
+    grid = root / "out" / "runs-answers" / "grid-2.json.gz"
+    with closing(publish.Answers()) as answers:
+        answers.grids()
+    assert [row[0] for row in json.loads(gzip.decompress(grid.read_bytes()))] == ["あい"]
     run(publish, monkeypatch, write(withdraw, monkeypatch, tmp_path / "w.sqlite"), *flags)
     gone = {ids(root)[i] for i in ("ex:a1", "ex:a2", "ex:b1")}
     assert not gone & set(crops(remote)) and ids(root)["codh:g1"] in crops(remote)
-    grid = root / "out" / "runs-answers" / "grid-2.json.gz"
     assert json.loads(gzip.decompress(grid.read_bytes())) == []
     assert remote.query("glyph-atlas-v3-runs", "SELECT * FROM runs") == ([] if flags else before)
     assert entry_of(root, "ex:a2") == {"slot": 1, "id": "ex:a2", "retired": True, "withdrawn": True, "cut": 0}
