@@ -10,9 +10,9 @@
   import { isDescription } from '../lib/ids.js'
   import { clampPageBox, movePageBox } from '../lib/pageBatchEdit.js'
   import { wheelFactor } from '../lib/cropBox.js'
-  import { pageAreas, stop } from '../lib/cutter/client.js'
+  import { findCharacters, pageAreas, stop } from '../lib/cutter/client.js'
   import { closeBooks, droppedFiles, pagesOf } from '../lib/cutter/sources.js'
-  import { divide, insert, join, makeUnit, sorted } from '../lib/cutter/boxes.js'
+  import { beside, divide, insert, join, makeUnit, sorted, unitsOf } from '../lib/cutter/boxes.js'
   import { forget, hold, keeper, keptBooks, reopen } from '../lib/cutter/store.js'
   import { bring, few, MOST, onText, whole } from '../lib/cutter/view.js'
   import { FIRST_LINE, SAMPLE, samplePage } from '../lib/cutter/sample.js'
@@ -94,6 +94,8 @@
   function undo() {
     const record = pages[at]
     if (!record?.past.length) return
+    // Found boxes taken away can be found again.
+    if (record.units === record.added) record.found = false
     record.units = record.past.at(-1); record.past = record.past.slice(0, -1); chosen = []; changed(record)
   }
   const patch = (id, change, options) => set(units.map(unit => unit.id === id ? { ...unit, ...change } : unit), options)
@@ -112,7 +114,41 @@
     const rest = units.filter(unit => unit !== one)
     set([...rest.slice(0, to), one, ...rest.slice(to)])
   }
-  function turn(next) { rtl = next; bookChanged = true; if (units.length) set(sorted(units, next)); else keep() }
+  function turn(next) {
+    rtl = next; bookChanged = true
+    for (const record of pages) if (record.units.length) { record.past = [...record.past.slice(-99), record.units]; record.units = sorted(record.units, next); changed(record) }
+    keep()
+  }
+
+  const TRAINED_ON = { text: '『日本古典籍くずし字データセット』（CODH）・AncientDoc・開源古籍 · CC BY-SA 4.0', href: 'https://github.com/mkpoli/glyph-atlas/blob/main/docs/licensing.md#character-finder' }
+  // `finding` counts the pages: `{ done, total }`. The page in view is looked at on each press, others once.
+  let finding = $state.raw(null), halt = $state(false), unfound = $state(''), heard = $state('')
+  async function find() {
+    if (finding) { halt = true; return }
+    commit(); halt = false; unfound = ''; heard = ''
+    const [first, ...rest] = [...pages.slice(at), ...pages.slice(0, at)], waiting = [first, ...rest.filter(p => !p.found)]
+    finding = { done: 0, total: waiting.length }
+    try {
+      for (const record of waiting) {
+        if (halt || gone) break
+        try { await findOn(record) } catch { if (!gone) unfound = record.source.split('/').pop() }
+        finding = { done: finding.done + 1, total: waiting.length }
+      }
+    } finally { finding = null }
+  }
+  async function findOn(record) {
+    const bitmap = await record.open()
+    if (gone) { bitmap.close(); return }
+    record.width ||= bitmap.width; record.height ||= bitmap.height
+    const found = unitsOf(await findCharacters(bitmap))
+    if (gone) return
+    const next = beside(record.units, found, rtl), added = next.length - record.units.length
+    if (added) { record.past = [...record.past.slice(-99), record.units]; record.units = record.added = next }
+    record.found = true; changed(record, added > 0)
+    if (record !== pages[at]) return
+    heard = next.length ? t('pages.boxes.count', { count: next.length }) : t('cutter.find.none')
+    if (!moved && !chosen.length && !adding) place()
+  }
 
   let editing = false, held = $state(false)
   $effect(() => { if (!held) editing = false })
@@ -236,6 +272,7 @@
     if (event.altKey) return
     const box = one && nudged(one.box, event, [1, 1])
     if (box) edited(box, event.shiftKey ? 'resize' : 'move')
+    else if (key === 'f') { if (!event.repeat) find() }
     else if (key === 'a') toggleAdding()
     else if (key === 'enter' && adding && event.target === stage) putInMiddle()
     else if (key === 'n') step(1)
@@ -362,16 +399,17 @@
     if (edits === kept) depart(way); else ask(way)
   })
   function ask(way) { asking = way; if (!dialog.open) dialog.showModal() }
-  function discard() { const way = asking; kept = edits; dialog.close(); depart(way) }
+  function discard() { const way = asking; kept = edits; unwritten.clear(); dialog.close(); depart(way) }
   function depart({ to, back, reload }) {
-    leaving = true
+    leaving = halt = true
     if (reload) location.reload()
     else if (back) history.go(back); else goto(to)
   }
 
   onMount(() => {
     listBooks()
-    return () => { gone = true; written().then(() => release?.()); stop(); closeBooks() }
+    // What was still waiting behind the last write is written before the book is let go.
+    return () => { gone = true; written().then(() => write && unwritten.size ? writeAll() : null).then(() => release?.()); stop(); closeBooks() }
   })
   const chooseFiles = event => { const files = [...event.currentTarget.files]; event.currentTarget.value = ''; open(files) }
   const numbered = (p, n) => p.number > 1 || pages[n + 1]?.origin === p.origin
@@ -461,6 +499,7 @@
     </header>
     <div class="faults" role="alert">
       {#if keepFailed}<p class="fault">{t('cutter.kept.failed')}</p>{/if}
+      {#if unfound}<p class="fault">{t('cutter.find.failed', { name: unfound })}</p>{/if}
       {#if zipFailed}<p class="fault">{t('cutter.zip.failed')}</p>{/if}
       {#if refused.length}<p class="fault">{t('cutter.refused', { names: refused.slice(0, 3).join(', ') })}</p>{/if}
     </div>
@@ -491,7 +530,8 @@
           </div>
           {#if one && !adding && !several}<BoxEditor box={one.box} scale={view.scale} origin={{ x: view.x, y: view.y }} onedit={edited} snug bind:held />{/if}
         {/if}
-        {#if unreadable}<p class="status" role="alert">{t('cutter.unreadable')}</p>{/if}
+        {#if unreadable}<p class="status" role="alert">{t('cutter.unreadable')}</p>
+        {:else if (rev, page?.found && !units.length)}<p class="status">{t('cutter.find.none')}</p>{/if}
       </div>
       <aside class="side">
         {#if one}
@@ -508,9 +548,12 @@
           </div>
         {/if}
         {#if page?.credit}{@render credit(page.credit)}{/if}
+        {#if (rev, page?.found)}{@render credit(TRAINED_ON)}{/if}
       </aside>
     </div>
     <div class="tools">
+      <button type="button" class="ga-button finder" class:on={finding} disabled={halt && !!finding} aria-keyshortcuts="F" onclick={find}>{#if finding}{t('cutter.find.stop')} <small>{formatNumber(finding.done)} / {formatNumber(finding.total)}</small>{:else}{t('cutter.find')} <kbd>F</kbd>{/if}</button>
+      <span class="visually-hidden" role="status">{heard}</span>
       <button type="button" class="ga-button" class:on={adding} aria-pressed={adding} onclick={toggleAdding}>{adding ? t('pages.batch.adding') : t('pages.batch.add')} <kbd>A</kbd></button>
       <button type="button" class="ga-button touch" class:on={several} aria-pressed={several} onclick={() => several = !several}>{t('cutter.choose')}</button>
       <button type="button" class="ga-button" disabled={chosen.length < 2} onclick={joinChosen}>{t('cutter.join')} <kbd>M</kbd></button>
@@ -586,6 +629,7 @@
   .leave{padding:24px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);box-shadow:0 30px 90px var(--shadow)}
   .leave::backdrop{background:var(--backdrop)}
   .leave h2{margin:0 0 20px;font-size:17px;font-weight:500}
+  .finder small{margin-left:4px;font-size:11px;font-variant-numeric:tabular-nums}
   .status{position:absolute;left:12px;bottom:12px;margin:0;padding:6px 14px;border-radius:20px;background:var(--toast-surface);color:var(--on-color);font-size:12px}
   .side{display:flex;flex-direction:column;gap:12px;min-height:0;margin:-5px;padding:5px;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--scrollbar) transparent}
   .portrait{width:100%;aspect-ratio:1;border:1px solid var(--line);border-radius:8px}
@@ -613,5 +657,6 @@
     .tiles{flex:none;gap:4px}
     .tools{position:sticky;bottom:0;z-index:2;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px -16px 0;padding:8px 16px calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--paper)}
     .tools .ga-button{min-height:44px;padding-inline:6px}
+    .finder{grid-column:1 / -1}
   }
 </style>
