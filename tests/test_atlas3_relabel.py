@@ -148,11 +148,12 @@ def test_an_unlabeled_crop_is_filed_under_a_grapheme_with_its_character_open(lay
     before = crops(remote)
     listed, path = tmp_path / "open.json", tmp_path / "open.sqlite"
     listed.write_text(json.dumps([{"id": "ex:a1", "label": None, "grapheme": "う"}, {"id": "ex:b1", "label": None, "grapheme": "う"},
-                                  {"id": "ex:a2", "label": "い", "grapheme": "う"}], ensure_ascii=False))
+                                  {"id": "ex:a2", "label": "い", "grapheme": "う"},
+                                  {"id": "ex:b2", "label": None, "grapheme": None}], ensure_ascii=False))
     monkeypatch.setattr(sys, "argv", ["relabel.py", str(listed), str(path)])
     relabel.main()
     assert sqlite3.connect(path).execute("SELECT id, character, family, category FROM units").fetchall() == [("ex:a1", None, "う", "kana")]
-    assert capsys.readouterr().out.count("left out") == 2
+    assert capsys.readouterr().out.count("left out") == 3
     run(publish, monkeypatch, path)
     (head,) = remote.dbs["glyph-atlas-v3"].execute("SELECT coalesce(head, id) FROM graphemes WHERE text='う'").fetchone()
     after = crops(remote)

@@ -171,13 +171,15 @@ def units(relabels, mirror, atlas, *, force_override_human=False):
     rows, corpus, moved, left = [], [], {}, {}
     for item in relabels:
         # An item names the character a crop goes to, or the grapheme alone.
-        text, expected, other = item["id"], item["label"] or None, item.get("grapheme") or item["other"]
         open_form = "grapheme" in item
+        text, expected, other = item["id"], item["label"] or None, item["grapheme" if open_form else "other"]
         found = mirror.execute("SELECT id FROM ids WHERE text=?", (text,)).fetchone()
         crop = found and crop_of(atlas, found[0])
         to = atlas.execute("SELECT g.text, h.text FROM graphemes g JOIN graphemes h ON h.id=coalesce(g.head, g.id) WHERE g.text=?",
                            (other,)).fetchone()
-        if not crop or crop["kind"] not in (0, 1):
+        if open_form and not other:
+            left[text] = "names no grapheme"
+        elif not crop or crop["kind"] not in (0, 1):
             left[text] = "not a crop or corpus glyph on the site"
         elif (crop["character"] or None) != expected:
             left[text] = f"filed under {crop['character']}"
