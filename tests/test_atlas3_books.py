@@ -6,7 +6,12 @@ import sys
 from pathlib import Path
 
 import pytest
-from test_atlas3_publish import ids, layout, write_source  # noqa: F401 -- `layout` is the fixture
+from test_atlas3_publish import (  # noqa: F401 -- `layout` is the fixture
+    ids,
+    layout,
+    remove_run_outbox,
+    write_source,
+)
 
 from glyph_atlas import book_facts_input
 
@@ -250,6 +255,7 @@ def test_a_long_value_arrives_whole(layout, monkeypatch):  # noqa: F811
 def test_a_database_without_migration_0005_gets_it_first(layout, monkeypatch):  # noqa: F811
     root, _publish, remote = layout
     for db in (remote.dbs["glyph-atlas-v3"], sqlite3.connect(root / "out" / "atlas.sqlite")):
+        remove_run_outbox(db)
         db.executescript("DROP TABLE book_dates; DROP TABLE book_characters; DROP TABLE site; ALTER TABLE books DROP COLUMN title;")
     sources(root)
     books(remote, monkeypatch)
