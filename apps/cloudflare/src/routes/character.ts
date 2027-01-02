@@ -508,7 +508,7 @@ export async function graphemeForms(env: Env, ctx: ExecutionContext, url: URL, v
         shapes: read[i].shapes.map(shape => ({ ...shape, base: shared(shape, i) ? null : m.char })) })),
       variants: list(variants, []), related: list(related, [variants]), derived: list(derived, [variants, related]) };
   }, () => (due - Date.now()) / 1000);
-  const forms = await edge(ctx, new Request(`${url.origin}/layers/grapheme-forms/carried?c=${encodeURIComponent(head)}&v=${encodeURIComponent(`${GRAPHEME_FORMS_SHAPE}:${version}`)}`),
+  const forms = await edge(ctx, new Request(`${url.origin}/layers/grapheme-forms/carried?c=${encodeURIComponent(head)}&v=${encodeURIComponent(`${GRAPHEME_FORMS_SHAPE}:${TOTALS_SHAPE}:${version}`)}`),
     () => carriedForms(env, card, known.variants, claimsKept(env, claimsKey(stamps))));
   return { ...known, forms };
 }
@@ -606,7 +606,7 @@ async function familyUsage(env: Env, ctx: ExecutionContext, origin: string, card
   });
 }
 // The shape of the totals an edge copy holds; a change of what they count raises it.
-const TOTALS_SHAPE = 5;
+const TOTALS_SHAPE = 6;
 // The crops grapheme claims file, read once a request.
 type Claimed = () => Promise<FiledAt[]>;
 function claimsKept(env: Env, version: string): Claimed {
@@ -1064,7 +1064,7 @@ export async function decades(env: Env, ctx: ExecutionContext, url: URL, tools: 
   const axis = q.get('axis') === 'composed' ? 'composed' : 'witness', grapheme = q.get('scope') === 'grapheme';
   const version = axis === 'composed' ? await axisVersion(env) : `${(await currentPointer(env)).pub}:${characterKey(await catalogueStamps(env))}`;
   const attribution = await attributionOf(env, q, grapheme ? 'grapheme' : 'character');
-  const key = new Request(`${url.origin}/layers/decades?v=${encodeURIComponent(version)}&c=${encodeURIComponent(data.code_point)}&s=${grapheme}&a=${axis}${await attributionKey(env, attribution)}`);
+  const key = new Request(`${url.origin}/layers/decades?t=${TOTALS_SHAPE}&v=${encodeURIComponent(version)}&c=${encodeURIComponent(data.code_point)}&s=${grapheme}&a=${axis}${await attributionKey(env, attribution)}`);
   return edge(ctx, key, async () => {
     const g = await galleryOf(env, card, grapheme ? 'grapheme' : 'character', false, attribution);
     const years = axis === 'composed' ? await composedYears(env) : new Map<number, number>(), books = [...years.keys()].sort((a, b) => a - b);
@@ -1138,7 +1138,7 @@ export function bookCropsQuery(source: Source, kind: 0 | 1, books: number[], fil
     + ` WHERE ${where.join(' AND ')} ORDER BY shuffle,id LIMIT ?)`, values: [JSON.stringify(books), ...values, limit] };
 }
 async function bookRecords(env: Env, ctx: ExecutionContext, origin: string, g: Gallery, code_point: string, scope: Scope, attribution: string | null, lookup: StyleLookup, states: StateSets): Promise<BookRecord[]> {
-  const key = new Request(`${origin}/layers/books?b=4&v=${encodeURIComponent(await axisVersion(env))}&c=${encodeURIComponent(code_point)}&s=${scope}${await attributionKey(env, attribution)}`);
+  const key = new Request(`${origin}/layers/books?b=4&t=${TOTALS_SHAPE}&v=${encodeURIComponent(await axisVersion(env))}&c=${encodeURIComponent(code_point)}&s=${scope}${await attributionKey(env, attribution)}`);
   return edge(ctx, key, async () => {
     const reads = g.sources.flat().flatMap(source => ([0, 1] as const).map(kind => ({ kind, ...bookCellsQuery(source, kind) })));
     if (!reads.length) return [];
@@ -1398,7 +1398,7 @@ export async function chronology(env: Env, ctx: ExecutionContext, url: URL, tool
   const axis = q.get('axis') === 'composed' ? 'composed' : 'witness', grapheme = q.get('scope') === 'grapheme';
   const per = Math.max(1, integer(q, 'per', 6, 12)), filter = chronologyFilter(q), withheld = q.get('withheld') === 'show';
   const version = await axisVersion(env);
-  const key = new Request(`${url.origin}/layers/chronology?v=${encodeURIComponent(version)}&c=${encodeURIComponent(data.code_point)}&s=${grapheme}&a=${axis}&p=${per}`
+  const key = new Request(`${url.origin}/layers/chronology?t=${TOTALS_SHAPE}&v=${encodeURIComponent(version)}&c=${encodeURIComponent(data.code_point)}&s=${grapheme}&a=${axis}&p=${per}`
     + `&f=${encodeURIComponent(JSON.stringify(filter))}&w=${withheld}`);
   return edge(ctx, key, async () => {
     const [productions, composed, g, wanted, lookup] = await Promise.all([
