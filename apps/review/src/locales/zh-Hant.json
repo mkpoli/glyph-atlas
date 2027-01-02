@@ -354,6 +354,7 @@
   "chips.formsSort.label": "字樣排序",
   "chips.formsSort.structure": "依構形",
   "chips.glyphs": "字形",
+  "chips.glyphsChecked.other": "{count}個字形（已覈對{checked}）",
   "chips.grapheme": "字種",
   "chips.includeVariants": "包括異體字",
   "chips.jibo": "字母",

@@ -222,7 +222,7 @@ describe('a character page', () => {
     // 旹 is attested twice, 峕 once; 时 is kept apart as a simplification.
     expect(body.variants.items.map((v: any) => [v.char, v.sources, v.count, v.written])).toEqual([['旹', ['src1', 'src2'], 1, false], ['峕', ['src1'], 1, true]]);
     expect(body.variants.related.map((v: any) => [v.char, v.count])).toEqual([['时', 1]]);
-    expect(body.variants.derived).toEqual([{ char: '⿰目寺', code_point: null, encoded: false, count: 0, corpus_count: 0, sources: ['src3'],
+    expect(body.variants.derived).toEqual([{ char: '⿰目寺', code_point: null, encoded: false, count: 0, corpus_count: 0, checked_count: 0, flagged_count: 0, sources: ['src3'],
       routes: [[{ was: '日', became: '目', count: 4, pairs: [{ a: '昨', b: '眲', sources: ['src3'] }] }]] }]);
     expect(body.variants.writers).toEqual([{ char: '时', code_point: 'U+65F6', shared: true }]);
     expect(body.variants.sources).toEqual({ 'derived-ids': 'derived-ids', src1: 'Source One', src2: 'src2', src3: 'src3' });
@@ -245,7 +245,7 @@ describe('a character page', () => {
     const { status, body } = await get('/layers/characters/U+5CD5');
     expect(status).toBe(200);
     expect(body.variants.derived.map((v: any) => v.char)).toEqual(['⿱山巨\u{E0101}']);
-    expect(body.variants.derived[0]).toEqual({ char: '⿱山巨\u{E0101}', code_point: null, encoded: false, count: 0, corpus_count: 0,
+    expect(body.variants.derived[0]).toEqual({ char: '⿱山巨\u{E0101}', code_point: null, encoded: false, count: 0, corpus_count: 0, checked_count: 0, flagged_count: 0,
       sources: ['part-figures'], routes: [[{ was: '巨', became: '巨\u{E0101}', pairs: [] }]] });
     expect(body.variants.sources['part-figures']).toContain('Ideographic Variation Database');
     expect(body.variants.sources['derived-ids']).toBeUndefined();
@@ -310,17 +310,17 @@ describe('a character page', () => {
       db.query("INSERT INTO ledger_submissions(id,actor,request,response,at) VALUES(?,'reader','','','now')").run(`carried-${++version}`);
       return (await get('/layers/characters/' + code)).body.variants;
     };
-    const row = (value: string, count: number, corpus_count = 0) => ({ char: value, code_point: null, form: forms[value][0], scheme: forms[value][2], count, corpus_count });
+    const row = (value: string, count: number, corpus_count = 0, checked_count = 1, flagged_count = 0) => ({ char: value, code_point: null, form: forms[value][0], scheme: forms[value][2], count, corpus_count, checked_count, flagged_count });
     claim(PAGE_A, 0, '⿰木木'); claim(PAGE_B, 0, '⿰木木'); claim(PAGE_C, 0, '時\u{E0101}'); claim(PAGE_A, 1, '⿰目寺');
     // A code point of its own is no such form; nor is an IDS spelling a member (⿰日寺 → 時), or one people dispute, or one claimed on an earlier cut.
     claim(PAGE_A, 2, '旹'); claim(PAGE_B, 1, '⿰日寺'); claim(PAGE_B, 2, '⿰目寺', 'disputed'); claim(PAGE_B, 3, '⿰目寺', 'asserted', -1);
     const found = await listed();
-    expect(found.forms).toEqual([row('⿰木木', 2), row('⿰目寺', 1), row('時\u{E0101}', 0, 1)]);
+    expect(found.forms).toEqual([row('⿰木木', 2, 0, 1, 1), row('⿰目寺', 1), row('時\u{E0101}', 0, 1)]);
     // Encoded member 時 excludes crops carrying distinct finer forms (2 ⿰木木 + 1 ⿰目寺 in collection, 1 時󠄁 in corpus)
     // while keeping ⿰日寺 (which spells 時 itself); the grapheme total keeps every crop.
     const cardNow = (await get('/layers/characters/U+6642')).body;
     const shiMember = cardNow.grapheme.members.find((m: any) => m.char === '時');
-    expect([shiMember.count, shiMember.corpus_count]).toEqual([2, 1]);
+    expect([shiMember.count, shiMember.corpus_count, shiMember.checked_count]).toEqual([2, 1, 3]);
     expect([cardNow.grapheme.count, cardNow.grapheme.corpus_count]).toEqual([7, 2]);
     // Character-scope gallery for 時 excludes finer-form crops; grapheme scope includes them.
     const charOcc = (await get('/layers/occurrences?code_point=U%2B6642')).body;
@@ -1088,6 +1088,20 @@ describe('every query of the character routes', () => {
       // The productions are a few dozen rows; every other table is read by key or index.
       expect(found.replace('SCAN productions', '')).not.toMatch(/SCAN (crops|graphemes|codes|book_dates|books|current_claims|word_spellings|words)(?! USING)/);
     }
+  });
+
+  it('reports per-form and grapheme checked_count on members, grapheme, and variants', async () => {
+    const res = await get('/layers/characters/U%2B6642');
+    const members: { char: string; count?: number; corpus_count?: number; checked_count?: number }[] = res.body.grapheme.members;
+    // 時 has 5 collection (4 checked, 1 flagged) + 2 corpus (2 checked) = 6 checked out of 7.
+    // 时 and 旹 each have 1 checked crop; 呆 has 0. Family total: 8 checked out of 9.
+    expect([res.body.grapheme.count, res.body.grapheme.corpus_count, res.body.grapheme.checked_count, res.body.grapheme.flagged_count]).toEqual([7, 2, 8, 1]);
+    expect(members.map(m => [m.char, m.count, m.corpus_count, m.checked_count])).toEqual([
+      ['時', 5, 2, 6], ['时', 1, 0, 1], ['旹', 1, 0, 1], ['呆', 0, 0, 0], ['\u{F0003}', 0, 0, 0], ['\u{F0004}', 0, 0, 0],
+    ]);
+    expect(res.body.variants.items.map((v: any) => [v.char, v.count, v.checked_count])).toEqual([['旹', 1, 1], ['峕', 1, 1]]);
+    expect(res.body.variants.related.map((v: any) => [v.char, v.count, v.checked_count])).toEqual([['时', 1, 1]]);
+    expect(res.body.variants.writes.map((w: any) => [w.char, w.count, w.checked_count])).toEqual([['旹', 1, 1], ['峕', 1, 1]]);
   });
 });
 

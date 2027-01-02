@@ -350,6 +350,7 @@
   "chips.formsSort.label": "자형 정렬",
   "chips.formsSort.structure": "구성순",
   "chips.glyphs": "용례",
+  "chips.glyphsChecked.other": "글리프 {count}개 (확인됨 {checked})",
   "chips.grapheme": "자소",
   "chips.includeVariants": "이체자도 포함",
   "chips.jibo": "자모",

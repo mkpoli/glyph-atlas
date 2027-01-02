@@ -78,7 +78,11 @@
     const at = trigger.getBoundingClientRect()
     // What it describes has gone, or been scrolled away.
     if (!trigger.isConnected || !at.width || at.bottom < 0 || at.top > innerHeight) hide()
-    else placeBeside(root, trigger, { side })
+    else {
+      placeBeside(root, trigger, { side })
+      // What stands over the trigger, as the count of a chip, goes under it while the card is there.
+      trigger.toggleAttribute('data-card-above', root.getBoundingClientRect().bottom <= at.top)
+    }
   }
   function keydown(event) {
     if (event.key === 'Escape') {
@@ -170,7 +174,7 @@
     document.addEventListener('pointerdown', event => { if (!root.contains(event.target) && !trigger.contains(event.target)) hide() }, options)
     window.addEventListener('resize', place, options)
     window.addEventListener('scroll', event => { if (!root.contains(event.target)) place() }, options)
-    return () => stop.abort()
+    return () => { stop.abort(); trigger.removeAttribute('data-card-above') }
   })
 </script>
 
