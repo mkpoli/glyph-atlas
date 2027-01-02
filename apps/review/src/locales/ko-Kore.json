@@ -618,7 +618,7 @@
   "datasets.crops": "크롭",
   "datasets.empty": "아직 公開된 데이터셋이 없습니다.",
   "datasets.failed": "데이터셋을 불러오지 못했습니다.",
-  "datasets.fullIndex": "圖譜 總索引",
+  "datasets.fullIndex": "全體 索引",
   "datasets.huggingface": "Hugging Face",
   "datasets.kaggle": "Kaggle",
   "datasets.licence": "利用 許諾",

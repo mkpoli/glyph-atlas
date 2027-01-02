@@ -618,7 +618,7 @@
   "datasets.crops": "크롭",
   "datasets.empty": "아직 공개된 데이터셋이 없습니다.",
   "datasets.failed": "데이터셋을 불러올 수 없습니다.",
-  "datasets.fullIndex": "도보 전체 색인",
+  "datasets.fullIndex": "전체 색인",
   "datasets.huggingface": "Hugging Face",
   "datasets.kaggle": "Kaggle",
   "datasets.licence": "이용 조건",
