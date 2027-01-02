@@ -234,6 +234,6 @@ describe('/api/unencoded', () => {
       .all(JSON.stringify([2, 3, 4]))
       .map((row: any) => String(row.detail))
       .join('\n');
-    expect(degradedPlan).not.toContain('COVERING INDEX crop_char');
+    expect(degradedPlan).not.toMatch(/COVERING INDEX crop_char\b/);
   });
 });

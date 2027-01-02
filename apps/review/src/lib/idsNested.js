@@ -100,3 +100,56 @@ export function formBases(part, describe, baseOf) {
   const inside = nestedComponents(part, describe).map(item => baseOf(item.part)).filter(base => !STROKE.test(base))
   return [...new Set([baseOf(part), ...inside])].filter(Boolean)
 }
+
+function treesMatch(a, b, describe, depth = 0) {
+  if (a == null || b == null) return a === b
+  const wa = typeof a === 'string' ? a : write(a)
+  const wb = typeof b === 'string' ? b : write(b)
+  if (wa === wb) return true
+  if (depth >= NESTED_DEPTH) return false
+  if (isNode(a) && isNode(b)) {
+    return a.op === b.op && a.parts.length === b.parts.length
+      && a.parts.every((part, i) => treesMatch(part, b.parts[i], describe, depth + 1))
+  }
+  if (isNode(a) && typeof b === 'string') {
+    const db = describe(b)
+    return db != null && treesMatch(a, db, describe, depth + 1)
+  }
+  if (typeof a === 'string' && isNode(b)) {
+    const da = describe(a)
+    return da != null && treesMatch(da, b, describe, depth + 1)
+  }
+  return false
+}
+
+/**
+ * The first existing big form whose structural description matches `combined` (e.g. `⿸戶犬` → `戾`,
+ * or `⿰火⿸戸羽` → `煽` when `扇` is `⿸戸羽`), or null where no big form matches the selected
+ * combination of small forms.
+ * @param {any} combined
+ * @param {{ id: string, text: string, combined?: boolean }[]} bigForms
+ * @param {(part: any) => any} describe
+ */
+export function matchBigForm(combined, bigForms, describe) {
+  if (combined == null || !bigForms?.length) return null
+  const target = typeof combined === 'string' ? combined : write(combined)
+  if (!target) return null
+  for (const form of bigForms) {
+    if (form.combined) continue
+    if (form.text === target) return form
+    const desc = describe(form.text)
+    if (desc != null && treesMatch(combined, desc, describe)) return form
+  }
+  return null
+}
+
+/**
+ * Append a synthesized combination option to a big component's own form family when the selected
+ * small forms do not match any existing big form.
+ * @param {{ id: string, label: string, own: true, forms: any[] } | null} own
+ * @param {string} combinedText
+ */
+export function withCombinedForm(own, combinedText) {
+  if (!own || !combinedText || own.forms.some(form => form.text === combinedText)) return own
+  return { ...own, forms: [...own.forms, { id: combinedText, text: combinedText, combined: true }] }
+}
