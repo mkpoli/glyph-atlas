@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# The compiler for torch-sys 0.26, which is made for PyTorch 2.13: the headers of 2.14 need C++20 and lack a few functions.
+case " $* " in
+  *torch_api*) exec g++ "${@/#-std=c++17/-std=c++20}" -O0 -include "$(dirname "$0")/compat.h" ;; # wrappers that only forward; -O3 takes over 3 GB
+  *) exec g++ "${@/#-std=c++17/-std=c++20}" ;;
+esac
