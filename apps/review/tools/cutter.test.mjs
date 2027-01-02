@@ -92,3 +92,8 @@ test('planes of a run that are read at the same time never share memory', () => 
   expect(planes[4]).toMatchObject({ c: 5, w: 32, h: 16 })
   expect(bytes).toBeLessThan([0, 1, 2, 3, 4].reduce((sum, i) => sum + end(i) - planes[i].at, 0))
 })
+
+test('a divided box is not found again', () => {
+  const whole = makeUnit({ x: 10, y: 10, w: 80, h: 40 }, { kind: 'box' }), { units } = divide([whole], whole.id, true)
+  expect(beside(units, [makeUnit({ x: 10, y: 10, w: 80, h: 40 })], true)).toEqual(units)
+})

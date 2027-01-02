@@ -94,6 +94,8 @@
   function undo() {
     const record = pages[at]
     if (!record?.past.length) return
+    // Found boxes taken away can be found again.
+    if (record.units === record.added) record.found = false
     record.units = record.past.at(-1); record.past = record.past.slice(0, -1); chosen = []; changed(record)
   }
   const patch = (id, change, options) => set(units.map(unit => unit.id === id ? { ...unit, ...change } : unit), options)
@@ -112,7 +114,11 @@
     const rest = units.filter(unit => unit !== one)
     set([...rest.slice(0, to), one, ...rest.slice(to)])
   }
-  function turn(next) { rtl = next; bookChanged = true; if (units.length) set(sorted(units, next)); else keep() }
+  function turn(next) {
+    rtl = next; bookChanged = true
+    for (const record of pages) if (record.units.length) { record.past = [...record.past.slice(-99), record.units]; record.units = sorted(record.units, next); changed(record) }
+    keep()
+  }
 
   const TRAINED_ON = { text: '『日本古典籍くずし字データセット』（CODH）・AncientDoc・開源古籍 · CC BY-SA 4.0', href: 'https://github.com/mkpoli/glyph-atlas/blob/main/docs/licensing.md#character-finder' }
   // `finding` counts the pages: `{ done, total }`. The page in view is looked at on each press, others once.
@@ -137,11 +143,11 @@
     const found = unitsOf(await findCharacters(bitmap))
     if (gone) return
     const next = beside(record.units, found, rtl), added = next.length - record.units.length
-    if (added) { record.past = [...record.past.slice(-99), record.units]; record.units = next }
+    if (added) { record.past = [...record.past.slice(-99), record.units]; record.units = record.added = next }
     record.found = true; changed(record, added > 0)
     if (record !== pages[at]) return
     heard = next.length ? t('pages.boxes.count', { count: next.length }) : t('cutter.find.none')
-    if (!moved && !chosen.length) place()
+    if (!moved && !chosen.length && !adding) place()
   }
 
   let editing = false, held = $state(false)
@@ -393,16 +399,17 @@
     if (edits === kept) depart(way); else ask(way)
   })
   function ask(way) { asking = way; if (!dialog.open) dialog.showModal() }
-  function discard() { const way = asking; kept = edits; dialog.close(); depart(way) }
+  function discard() { const way = asking; kept = edits; unwritten.clear(); dialog.close(); depart(way) }
   function depart({ to, back, reload }) {
-    leaving = true
+    leaving = halt = true
     if (reload) location.reload()
     else if (back) history.go(back); else goto(to)
   }
 
   onMount(() => {
     listBooks()
-    return () => { gone = true; written().then(() => release?.()); stop(); closeBooks() }
+    // What was still waiting behind the last write is written before the book is let go.
+    return () => { gone = true; written().then(() => write && unwritten.size ? writeAll() : null).then(() => release?.()); stop(); closeBooks() }
   })
   const chooseFiles = event => { const files = [...event.currentTarget.files]; event.currentTarget.value = ''; open(files) }
   const numbered = (p, n) => p.number > 1 || pages[n + 1]?.origin === p.origin

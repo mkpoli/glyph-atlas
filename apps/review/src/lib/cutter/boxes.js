@@ -16,9 +16,14 @@ export function insert(units, unit, rtl) {
   return [...units.slice(0, at), unit, ...units.slice(at)]
 }
 
-/** The found units beside those of a person, which stand: a found box whose middle lies in one of them is left out. */
+/**
+ * The found units beside those of a person, which stand: a found box whose middle lies in one of them, or that they
+ * cover by half, as the halves of a divided one do, is left out.
+ */
 export function beside(units, found, rtl) {
+  const shared = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y))
   const taken = ({ x, y, w, h }) => units.some(({ box }) => x + w / 2 > box.x && x + w / 2 < box.x + box.w && y + h / 2 > box.y && y + h / 2 < box.y + box.h)
+    || units.reduce((sum, { box }) => sum + shared({ x, y, w, h }, box), 0) > w * h / 2
   const fresh = found.filter(unit => !taken(unit.box))
   return units.length ? fresh.reduce((all, unit) => insert(all, unit, rtl), units) : sorted(fresh, rtl)
 }

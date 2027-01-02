@@ -25,6 +25,9 @@ function greyOf(bitmap) {
   const width = Math.round(bitmap.width * scale), height = Math.round(bitmap.height * scale)
   const context = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })
   context.imageSmoothingQuality = 'high'
+  // Ink on a clear ground is ink on white paper.
+  context.fillStyle = '#fff'
+  context.fillRect(0, 0, width, height)
   context.drawImage(bitmap, 0, 0, width, height)
   bitmap.close()
   const { data } = context.getImageData(0, 0, width, height), grey = new Uint8Array(width * height)
