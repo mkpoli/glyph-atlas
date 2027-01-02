@@ -210,6 +210,51 @@ def test_snapshot_follows_a_record_to_another_pack(tmp_path):
     db.close()
 
 
+@pytest.mark.parametrize("fresh", [True, False])
+def test_a_stopped_first_reading_goes_on_where_it_stopped(tmp_path, monkeypatch, fresh):
+    store, crops = tmp_path / "store", [((page << 24), 1, None) for page in range(1, 6)]
+
+    def out(pack: str, revs: dict[int, int]) -> Path:
+        return _make_atlas_out(tmp_path, {page: (rev, [{"slot": 0, "id": f"ex:{page}", "record_place": [pack, 5, 10]}])
+                                          for page, rev in revs.items()}, crops, {})
+
+    revs = dict.fromkeys(range(1, 6), 1)
+    if not fresh:
+        similar_sync.snapshot(store, out("packs/a.bin", revs), encoder="e" * 64)
+        db = similar_sync.open_inventory(store)
+        db.execute("DELETE FROM meta WHERE key='follows_records'")
+        db.commit()
+        db.close()
+
+    read, whole = [], similar_sync._read_page_bundle_entries
+
+    def stops_at_four(args):
+        read.append(args[1])
+        if args[1] == 4:
+            raise KeyboardInterrupt
+        return whole(args)
+
+    monkeypatch.setattr(similar_sync, "_read_page_bundle_entries", stops_at_four)
+    with pytest.raises(KeyboardInterrupt):
+        similar_sync.snapshot(store, out("packs/b.bin", revs), encoder="e" * 64, page_batch=1, workers=1)
+    assert read == [1, 2, 3, 4]
+
+    # Page 2 is published again meanwhile.
+    read.clear()
+    monkeypatch.setattr(similar_sync, "_read_page_bundle_entries", lambda args: read.append(args[1]) or whole(args))
+    atlas_out = out("packs/b.bin", revs | {2: 2})
+    similar_sync.snapshot(store, atlas_out, encoder="e" * 64, page_batch=1, workers=1)
+    assert read == [2, 4, 5]
+    db = similar_sync.open_inventory(store)
+    assert db.execute("SELECT DISTINCT record_pack FROM crops").fetchall() == [("packs/b.bin",)]
+    assert db.execute("SELECT count(*) FROM crops WHERE status='active'").fetchone() == (5,)
+    assert db.execute("SELECT 1 FROM meta WHERE key='reread_to'").fetchone() is None
+    db.close()
+    read.clear()
+    similar_sync.snapshot(store, atlas_out, encoder="e" * 64)
+    assert read == []
+
+
 def test_snapshot_refuses_inventory_with_wrong_page_ids(tmp_path):
     cid = (1 << 24) | 0
     pages = {1: (1, [{"slot": 0, "id": "ex:0", "image": "/atlas/media/aaa.webp"}])}
