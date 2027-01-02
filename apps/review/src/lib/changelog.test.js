@@ -1,10 +1,54 @@
 import { describe, expect, test } from 'bun:test'
-import { buildChangelogUrl, creditInitial, groupChangelogByMonth } from './changelog.js'
+import {
+  buildChangelogUrl,
+  creditInitial,
+  groupChangelogByMonth,
+  parseChangelogKinds,
+  serializeChangelogKinds,
+  toggleChangelogKind,
+} from './changelog.js'
+
+describe('changelog multi-select kinds', () => {
+  test('parses comma-separated kinds in canonical order and preserves internal deep links', () => {
+    expect(parseChangelogKinds('fix,feat')).toEqual(['feat', 'fix'])
+    expect(parseChangelogKinds('feat,fix,feat,bogus')).toEqual(['feat', 'fix'])
+    expect(parseChangelogKinds('internal')).toEqual(['internal'])
+    expect(parseChangelogKinds('feat,internal')).toEqual(['feat', 'internal'])
+    expect(parseChangelogKinds('all')).toEqual([])
+    expect(parseChangelogKinds('feat,all')).toEqual([])
+    expect(parseChangelogKinds('')).toEqual([])
+  })
+
+  test('toggles categories, resets on all, and preserves explicit 5-kind filter when internal is included', () => {
+    let kinds = []
+    kinds = toggleChangelogKind(kinds, 'feat')
+    expect(kinds).toEqual(['feat'])
+    kinds = toggleChangelogKind(kinds, 'fix')
+    expect(kinds).toEqual(['feat', 'fix'])
+    kinds = toggleChangelogKind(kinds, 'feat')
+    expect(kinds).toEqual(['fix'])
+    kinds = toggleChangelogKind(kinds, 'fix')
+    expect(kinds).toEqual([])
+
+    // Selecting all five collapses to All ([]) when internal is off, but stays explicit when internal is on
+    expect(toggleChangelogKind(['feat', 'fix', 'data', 'perf'], 'docs')).toEqual([])
+    expect(toggleChangelogKind(['feat', 'fix', 'data', 'perf'], 'docs', { includeInternal: true }))
+      .toEqual(['feat', 'fix', 'data', 'perf', 'docs'])
+
+    // Explicit All resets
+    expect(toggleChangelogKind(['feat', 'data'], 'all')).toEqual([])
+    expect(serializeChangelogKinds(['fix', 'feat'])).toBe('feat,fix')
+    expect(serializeChangelogKinds([])).toBe('')
+  })
+})
 
 describe('buildChangelogUrl', () => {
-  test('omits default values and encodes active filters', () => {
+  test('omits default values and encodes active single and multi-select filters', () => {
     expect(buildChangelogUrl({ project: 'glyph-atlas', lang: 'en', kind: 'all', source: 'all' }))
       .toBe('/api/changelog?project=glyph-atlas&lang=en')
+
+    expect(buildChangelogUrl({ project: 'glyph-atlas', lang: 'en', kinds: ['fix', 'feat'] }))
+      .toBe('/api/changelog?project=glyph-atlas&lang=en&kind=feat%2Cfix')
 
     expect(buildChangelogUrl({
       project: 'unencoded-db',

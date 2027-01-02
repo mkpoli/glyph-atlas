@@ -88,7 +88,7 @@ const recordStyle = (style: string | null) => style !== null && STYLE_KEYS.has(s
 export type RecordRow = DamageRow & { id: number; kind: number; book: number; state: string | null; revision: number; cut: number;
   category: string | null; char: string | null; head: string | null; production: string | null; rev: number; page_key: string;
   document: string; x: number | null; y: number | null; w: number | null; h: number | null; issue: string | null; flag: string | null;
-  reviewed: number; written: number; settled: number; redrawn_at: number | null; cluster_key: string | null; form_row: number; glyph_set: number; form: string | null; form_issue: string | null;
+  reviewed: number; written: number; relabelled?: number; settled: number; redrawn_at: number | null; cluster_key: string | null; form_row: number; glyph_set: number; form: string | null; form_issue: string | null;
   form_character: string | null; written_family: string | null; style: string | null; own_style: number | null; base_style: string | null;
   locked_fields?: string | null;
   bbox_version?: string | null; grapheme_version?: string | null; form_version?: string | null; style_version?: string | null };
@@ -110,6 +110,9 @@ export const MARKS = (c: string) => `(SELECT count(*) FROM events e WHERE e.crop
 // Whether a standing review explicitly named the crop's written character.
 export const WRITTEN = (crop: string) => `EXISTS(SELECT 1 FROM events e WHERE e.crop=${crop} AND e.named IS NOT NULL
   AND NOT EXISTS(SELECT 1 FROM events u WHERE u.reverses=e.id))`;
+/** Whether the publisher filed the crop under another character than its source names (`relabel.py`). A corpus
+ *  glyph's published record keeps the source's own transcription, so its row says what it is written as. */
+export const RELABELLED = (c: string) => `EXISTS(SELECT 1 FROM pipeline_runs pr WHERE pr.id=${c}.grapheme_run AND pr.source GLOB '*relabel.py')`;
 // One crop's row with everything its record takes from D1, every join a key lookup and every event read a
 // range of `events` (crop, revision). Each event holds the crop's values after it, undos (`reverses`) included, so a
 // flagged crop's issue is its last event's: the one a batch correction left it with (`kept_issue`), else its
@@ -135,7 +138,7 @@ export const recordQuery = () => `SELECT c.id,${DAMAGE_COLUMNS},c.kind,c.book,s.
   CASE WHEN r.x IS NOT NULL THEN (SELECT min(e.at) FROM events e WHERE e.crop=c.id AND e.cut=c.cut AND e.x=r.x AND e.y=r.y AND e.w=r.w AND e.h=r.h)
     END AS redrawn_at,
   EXISTS(SELECT 1 FROM events e WHERE e.crop=c.id AND e.kind<3 AND NOT EXISTS(SELECT 1 FROM events u WHERE u.reverses=e.id)) AS reviewed,
-  ${WRITTEN('c.id')} AS written,
+  ${WRITTEN('c.id')} AS written,${RELABELLED('c')} AS relabelled,
   c.revision-${MARKS('c')} AS settled,
   ${FORM_COLUMNS},st.key AS style,
   (SELECT e.style IS NOT NULL FROM events e WHERE e.crop=c.id AND e.kind=${STYLE_KIND} ORDER BY e.revision DESC LIMIT 1) AS own_style,
@@ -167,11 +170,15 @@ const scriptOf = (written: string): string => drawnForm(written) ? drawnForm(wri
   : isSeal(written) ? 'seal' : isGugyeol(written) ? 'gugyeol' : 'symbol';
 
 /** A human reading takes precedence over an older forms-tool decision. */
-export function writtenRecord(record: Json, written: string, head: string | null): Json {
+export function writtenRecord(record: Json, written: string, head: string | null, basis = 'human_review'): Json {
   return { ...record, label: written, char: written, code_point: codePoints(written), written_character: written,
-    identity_status: 'assigned', identity_basis: 'human_review', script: scriptOf(written),
+    identity_status: 'assigned', identity_basis: basis, script: scriptOf(written),
     grapheme: codePoints(head ?? written), visual_group: null, category: categoryOf(written) };
 }
+
+/** A corpus glyph's published record under the character the publisher relabelled it to (`RELABELLED`), if it did. */
+export const relabelledRecord = (record: Json, row: { char: string | null; head?: string | null; relabelled?: number } | null | undefined): Json =>
+  row?.relabelled && row.char ? writtenRecord(record, row.char, row.head ?? null, 'relabel') : record;
 
 // Texts of `graphemes` with the head each is filed under, null for one no table files yet.
 export const filedQuery = () => `SELECT g.text,h.text AS head FROM graphemes g LEFT JOIN graphemes h ON h.id=g.head WHERE g.text IN (SELECT value FROM json_each(?))`;
@@ -205,7 +212,7 @@ export const styleFields = (row: Pick<RecordRow, 'style' | 'own_style' | 'base_s
 export function cropRecord(row: RecordRow, base: Json, source: string): Json {
   const corpus = row.kind === 1;
   let record: Json = Object.fromEntries(Object.entries(base).filter(([key]) => !INTERNAL.includes(key)));
-  if (corpus) record = formed(record, formRow(row), { codePoints });
+  if (corpus) record = formed(relabelledRecord(record, row), formRow(row), { codePoints });
   Object.assign(record, { id: publicId(row.id), source_id: source, ...(corpus ? { origin: 'corpus' } : {}) });
   if (!corpus) Object.assign(record, { label: row.char ?? record.label, production: row.production ?? 'unknown', page_id: row.page_key });
   const fieldStatus = fieldStatusFromLocked(row.locked_fields);
@@ -327,7 +334,7 @@ export function fullPageFor(
 }
 
 type Box = { x: number; y: number; w: number; h: number };
-const validBox = (b: unknown): b is Box =>
+export const validBox = (b: unknown): b is Box =>
   Boolean(b && typeof b === 'object' && Number.isFinite((b as Box).x) && Number.isFinite((b as Box).y) && (b as Box).w > 0 && (b as Box).h > 0);
 const boxInside = (inner: Box, outer: Box) =>
   inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.w <= outer.x + outer.w && inner.y + inner.h <= outer.y + outer.h;
@@ -342,20 +349,21 @@ export function pendingPreviewFromBundle(
   const s = Array.isArray(record.source_scale) && record.source_scale[0] > 0 && record.source_scale[1] > 0 ? record.source_scale : null;
   const [sx, sy] = s ?? [1, 1];
   const target: Box = { x: box.x * sx, y: box.y * sy, w: box.w * sx, h: box.h * sy };
-  const scaleField = s && (s[0] !== 1 || s[1] !== 1) ? { source_scale: s } : {};
+  // The box of the published image goes with the preview, so a page can tell a redraw onto something else.
+  const drawn = { ...(s && (s[0] !== 1 || s[1] !== 1) ? { source_scale: s } : {}), ...(validBox(record.crop_box) ? { crop_box: record.crop_box } : {}) };
 
   if (typeof record.context_image === 'string' && record.context_image && validBox(record.context_box) && boxInside(target, record.context_box)) {
-    return { context_image: record.context_image, context_box: record.context_box, ...scaleField };
+    return { context_image: record.context_image, context_box: record.context_box, ...drawn };
   }
   const full = fullPageFor(record, page ?? null);
   if (full && boxInside(target, full.page_box)) {
-    return { page_image: full.page_image, page_box: full.page_box, ...scaleField };
+    return { page_image: full.page_image, page_box: full.page_box, ...drawn };
   }
   const pageW = Number(page?.width), pageH = Number(page?.height);
   if (record.origin !== 'corpus' && record.full_page_available !== false && typeof record.image_sha256 === 'string' && record.image_sha256 && pageW > 0 && pageH > 0) {
     const pageBox: Box = { x: 0, y: 0, w: Math.round(pageW * sx), h: Math.round(pageH * sy) };
     if (boxInside(target, pageBox)) {
-      return { page_image: '/images/' + record.image_sha256, page_box: pageBox, ...scaleField };
+      return { page_image: '/images/' + record.image_sha256, page_box: pageBox, ...drawn };
     }
   }
   return {};

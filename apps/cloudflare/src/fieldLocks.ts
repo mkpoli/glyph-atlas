@@ -152,6 +152,14 @@ export function isHumanActor(key: string | null | undefined, via?: string | null
   return true;
 }
 
+const sqlLiteral = (value: string) => `'${value.replaceAll("'", "''")}'`;
+/** SQL predicate matching automated/machine actor keys in `col`, mirroring `isHumanActor`. */
+export function machineActorSql(col: string): string {
+  const exact = `${col} IN (${[...MACHINE_KEYS].map(sqlLiteral).join(',')})`;
+  const prefixes = MACHINE_PREFIXES.map(prefix => `substr(${col},1,${prefix.length})=${sqlLiteral(prefix)}`).join(' OR ');
+  return `${exact} OR ${prefixes}`;
+}
+
 /** Upsert a field lock using the crop's current revision in D1 (for claim/form writes that do not bump revision). */
 export function lockFieldAtCurrentRevisionStatement(
   env: Env,

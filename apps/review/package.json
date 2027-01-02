@@ -9,7 +9,7 @@
     "dev": "vite dev",
     "build": "vite build",
     "preview": "vite preview",
-    "check": "bun tools/i18n-check.mjs && bun tools/check.mjs",
+    "check": "bun tools/i18n-check.mjs && bun tools/components-check.mjs && bun tools/check.mjs",
     "browser-check": "bun tools/browser-check.mjs"
   },
   "devDependencies": {
@@ -25,7 +25,8 @@
     "@better-auth/passkey": "^1.7.7",
     "@glyph-atlas/design-system": "file:../../packages/design-system",
     "better-auth": "^1.7.7",
-    "han-compose": "github:mkpoli/han-compose#5815884319506cc0a5f80be2e8f00391f67cb2bb",
+    "han-compose": "github:mkpoli/han-compose#8639a5ee72be30b6fb7b30a364db039c3678f2a7",
+    "ids-input": "github:mkpoli/ids-input#3f1ead2fef8b5e313e6237254751599dae34ac6a",
     "onnxruntime-web": "1.30.0"
   }
 }

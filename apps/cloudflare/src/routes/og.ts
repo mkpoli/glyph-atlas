@@ -1,7 +1,7 @@
 // Dynamic 1200x630 Open Graph PNG card routes (`/og/v1/...`), cached at the Cloudflare edge.
 // Every route reads real crop/page media directly from R2 (`MEDIA`) and keeps D1 queries strictly
 // indexed and bounded (`LIMIT`).
-import { cropItems } from '../atlas3';
+import { listingItems } from '../atlas3Listing';
 import { bookCounts } from '../atlas3Answers';
 import { corpusBookPages } from '../corpusPages';
 import { axisOf } from '../dating';
@@ -142,7 +142,7 @@ async function buildBookSpec(env: Env, key: string, lang: string | undefined, ct
 
   let tiles: OgTile[] = [];
   if (pickedIds.length) {
-    const hydrated = await cropItems(env, pickedIds, { ctx });
+    const hydrated = await listingItems(env, pickedIds, { ctx });
     tiles = await itemsToTiles(env, hydrated, 9, 180, ctx, (item, _idx, dataUri) => {
       const char = item.written_character ?? item.label ?? '';
       const validChar = char && char !== '〓' ? char : '';

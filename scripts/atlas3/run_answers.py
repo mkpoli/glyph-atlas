@@ -22,6 +22,7 @@ import json
 import sqlite3
 from collections import defaultdict
 
+import static_runs
 from build import OUT
 
 GRID = 480
@@ -77,11 +78,16 @@ class Answers:
     """Writes answers from the local runs copy, read only; with `texts`, a translation whose `texts`
     table stands in for the copy's `run_text`, for a load that has not written it yet."""
 
-    def __init__(self, texts=None):
+    def __init__(self, texts=None, *, overlay=None):
         self.runs = sqlite3.connect(f"file:{OUT / 'atlas-runs.sqlite'}?mode=ro", uri=True)
         if texts is not None:
             self.runs.execute("ATTACH ? AS tr", (f"file:{texts}?mode=ro",))
             self.runs.execute("CREATE TEMP VIEW run_text AS SELECT first, size, text FROM tr.texts")
+        # Reference refiling and the written-form loader rebuild the same objects.
+        overlay = overlay or static_runs.current(OUT)
+        self.overlay = overlay is not None and overlay.exists()
+        if self.overlay:
+            static_runs.attach(self.runs, overlay)
 
     def close(self):
         """Lets the copies go, so the load and the publisher can write them."""
@@ -97,7 +103,9 @@ class Answers:
     def forms(self, where, args=()):
         """{(size, graphemes): [(text, n)]} of the runs `where` selects."""
         found = defaultdict(list)
-        for size, graphemes, text, n in self.runs.execute(forms_query(where), args):
+        sql = (f"SELECT size,graphemes,text,count(*) FROM effective_forms r WHERE graphemes<>'' AND text IS NOT NULL AND {where} "
+               "GROUP BY 1,2,3" if self.overlay else forms_query(where))
+        for size, graphemes, text, n in self.runs.execute(sql, args):
             found[(size, graphemes)].append((text, n))
         return found
 
@@ -122,8 +130,9 @@ class Answers:
     def grids(self):
         """Explore's grids, from `run_stats` and the forms counted in the shards, which are written first."""
         for size in (2, 3):
-            top = self.runs.execute("SELECT graphemes, n, down FROM run_stats WHERE size = ? AND graphemes <> '' "
-                                    f"ORDER BY n DESC, graphemes LIMIT {GRID}", (size,)).fetchall()
+            counts = ("SELECT graphemes,count(*) AS n,count(*) FROM effective_runs WHERE size=? AND graphemes<>'' GROUP BY graphemes"
+                      if self.overlay else "SELECT graphemes,n,down FROM run_stats WHERE size=? AND graphemes<>''")
+            top = self.runs.execute(f"{counts} ORDER BY n DESC, graphemes LIMIT {GRID}", (size,)).fetchall()
             read = {}
 
             def forms(graphemes, size=size, read=read):
@@ -138,9 +147,10 @@ class Answers:
         """Each book's grid of each length: every book's, or those of `books`, which a book with no runs
         left empties."""
         where = "graphemes <> ''" + (f" AND book IN ({','.join('?' * len(books))})" if books is not None else "")
+        source = "effective_runs" if self.overlay else "runs"
         counted = defaultdict(list)
         for book, size, g, n, down in self.runs.execute(
-                f"SELECT book, size, graphemes, count(*), count(*) FROM runs WHERE {where} GROUP BY book, size, graphemes",
+                f"SELECT book, size, graphemes, count(*), count(*) FROM {source} WHERE {where} GROUP BY book, size, graphemes",
                 list(books or ())):
             counted[(book, size)].append((g, n, down))
         for book in (books if books is not None else sorted({b for b, _s in counted})):

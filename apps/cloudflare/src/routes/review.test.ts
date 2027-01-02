@@ -7,8 +7,10 @@ import { d1 } from '../forms.test';
 import { bundleKey, cropId, publicId } from '../atlas3';
 import { ownedActors, ownedKeys } from '../auth';
 import { Problem } from '../busy';
-import { body, canonical, literal, text } from '../input';
+import { body, canonical, graphemeKey, literal, text } from '../input';
+import { graphemeKey as claimedKey } from '../ledger';
 import { cropNow, formOfCrop, setForm, setGrapheme, type ClaimTools } from './claims';
+import { listingItems } from '../atlas3Listing';
 import { foundCrop } from '../cropRecords';
 import { STALE_CODE } from '../atlas3Crops';
 import { catalogueKey, catalogueStamps } from '../atlas3Stamps';
@@ -705,6 +707,18 @@ describe('an undo', () => {
     expect(db.query('SELECT x,y,w,h,state FROM reviews WHERE crop=?').get(ids[3])).toEqual({ x: null, y: null, w: null, h: null, state: 3 });
   });
 
+  it('names a character with no code point by its description, and takes it back', async () => {
+    const { db, env, ids } = setup();
+    const label = (id: number) => (db.query('SELECT g.text FROM crops c JOIN graphemes g ON g.id=c.char WHERE c.id=?').get(id) as any).text;
+    const named = (character: string, n: number) => send(env, `/layers/units/${publicId(ids[6])}`, { id: uuid(n), revision: 0, source_revision: G,
+      verdict: 'wrong', issue: 'character', character });
+    expect((await named('⿰礻', 1)).status).toBe(422);
+    expect((await named('⿰礻密', 2)).status).toBe(200);
+    expect([label(ids[6]), crop(db, ids[6]).category]).toEqual(['⿰礻密', 2]);
+    expect((await send(env, `/atlas/corrections/${uuid(2)}/undo`, {})).status).toBe(200);
+    expect(label(ids[6])).toBe('は');
+  });
+
   it('is refused once a later review changed the crop, unless an admin passes over the reviewer\'s own undone work', async () => {
     const { db, env, ids } = setup();
     const review = (n: number, revision: number, answer: object, user: string, path = 'atlas/characters') =>
@@ -906,6 +920,34 @@ describe('a corpus glyph\'s review', () => {
     await send(env, '/atlas/rounds', { id: uuid(2), grapheme: 'U+306F', answers: [glyph(ids[8], { verdict: 'unsure' })],
       seen: [glyph(ids[7])], skipped: [glyph(ids[6], { revision: 1 })] });
     expect(db.query('SELECT crop FROM corpus_rows ORDER BY seq').all().map((r: any) => r.crop)).toEqual([ids[6], ids[8], ids[7]]);
+  });
+
+  it('shows a corpus glyph the publisher relabelled under its new character, and reviews it as that', async () => {
+    const { db, env, ids } = setup();
+    db.exec(`INSERT INTO model_versions(id,stage,version,artifact_sha256,created_at) VALUES(901,'ocr','relabel@2026-12-29-x','',0),(902,'ocr','reader@1','',0);
+      INSERT INTO pipeline_runs(id,model_version,recipe_hash,code_commit,source,started_at) VALUES(901,901,'r','c','relabel.py',0),(902,902,'r','c','reader',0);
+      INSERT OR IGNORE INTO graphemes(text) VALUES('ハ');
+      UPDATE crops SET char=(SELECT id FROM graphemes WHERE text='ハ'),revision=1,bumps=1,grapheme_run=901 WHERE id=${ids[6]};
+      UPDATE crops SET grapheme_run=902 WHERE id=${ids[7]};`);
+    expect((await foundCrop(env, ids[6]))!.record).toMatchObject({ label: 'ハ', written_character: 'ハ', identity_basis: 'relabel', script: 'katakana', state: 'pending' });
+    expect((await listingItems(env, [ids[6]]))[0]).toMatchObject({ label: 'ハ', written_character: 'ハ' });
+    // One a reader's run filed keeps the character its record names.
+    expect((await foundCrop(env, ids[7]))!.record.written_character).toBe('は');
+    const same = await send(env, `/layers/units/${publicId(ids[6])}`, { id: uuid(1), revision: 1, source_revision: G, verdict: 'wrong', issue: 'character', character: 'ハ' });
+    expect(same.status).toBe(422);
+    const agreed = await send(env, `/layers/units/${publicId(ids[6])}`, { id: uuid(2), revision: 1, source_revision: G, verdict: 'match', shown: 'ハ' });
+    expect(agreed.status).toBe(200);
+    // The forms tool's character of a relabelled crop is the one shown and the one judged.
+    db.exec(`INSERT INTO form_clusters(id,key,family,label,count,coherence,shape_position,size_position,list,form,character) VALUES(77,'relabelled','U+30CF','ハ',1,1,1,1,'relabelled','へ','へ');
+      UPDATE crops SET cluster=77 WHERE id=${ids[6]}`);
+    expect((await foundCrop(env, ids[6]))!.record.written_character).toBe('へ');
+    expect(((await reviewCrops(env, [ids[6]])).get(ids[6]) as any).data.written_character).toBe('へ');
+    // A relabel forced over a reviewer's name is what the crop is judged as.
+    const named = await send(env, `/layers/units/${publicId(ids[8])}`, { id: uuid(3), revision: 0, source_revision: G, verdict: 'wrong', issue: 'character', character: 'へ' });
+    expect(named.status).toBe(200);
+    db.exec(`UPDATE crops SET char=(SELECT id FROM graphemes WHERE text='ハ'),revision=revision+1,bumps=bumps+1,grapheme_run=901 WHERE id=${ids[8]}`);
+    expect((await foundCrop(env, ids[8]))!.record.written_character).toBe('ハ');
+    expect(((await reviewCrops(env, [ids[8]])).get(ids[8]) as any).data.written_character).toBe('ハ');
   });
 
   it('redraws a corpus glyph with context via /atlas/characters/:id, captures recrop/proposed_box, and undoes cleanly', async () => {
@@ -1462,6 +1504,15 @@ describe('a form claimed with its character', () => {
     // A figure and the character itself are forms of their character.
     expect((await save(3, 1, { form: '圖' + IVS })).status).toBe(200);
     expect((await save(4, 2, { form: '圖' })).status).toBe(200);
+    // The description of an encoded character names it and its form alike.
+    expect((await save(5, 3, { character: '⿱山敢', form: '⿱山敢' })).status).toBe(200);
+    // A description written with many named parts runs past 256 letters.
+    const long = '⿰'.repeat(26) + '&X-00087;'.repeat(27);
+    expect((await save(6, 4, { character: long, form: long })).status).toBe(200);
+    // Its key names each of its code points, and is a grapheme like any other.
+    const key = [...long].map(c => 'U+' + c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')).join(' ');
+    expect(graphemeKey(key)).toBe(key);
+    expect(claimedKey(key)).toBe(true);
     expect([live(1), live(2)].flat().map((row: any) => row.form)).toEqual(['圖' + IVS, '圖']);
   });
 

@@ -24,27 +24,29 @@
   import AddForm from './AddForm.svelte'
   import { NESTED_DEPTH, foldParts, formBases, matchBigForm, nestedFamilies, replaceNested, withCombinedForm } from '../lib/idsNested.js'
   import { normaliseParts } from '../../../cloudflare/src/customParts.ts'
+  import 'ids-input/fonts.css'
+  import { IdsPicker, createLookup, translator } from 'ids-input/svelte'
+  import { cachedIdsMessages, getIdsAdapter, idsLocale, loadIdsMessages } from '../lib/idsAdapter.js'
   import CharacterSearch from './CharacterSearch.svelte'
   import IdsPreview from './IdsPreview.svelte'
-  import IdsFrom from './IdsFrom.svelte'
   import IdsInlineEdit from './IdsInlineEdit.svelte'
-  import IdsParts from './IdsParts.svelte'
   import FigureText from './FigureText.svelte'
   import ScriptText from './ScriptText.svelte'
   import OperatorIcon from './OperatorIcon.svelte'
-  import { CODES, KEYS, OPERATORS, OP_NAMES, arity, isDescription, isNode, isPart, isTianComponent, isSequence, layout, neighbor, nextEmpty, parse, partAt, paths,
+  import { CODES, KEYS, OPERATORS, OP_NAMES, arity, isDescription, isNode, isPart, isTianComponent, isSequence, neighbor, nextEmpty, parse, partAt, paths,
     dropAction, promote, rangeToken, reorderSiblings, replaceAt, samePath, slotAt, swapOp, swapParts, tokenize, within, unalias, unwrap, clear, wrap, write,
     namingOperator, isComponent, leaves, EMPTY } from '../lib/ids.js'
+  import { historyShortcut, recordSnapshot, redoStep, undoStep } from '../lib/idsComposerHistory.js'
+  import { boxLayout, boxSize } from '../lib/idsView.js'
   import { lookupChar, pickOwnIds, regionNames, startCharacter, tokens, variants } from '../lib/decompose.js'
   import { ids } from '../lib/layers.js'
   import { drawnFigures, componentVariantForms, figuresFor, variationSequenceMap } from '../lib/partFigures.js'
-  import { base, t } from '../lib/i18n.svelte.js'
+  import { base, locale, t } from '../lib/i18n.svelte.js'
   let { start = '', char = '', disabled = false, useLabel = '', onuse, onedit = null } = $props()
 
   // The key that puts each operator, and its name.
   const KEY = Object.fromEntries(Object.entries(KEYS).map(([key, op]) => [op, key]))
   const name = op => t(`form.ids.op.${OP_NAMES[op]}`)
-  const HISTORY = 100
   const PART_DRAG = 'application/x-ids-part'
   // Where the preview's drawings come from and the terms they carry.
   const SOURCES = 'https://github.com/mkpoli/glyph-atlas/blob/main/docs/licensing.md#composer-drawings'
@@ -68,7 +70,7 @@
     }
     return { ...synced, [key]: entry }
   }
-  let field = $state(null), slot = $state(null), root = $state(null), treeEl = $state(null), query = $state('')
+  let field = $state(null), slot = $state(null), root = $state(null), treeEl = $state(null), undoBtn = $state(null), redoBtn = $state(null)
   let past = $state.raw([]), future = $state.raw([]), typing = false, run = false
   // What the IDS route answered for each character met so far (its descriptions and regional
   // shapes, or that it is loading or failed), and what the variant table says of each component in
@@ -146,10 +148,9 @@
       const own = ownForms(part, families, path)
       if (own) groups.unshift(group(own, [], text(part), form => applyOwn(form, path)))
     }
-    const prefix = syncBase ? [syncBase] : []
     for (const item of nestedFamilies(part, describe, componentFamilies)) {
       for (const family of item.families) {
-        groups.push({ ...group(family, [...prefix, ...item.trail], item.text, id => applyInside(item, family, id, path)), key: [...item.path, family.id].join('.') })
+        groups.push({ ...group(family, item.trail, item.text, id => applyInside(item, family, id, path)), key: [...item.path, family.id].join('.') })
       }
     }
     return groups
@@ -246,31 +247,44 @@
   const picked = $derived(chosen ? partAt(tree, chosen) : undefined)
   const text = part => part === null || part === undefined ? '' : write(part)
 
-  // A change to the tree, kept for undoing, a run of typing in the field as one; the field shows it
-  // unless the reader is typing there.
-  function change(next, select, nextSynced = synced) {
-    if (!(typing && run)) past = [...past.slice(1 - HISTORY), { tree: $state.snapshot(tree), chosen, synced: $state.snapshot(synced) }]
+  // A change to the tree (or sequence draft), kept for undoing, a run of typing in the field as one;
+  // the field shows it unless the reader is typing there.
+  const snapshot = () => ({ tree: $state.snapshot(tree), chosen, draft, synced })
+  function change(next, select, { draft: nextDraft, synced: nextSynced = synced } = {}) {
+    past = recordSnapshot(past, snapshot(), { merge: typing && run })
     run = typing
     future = []
-    commit(next, select, nextSynced)
+    commit(next, select, { draft: nextDraft, synced: nextSynced })
   }
-  function commit(next, select, nextSynced = synced) {
+  function commit(next, select, { draft: nextDraft, synced: nextSynced = synced } = {}) {
     draftRev += 1
     tree = next; chosen = select; synced = nextSynced ?? {}; lone = false; note = ''
-    if (!typing) draft = write(next)
+    if (nextDraft !== undefined) draft = nextDraft
+    else if (!typing) draft = write(next)
     const part = select ? partAt(next, select) : undefined
     piece = text(part)
     if (typeof part === 'string') { read(characterOf(part)); readFigures(characterOf(part)) }
   }
-  // One step back or forward: the state left is kept on the other side.
-  function step(from, to) {
-    const last = from.at(-1)
-    to.push({ tree: $state.snapshot(tree), chosen, synced: $state.snapshot(synced) })
-    commit(last.tree, last.chosen, last.synced)
-    return from.slice(0, -1)
+  function undo({ fromButton = false } = {}) {
+    run = false
+    const stepped = undoStep(past, future, snapshot())
+    if (!stepped) return false
+    past = stepped.past
+    future = stepped.future
+    commit(stepped.state.tree, stepped.state.chosen, { draft: stepped.state.draft ?? write(stepped.state.tree), synced: stepped.state.synced })
+    if (fromButton && !past.length) tick().then(() => redoBtn?.focus())
+    return true
   }
-  function undo() { run = false; if (past.length) { const to = [...future]; past = step(past, to); future = to.slice(-HISTORY) } }
-  function redo() { run = false; if (future.length) { const to = [...past]; future = step(future, to); past = to.slice(-HISTORY) } }
+  function redo({ fromButton = false } = {}) {
+    run = false
+    const stepped = redoStep(past, future, snapshot())
+    if (!stepped) return false
+    past = stepped.past
+    future = stepped.future
+    commit(stepped.state.tree, stepped.state.chosen, { draft: stepped.state.draft ?? write(stepped.state.tree), synced: stepped.state.synced })
+    if (fromButton && !future.length) tick().then(() => undoBtn?.focus())
+    return true
+  }
 
   // The field, read as it is typed: ASCII operator names become operators where the caret is.
   function edit(event) {
@@ -283,11 +297,19 @@
       const offset = [...written].slice(0, at).join('').length
       field.setSelectionRange(offset, offset)
     }
-    draft = written
+    if (written === draft) return
     const found = parse(written, { open: true })
-    if (found.problem) return
+    if (found.problem) {
+      past = recordSnapshot(past, snapshot(), { merge: run })
+      run = true
+      future = []
+      draftRev += 1
+      draft = written
+      note = ''
+      return
+    }
     typing = true
-    change(found.tree, null)
+    change(found.tree, null, { draft: written })
     typing = false
   }
   // Sync a non-empty text selection in the sequence field with the tree's chosen part so clicking an
@@ -335,14 +357,20 @@
     const next = replaceAt(tree, at, part)
     change(next, nextEmpty(next, at) ?? at)
   }
-  function component(item) { query = ''; if (!disabled) place(item.char) }
   function swap(item) { const value = normaliseParts(item.char); place(parse(value).tree ?? value) }
   function split(sequence) { const found = parse(normaliseParts(sequence), { open: true }); if (!found.problem) place(found.tree) }
-  // A part or a node taken from the parts palette, "Take parts from", or a text drop.
+  // A part or a node taken from the parts palette, "Take parts from", templates, or a text drop.
   function take(written, explicitAt = undefined) {
     if (disabled || draftBlocked()) return
     const found = parse(unalias(normaliseParts(written)), { open: true })
     if (!found.problem && found.tree !== null) place(found.tree, explicitAt)
+    else if (found.problem) note = t(`form.ids.problem.${found.problem}`)
+  }
+  function putLayout(node, at = undefined) {
+    if (disabled || draftBlocked() || node == null) return
+    const found = parse(normaliseParts(write(node)), { open: true })
+    if (!found.problem && found.tree !== null) place(found.tree, at === null ? [] : at)
+    else if (found.problem) note = t(`form.ids.problem.${found.problem}`)
   }
   /** What makes a choice offered for the chosen part draggable, as `written`, onto any part. */
   const dragAs = written => ({ draggable: !disabled, ondragstart: event => event.dataTransfer?.setData('text/plain', written) })
@@ -405,10 +433,10 @@
       const bigOwn = ownForms(base, variationFamiliesOfPart(base, { place }), path)
       const matched = bigOwn ? matchBigForm(next, bigOwn.forms, describe) : null
       if (matched) {
-        change(replaceAt(tree, path, readForm(matched.text)), path, withSync(path, null))
+        change(replaceAt(tree, path, readForm(matched.text)), path, { synced: withSync(path, null) })
         return
       }
-      change(replaceAt(tree, path, next), path, withSync(path, { base: lookupChar(base) || base, written: write(next) }))
+      change(replaceAt(tree, path, next), path, { synced: withSync(path, { base: lookupChar(base) || base, written: write(next) }) })
       return
     }
     change(replaceAt(tree, path, next), path)
@@ -420,7 +448,7 @@
   }
   function applyOwn(form, path) {
     if (disabled || draftBlocked() || text(partAt(tree, path)) === form) return
-    change(replaceAt(tree, path, readForm(form)), path, withSync(path, null))
+    change(replaceAt(tree, path, readForm(form)), path, { synced: withSync(path, null) })
   }
   const pickedGroups = $derived(formGroups(activePart, chosen))
   // The components readers can add a form to: the chosen part, without a selector, then those inside it.
@@ -794,12 +822,34 @@
   // the page's own shortcuts (a crop's review letters, the forms page's undo) leave it alone.
   function keydown(event) {
     if (event.isComposing || event.key === 'Process' || disabled) return
-    if (event.target.closest?.('input, textarea, select, [contenteditable="true"], .ids-context-menu, .ids-forms-menu')) return
-    // Undo and redo work from anywhere in the editor; the focus stays in a picker or start-from-character search that has it.
-    const command = event.ctrlKey || event.metaKey, inPicker = Boolean(event.target.closest?.('.ids-pick-tabs, .ids-pick-panel, .ids-start'))
-    const after = () => { if (!inPicker) focusChosen() }
-    if (command && event.key.toLowerCase() === 'z') { event.preventDefault(); if (event.shiftKey) redo(); else undo(); after(); return }
-    if (command && event.key.toLowerCase() === 'y') { event.preventDefault(); redo(); after(); return }
+    const inSequenceField = event.target === field
+    if (!inSequenceField && event.target.closest?.('input, textarea, select, [contenteditable="true"], .ids-context-menu, .ids-forms-menu')) return
+    // Undo and redo work from anywhere in the editor (including the IDS sequence field); focus stays
+    // in the sequence field, picker, or start-from-character search when it is there.
+    const inPicker = Boolean(event.target.closest?.('.ids-pick-tabs, .ids-pick-panel, .ids-start'))
+    const hist = historyShortcut(event)
+    if (hist) {
+      event.preventDefault()
+      const stepped = hist === 'redo' ? redo() : undo()
+      if (inSequenceField) {
+        tick().then(() => {
+          if (field) {
+            const end = field.value.length
+            field.setSelectionRange(end, end)
+          }
+        })
+      } else if (stepped && !inPicker) {
+        if (chosen !== null) focusChosen()
+        else if (event.target === undoBtn && !past.length) tick().then(() => redoBtn?.focus())
+        else if (event.target === redoBtn && !future.length) tick().then(() => undoBtn?.focus())
+        else tick().then(() => {
+          if (!root?.contains(document.activeElement)) (root?.querySelector('.ids-tree [data-path]') ?? root)?.focus({ preventScroll: true })
+        })
+      }
+      return
+    }
+    if (inSequenceField) return
+    const command = event.ctrlKey || event.metaKey
     // Any other key a picker handles, or pressed inside one (its tabs, its grid, its tree), is the picker's own.
     if (event.defaultPrevented || inPicker) return
     if (command || event.altKey) return
@@ -827,19 +877,35 @@
   }
   function use() { if (usable && !disabled) onuse(whole) }
 
-  // The part picker's tabs: a component found by name or reading, the parts palette, and the parts of
-  // any character or description typed. Arrow keys, Home and End move between them.
+  // Embedded ids-input picker bridge: exposes IdsComposer's live tree/selection/actions to
+  // ids-input/svelte's IdsPicker (Find + stroke filter + Sketch, full Parts palette, Take parts from,
+  // and Templates).
   const uid = $props.id()
-  const PICKERS = ['find', 'parts', 'from']
-  let picker = $state('find'), opened = $state(new Set(['find'])), pickButtons = $state([])
-  function open(tab) { picker = tab; if (!opened.has(tab)) opened = new Set([...opened, tab]) }
-  function pickKey(event, index) {
-    const last = PICKERS.length - 1
-    const to = { ArrowRight: index === last ? 0 : index + 1, ArrowLeft: index === 0 ? last : index - 1, Home: 0, End: last }[event.key]
-    if (to === undefined) return
-    event.preventDefault()
-    open(PICKERS[to])
-    pickButtons[to]?.focus()
+  const pickerAdapter = getIdsAdapter()
+  const pickerLookup = createLookup(() => pickerAdapter)
+  const pickerLocale = $derived(idsLocale(locale()))
+  let pickerMessages = $state.raw(cachedIdsMessages(locale()))
+  const pickerTranslate = $derived(translator(pickerMessages, pickerLocale))
+  $effect(() => {
+    const tag = pickerLocale
+    pickerMessages = cachedIdsMessages(tag)
+    let live = true
+    loadIdsMessages(tag).then(loaded => { if (live) pickerMessages = loaded })
+    return () => { live = false }
+  })
+  const pickerEditor = {
+    get adapter() { return pickerAdapter },
+    get lookup() { return pickerLookup },
+    get locale() { return pickerLocale },
+    get messages() { return pickerMessages },
+    get t() { return pickerTranslate },
+    get disabled() { return disabled },
+    get tree() { return tree },
+    get chosen() { return chosen },
+    get picked() { return picked },
+    text,
+    take(part, path = undefined) { take(part, path) },
+    put(node, at = undefined) { putLayout(node, at) },
   }
 </script>
 
@@ -859,8 +925,9 @@
   {@const carried = carry !== null && samePath(carry.path, path)}
   {#if isNode(part)}
     {@const what = parent ? t('form.ids.part', { part: name(part.op), n: parent.n, name: name(parent.op) }) : name(part.op)}
+    {@const mode = boxLayout(part)}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="ids-node {layout(part.op)}" class:chosen={selected} class:hovered={samePath(pointed, path)} class:dragged class:carried
+    <div class="ids-node {mode}" class:chosen={selected} class:hovered={samePath(pointed, path)} class:dragged class:carried
       data-drop={overKind(path)} data-op={part.op} data-hover-path={pathKey(path)} draggable={!disabled && path.length > 0 && !isEditing(path)}
       title={path.length ? `${name(part.op)} · ${t('form.ids.dragSibling')}` : undefined}
       onclick={event => frameClick(event, path)} ondragstart={event => startDrag(event, path)} ondragend={endDrag}
@@ -895,7 +962,7 @@
       </div>
       <div class="ids-parts">
         {#each part.parts as inner, i (pathKey([...path, i]))}
-          <div class="ids-cell" data-index={i}>{@render box(inner, [...path, i], { op: part.op, n: i + 1 })}</div>
+          <div class="ids-cell" data-index={i} style:flex-grow={mode === 'enclosure' ? undefined : boxSize(inner)[mode === 'row' ? 'width' : 'height']}>{@render box(inner, [...path, i], { op: part.op, n: i + 1 })}</div>
         {/each}
       </div>
     </div>
@@ -974,7 +1041,7 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="ids-composer" bind:this={root} onkeydown={keydown}>
+<div class="ids-composer" tabindex="-1" bind:this={root} onkeydown={keydown}>
   <div class="ids-start">
     <span class="ids-title">{t('form.ids.start')}</span>
     <div class="ids-start-row">
@@ -1093,8 +1160,8 @@
     </div>
     <button type="button" class="ids-clear" disabled={disabled || !chosen || picked === null} onclick={() => empty(chosen)}>{t('form.ids.clear')}</button>
     <button type="button" class="ids-remove" disabled={disabled || !isNode(picked)} onclick={() => remove(chosen)}>{t('form.ids.unwrap')}</button>
-    <button type="button" class="ids-undo" disabled={disabled || !past.length} title={t('forms.undo.title')} onclick={undo}>{t('forms.undo')}</button>
-    <button type="button" class="ids-redo" disabled={disabled || !future.length} title={t('forms.redo.title')} onclick={redo}>{t('forms.redo')}</button>
+    <button type="button" class="ids-undo" bind:this={undoBtn} disabled={disabled || !past.length} title={t('forms.undo.title')} onclick={() => undo({ fromButton: true })}>{t('forms.undo')}</button>
+    <button type="button" class="ids-redo" bind:this={redoBtn} disabled={disabled || !future.length} title={t('forms.redo.title')} onclick={() => redo({ fromButton: true })}>{t('forms.redo')}</button>
   </div>
   {#if problem}<p class="ids-problem" role="status">{problem}</p>
   {:else if pending}<p class="ids-pending" role="status">{pending}</p>{/if}
@@ -1121,25 +1188,8 @@
       </div>
     </div>
   {/if}
-  <div class="ids-search">
-    <span class="ids-title">{#if chosen && typeof picked === 'string'}{@render named('form.ids.replace', picked)}{:else}{chosen && picked !== null ? t('form.ids.replace', { part: write(picked) }) : t('form.ids.insert')}{/if}</span>
-    <div class="ids-pick-tabs" role="tablist" aria-label={t('form.ids.pick.label')}>
-      {#each PICKERS as tab, index (tab)}
-        <button type="button" role="tab" id={`${uid}-pick-${tab}`} aria-controls={opened.has(tab) ? `${uid}-pick-${tab}-panel` : undefined} bind:this={pickButtons[index]}
-          class:active={picker === tab} aria-selected={picker === tab} tabindex={picker === tab ? 0 : -1}
-          onclick={() => open(tab)} onkeydown={event => pickKey(event, index)}>{t(`form.ids.pick.${tab}`)}</button>
-      {/each}
-    </div>
-    <!-- A picker once opened stays, hidden while another is shown, so what was typed in it is kept. -->
-    {#each PICKERS as tab (tab)}
-      {#if opened.has(tab)}
-        <div class="ids-pick-panel" role="tabpanel" id={`${uid}-pick-${tab}-panel`} aria-labelledby={`${uid}-pick-${tab}`} hidden={picker !== tab}>
-          {#if tab === 'find'}<CharacterSearch compact codePoints draggable bind:value={query} label={t('form.ids.search')} placeholder={t('search.placeholder')} onselect={component} />
-          {:else if tab === 'parts'}<IdsParts {disabled} onpick={take} />
-          {:else}<IdsFrom {known} {swaps} lookup={read} {disabled} ontake={take} />{/if}
-        </div>
-      {/if}
-    {/each}
+  <div class="ids-picker-host">
+    <IdsPicker editor={pickerEditor} recentKey="atlas.ids.recentParts" />
   </div>
   <p class="ids-keys">{t('form.ids.keys')} <a class="ids-sources" href={SOURCES} rel="noopener" target="_blank">{t('form.ids.sources')}</a></p>
 </div>
@@ -1219,24 +1269,24 @@
   .enclosure > .ids-parts > .ids-cell[data-index="1"]{z-index:1;margin:4px}
   .enclosure > .ids-parts > .ids-cell[data-index="1"] > .ids-part{background:var(--surface)}
   .enclosure > .ids-parts > .ids-cell[data-index="0"] > .ids-part{font-size:24px;padding:2px 8px}
-  [data-op="⿴"] > .ids-parts > [data-index="1"]{grid-area:2/2/3/3}
-  [data-op="⿵"] > .ids-parts > [data-index="1"]{grid-area:2/2/4/3}
-  [data-op="⿶"] > .ids-parts > [data-index="1"]{grid-area:1/2/3/3}
-  [data-op="⿷"] > .ids-parts > [data-index="1"]{grid-area:2/2/3/4}
-  [data-op="⿸"] > .ids-parts > [data-index="1"]{grid-area:2/2/4/4}
-  [data-op="⿹"] > .ids-parts > [data-index="1"]{grid-area:2/1/4/3}
-  [data-op="⿺"] > .ids-parts > [data-index="1"]{grid-area:1/2/3/4}
-  [data-op="⿼"] > .ids-parts > [data-index="1"]{grid-area:2/1/3/3}
-  [data-op="⿽"] > .ids-parts > [data-index="1"]{grid-area:1/1/3/3}
-  [data-op="⿴"] > .ids-parts > [data-index="0"] > .ids-part,
-  [data-op="⿸"] > .ids-parts > [data-index="0"] > .ids-part{place-items:start start}
-  [data-op="⿵"] > .ids-parts > [data-index="0"] > .ids-part{place-items:start center}
-  [data-op="⿶"] > .ids-parts > [data-index="0"] > .ids-part{place-items:end center}
-  [data-op="⿷"] > .ids-parts > [data-index="0"] > .ids-part{place-items:center start}
-  [data-op="⿼"] > .ids-parts > [data-index="0"] > .ids-part{place-items:center end}
-  [data-op="⿹"] > .ids-parts > [data-index="0"] > .ids-part{place-items:start end}
-  [data-op="⿺"] > .ids-parts > [data-index="0"] > .ids-part{place-items:end start}
-  [data-op="⿽"] > .ids-parts > [data-index="0"] > .ids-part{place-items:end end}
+  .enclosure[data-op="⿴"] > .ids-parts > [data-index="1"]{grid-area:2/2/3/3}
+  .enclosure[data-op="⿵"] > .ids-parts > [data-index="1"]{grid-area:2/2/4/3}
+  .enclosure[data-op="⿶"] > .ids-parts > [data-index="1"]{grid-area:1/2/3/3}
+  .enclosure[data-op="⿷"] > .ids-parts > [data-index="1"]{grid-area:2/2/3/4}
+  .enclosure[data-op="⿸"] > .ids-parts > [data-index="1"]{grid-area:2/2/4/4}
+  .enclosure[data-op="⿹"] > .ids-parts > [data-index="1"]{grid-area:2/1/4/3}
+  .enclosure[data-op="⿺"] > .ids-parts > [data-index="1"]{grid-area:1/2/3/4}
+  .enclosure[data-op="⿼"] > .ids-parts > [data-index="1"]{grid-area:2/1/3/3}
+  .enclosure[data-op="⿽"] > .ids-parts > [data-index="1"]{grid-area:1/1/3/3}
+  .enclosure[data-op="⿴"] > .ids-parts > [data-index="0"] > .ids-part,
+  .enclosure[data-op="⿸"] > .ids-parts > [data-index="0"] > .ids-part{place-items:start start}
+  .enclosure[data-op="⿵"] > .ids-parts > [data-index="0"] > .ids-part{place-items:start center}
+  .enclosure[data-op="⿶"] > .ids-parts > [data-index="0"] > .ids-part{place-items:end center}
+  .enclosure[data-op="⿷"] > .ids-parts > [data-index="0"] > .ids-part{place-items:center start}
+  .enclosure[data-op="⿼"] > .ids-parts > [data-index="0"] > .ids-part{place-items:center end}
+  .enclosure[data-op="⿹"] > .ids-parts > [data-index="0"] > .ids-part{place-items:start end}
+  .enclosure[data-op="⿺"] > .ids-parts > [data-index="0"] > .ids-part{place-items:end start}
+  .enclosure[data-op="⿽"] > .ids-parts > [data-index="0"] > .ids-part{place-items:end end}
 
   .ids-part{display:grid;place-items:center;min-width:44px;min-height:48px;padding:2px 6px;font-size:28px;line-height:1.1;
     font-family:var(--ids-font);color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px}
@@ -1259,9 +1309,9 @@
   /* Keep an enclosing component's toggle inside its closed band, clear of the enclosed part. */
   .enclosure > .ids-parts > .ids-cell[data-index="0"] > .ids-forms-toggle{right:2px;bottom:2px;width:16px;height:16px}
   .enclosure > .ids-parts > .ids-cell[data-index="0"] > .ids-forms-toggle svg{width:10px;height:10px}
-  :is([data-op="⿸"],[data-op="⿵"]) > .ids-parts > .ids-cell[data-index="0"] > .ids-forms-toggle{bottom:auto;top:2px}
-  [data-op="⿹"] > .ids-parts > .ids-cell[data-index="0"] > .ids-forms-toggle{right:auto;bottom:auto;left:2px;top:2px}
-  :is([data-op="⿷"],[data-op="⿽"]) > .ids-parts > .ids-cell[data-index="0"] > .ids-forms-toggle{right:auto;left:2px}
+  .enclosure:is([data-op="⿸"],[data-op="⿵"]) > .ids-parts > .ids-cell[data-index="0"] > .ids-forms-toggle{bottom:auto;top:2px}
+  .enclosure[data-op="⿹"] > .ids-parts > .ids-cell[data-index="0"] > .ids-forms-toggle{right:auto;bottom:auto;left:2px;top:2px}
+  .enclosure:is([data-op="⿷"],[data-op="⿽"]) > .ids-parts > .ids-cell[data-index="0"] > .ids-forms-toggle{right:auto;left:2px}
 
   /* Variant menu popover: CSS Anchor Positioning when supported, viewport-clamped fallback otherwise. */
   .ids-forms-menu{padding:6px;width:max-content;max-width:min(280px,calc(100vw - 16px));
@@ -1331,13 +1381,10 @@
   .ids-swap[draggable="true"]:active{cursor:grabbing}
   .ids-problem{margin:0;font-size:12px;color:var(--fault)}
   .ids-pending{margin:0;font-size:12px;color:var(--muted)}
-  .ids-search{display:flex;flex-direction:column;gap:4px}
-  .ids-search :global(.character-search){width:100%;min-width:0}
-  .ids-pick-tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line);padding-bottom:4px}
-  .ids-pick-tabs button{border:0;background:transparent;font-size:12px;padding:6px 10px;border-radius:5px;color:var(--muted)}
-  .ids-pick-tabs button.active{background:var(--surface-selected);color:var(--ink)}
-  .ids-pick-panel{min-width:0}
-  .ids-pick-panel[hidden]{display:none}
+  .ids-picker-host{min-width:0;--ids-ink:var(--ink);--ids-ink-soft:var(--ink-soft,var(--ink));--ids-muted:var(--muted);
+    --ids-line:var(--line);--ids-control-border:var(--line-strong);--ids-line-strong:var(--line-strong);
+    --ids-surface:var(--surface);--ids-surface-subtle:var(--surface-subtle);--ids-surface-selected:var(--surface-selected);
+    --ids-accent:var(--accent);--ids-accent-light:var(--accent-light);--ids-focus:var(--focus-ring);--ids-fault:var(--fault)}
   .ids-keys{margin:0;font-size:11px;line-height:1.5;color:var(--muted)}
   .ids-sources{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
 </style>

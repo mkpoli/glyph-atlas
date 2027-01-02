@@ -42,6 +42,7 @@ creates them.
 
     python3 scripts/atlas3/publish.py <catalogue.sqlite> --dry-run
     python3 scripts/atlas3/publish.py <catalogue.sqlite>
+    python3 scripts/atlas3/publish.py <catalogue.sqlite> --with-runs  # opt in to glyph-atlas-v3-runs writes
     python3 scripts/atlas3/publish.py --finish    # only complete a publish that stopped on the way
 
 The catalogue is what `export_cloudflare.py` and `export_cloudflare_corpus.py` already write
@@ -154,6 +155,13 @@ only `seal_cloudflare.py` and `export_graphemes.py --catalogue` read the referen
 - An unfinished publish of another catalogue stops it too, with nothing written: its rows are not in this
   publish's estimate. `--finish` completes that one first, under an approval of its own.
 - A statement over 90 KB stops the publish before anything is allocated.
+- Static book grids, global grids and forms under `v3/runs/` follow the catalogue in either mode.
+  Preserve `out/static-runs-<build>.sqlite` with the mirror. It names the windows superseding
+  mirror rows, including removals and unlabelled links. A dry run stages only a journal patch.
+  Both modes read current grapheme claims from the main Atlas database for catalogue windows.
+  A static-only edit writes one main Atlas import stamp after the uploads to invalidate cached answers.
+  Relabels read the effective windows and reference loads refile replacements when family heads move.
+  `--with-runs` hands searchable windows back to the reconciled mirror and reconciles D1 sequence search.
 - A crop's runs are replaced when the catalogue lists runs for it; one with no rows in `unit_ngrams`
   keeps its runs; a run whose crops change in place is updated, not replaced. Every run is written down
   the page: a catalogue run written across it stops the publish, since the layout has no column for its
@@ -808,3 +816,38 @@ reviewer's own save still shows at once.
 
 Anything that changes in the live database after the copy reaches the new databases at cutover, from
 a fresh copy (`pull.py --fresh`).
+
+### Run pack shadow comparison
+
+Build a local snapshot under the publisher lock, using the static overlay for the same build
+when one exists. A mirror-only build is the D1 parity baseline.
+
+```sh
+python3 scripts/atlas3/run_pack.py work/atlas-v3/out/atlas-runs.sqlite work/atlas-v3/out/run-packs
+```
+
+The optional `--overlay <static-runs-BUILD.sqlite>` includes catalogue-only books. Those books
+will produce expected differences against D1. The builder has no upload step. It returns
+`shadow` as `sha256:directory-offset:directory-length` for the immutable
+`v3/runs/v1/<sha256>.bin` object in MEDIA.
+
+In a local preview with this object present, set `RUN_PACK_SHADOW` to that descriptor.
+Leave it unset to do no work. On cache misses D1 serves the response while the Worker
+compares occurrence IDs, related keys and counts, or directed line offsets. Logs contain
+only route and result. A request stops comparing after 32 block reads. Global grids and
+book grids continue to use the static JSON answers.
+
+The binary layout uses independently gzipped blocks and a little-endian directory.
+Two arrays of 1,025 byte offsets address 1,024 posting and 1,024 count blocks.
+CRC32 hashes the size byte followed by the UTF-8 key for postings, or the first UTF-8
+code point for prefix counts. Sorted (page, offset) pairs and a final offset address
+line blocks. All directory integers are unsigned 32-bit. Rebuild into a new format
+before exceeding 4 GiB or the 1 MiB decoded block budget.
+
+Migration 0065 keeps the review outbox off unless the site key `run_pack_outbox` is
+`1`. When enabled, review labels, box presence, grapheme claims, form corrections,
+merges and merge reversals enqueue affected crop IDs in the same transaction.
+A family head change queues one grapheme ID. A future consumer must read in sequence
+order, recompute affected windows from effective claims and cuts, and acknowledge
+only through a published watermark. No consumer or automatic cutover runs in shadow
+mode. Compare on a pinned snapshot and account for outstanding reviews before cutover.

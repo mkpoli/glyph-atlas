@@ -14,13 +14,14 @@ import { Problem } from '../busy';
 import { bookDating } from '../dating';
 import { formed, type UnitForm } from '../forms';
 import { honkokuPage } from '../honkoku';
-import { MARKS, WRITTEN, isCropEditable, isPublicHttpsService, pagePhotoContextFor, pendingPreviewFromBundle, underHeads, writtenRecord } from '../cropRecords';
+import { MARKS, RELABELLED, WRITTEN, isCropEditable, isPublicHttpsService, pagePhotoContextFor, pendingPreviewFromBundle, relabelledRecord, underHeads, writtenRecord } from '../cropRecords';
 import { corpusPageByKey } from '../corpusPages';
 import { integer, text } from '../input';
 import { keyHeads, keyText } from '../ledger';
 import { foldKunoji, odorijiVariants } from '../odoriji';
 import { written as splitWritten } from '../representation';
 import { readRecords, recordKey } from '../records';
+import { shadowRuns } from '../runPack';
 import { Timing } from '../timing';
 
 type Json = any;
@@ -322,12 +323,12 @@ const ISSUE = (crop: string) => `(SELECT i.key FROM events e LEFT JOIN codes i O
 const issueName = (issue: string | null) => issue === 'reading' ? 'character' : issue;
 // What reviews say of the flagged and marked crops of a page: one `events` (crop, revision) range each.
 export const reviewedQuery = () => `SELECT j.value AS crop,${MARKS('c')} AS marks,r.x,r.y,r.w,r.h,
-  g.text AS char,h.text AS head,${WRITTEN('c.id')} AS written,
+  g.text AS char,h.text AS head,${WRITTEN('c.id')} AS written,${RELABELLED('c')} AS relabelled,
   CASE WHEN s.key='flagged' THEN ${ISSUE('j.value')} END AS issue
   FROM json_each(?) j JOIN crops c ON c.id=j.value JOIN codes s ON s.field='state' AND s.code=c.state
   LEFT JOIN reviews r ON r.crop=c.id LEFT JOIN graphemes g ON g.id=c.char LEFT JOIN graphemes h ON h.id=g.head`;
 type Reviewed = { crop: number; marks: number; issue: string | null; x: number | null; y: number | null; w: number | null; h: number | null;
-  char: string | null; head: string | null; written: number };
+  char: string | null; head: string | null; written: number; relabelled: number };
 
 /** Each crop as a run's page shows it, by id: its listing item, its box on the page, and its record's
  *  place on the page (`runPage`). A crop with no listing item is absent. */
@@ -361,7 +362,7 @@ async function runCrops(env: Env, ids: number[], ctx?: ExecutionContext): Promis
   const crop = new Map(listed.map(id => [publicId(id), id]));
   const since = new Map(reviewed.map(row => [row.crop, row]));
   const reviewOf = (item: Json) => since.get(crop.get(item.id)!);
-  const shownRecords = items.map(item => item.origin === 'corpus' ? formed(item, forms.get(crop.get(item.id)!) ?? null, { codePoints }) : item);
+  const shownRecords = items.map(item => item.origin === 'corpus' ? formed(relabelledRecord(item, reviewOf(item)), forms.get(crop.get(item.id)!) ?? null, { codePoints }) : item);
   const filed = await underHeads(env, items.map((item, i) => ({ record: shownRecords[i], char: reviewOf(item)?.char ?? null, head: reviewOf(item)?.head ?? null })));
   const corpusPageKeys = [...new Set(
     [...given.entries()]
@@ -446,6 +447,12 @@ async function runOccurrences(env: Env, ctx: ExecutionContext, url: URL, timing:
     !offset && size <= 3 && book === null ? runAnswer(env, formsShard(size, span(0, size)), pub, ctx) : null]);
   timing.step('rows');
   const found = page.results as ({ book: number } & Record<`m${number}`, number>)[];
+  shadowRuns(env, ctx, 'occurrences', async pack => {
+    const expected = found.map(row => [row.book, ...Array.from({ length: size }, (_, i) => row[`m${i}`])]);
+    const actual = await pack.occurrences({ parts: folded, book, hands: groups, form: form ? runCharacters(form) : null,
+      source: sort === 'source', offset, limit });
+    return JSON.stringify(actual) === JSON.stringify(expected);
+  });
   const hands = rest.slice(0, HAND_NAMES.length).map(result => result.results[0] as { n: number });
   const works = rest[HAND_NAMES.length]?.results as { book: number; n: number }[] | undefined;
   const forms = !offset && size <= 3 ? book === null
@@ -548,6 +555,34 @@ async function runRelated(env: Env, ctx: ExecutionContext, url: URL) {
       return db.prepare(runLongCountQuery(c.chars.length, c.anchor)).bind(span(c.anchor, 3), ...links.map(i => span(i, 2)));
     })) as D1Result<{ n: number }>[]
     : [];
+  shadowRuns(env, ctx, 'related', async pack => {
+    const near = async (n: number, prefix: string, except = '') => (await pack.counts(prefix, n))
+      .filter(r => r.text !== except).sort((a, b) => b.n - a.n || byCodePoint(a.text, b.text)).slice(0, RUN_NEAR_MAX);
+    const same = (rows: Json[], expected: Json[]) => rows.length === expected.length &&
+      rows.every((r, i) => r.text === expected[i].text && r.n === expected[i].n && r.vertical === expected[i].vertical);
+    if (size === 2 && !same(await near(3, whole), longer.results)) return false;
+    if (size <= 3 && !same(await near(size, lead, whole), siblings.results)) return false;
+    for (const [i, key] of inside.entries()) {
+      const exists = (await pack.counts(key, size - 1)).some(r => r.text === key);
+      if (exists !== Boolean(held[i].results.length)) return false;
+    }
+    for (const [n, terms, result] of [[2, short2, iter2], [3, short3, iter3]] as const) {
+      for (const key of terms) {
+        const row = (await pack.counts(key, n)).find(r => r.text === key);
+        if (row?.n !== result.results.find((r: Json) => r.text === key)?.n) return false;
+      }
+    }
+    for (const key of longTris) {
+      if ((await pack.counts(key, 3)).find(r => r.text === key)?.n !== triCount.get(key)) return false;
+    }
+    for (const [i, candidate] of longCandidates.entries()) {
+      const cap = RUN_COUNT_MAX + 1;
+      const matches = await pack.occurrences({ parts: candidate.chars, book: null, hands: null, form: null,
+        source: false, offset: 0, limit: cap }, { anchor: candidate.anchor, cap });
+      if (matches.length !== longCounts[i].results[0].n) return false;
+    }
+    return true;
+  });
   // Deduplicate R2 form-shard reads across longer, siblings, and short iteration-mark hits.
   const shards = new Map<string, Promise<Json | null>>();
   const readShard = (name: string) => {

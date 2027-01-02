@@ -303,7 +303,12 @@ function styleSpaceAssets() {
 export default defineConfig({
   plugins: [externalWasm, siteFonts(), styleSpaceAssets(), composerOutlines(), kanjiReadings(), localeShards(), han2idsDevAssets(), sveltekit()],
   define: { __ORT_VERSION__: JSON.stringify(ort.version) },
-  build: { target: 'es2022', sourcemap: false },
+  build: {
+    target: 'es2022',
+    sourcemap: false,
+    assetsInlineLimit: filePath => filePath.includes('/ids-input/') ? false : undefined,
+  },
+  optimizeDeps: { exclude: ['ids-input', 'han-compose'] },
   worker: { format: 'es', plugins: () => [externalWasm] },
   server: { port: 5173, strictPort: true },
 })
