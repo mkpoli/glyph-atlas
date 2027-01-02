@@ -506,7 +506,8 @@ mod tests {
         let files = two(first, second);
         let range = || files.get("pack-10001.bin", Some((0, 4)));
         let (one, other) = tokio::join!(range(), range());
-        assert_eq!([one, other].into_iter().filter(|body| matches!(body, Ok(Some(_)))).count(), 1);
+        assert_eq!([&one, &other].into_iter().filter(|body| matches!(body, Ok(Some(_)))).count(), 1);
+        assert_eq!([&one, &other].into_iter().filter(|body| body.is_err()).count(), 1);
     }
 
     #[tokio::test]

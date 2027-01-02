@@ -112,15 +112,21 @@ async fn main() -> Result<()> {
         }
     }
     let room = Arc::new(Semaphore::new(RECORDS_AT_ONCE));
-    let mut read = stream::iter(batches.into_iter().map(|records| {
-        let (images, room) = (images.clone(), room.clone());
+    // Room is given in the order of writing: a later batch that took it first would wait for an earlier one that has none.
+    let read = stream::iter(batches).then(|records| {
+        let room = room.clone();
+        async move { (room.acquire_many_owned(records.len() as u32).await, records) }
+    })
+    .map(|(room, records)| {
+        let images = images.clone();
         tokio::spawn(async move {
-            let _room = room.acquire_many_owned(records.len() as u32).await?;
-            images.read(&records).await.map(|images| (Batch { records, images }, _room))
+            let room = room?;
+            images.read(&records).await.map(|images| (Batch { records, images }, room))
         })
-    }))
+    })
     .buffered(PACKS_AT_ONCE);
     let mut failed = None;
+    let mut read = std::pin::pin!(read);
     while let Some(batch) = read.next().await {
         match batch.map_err(Into::into).and_then(|b| b) {
             Ok((batch, _room)) => {
