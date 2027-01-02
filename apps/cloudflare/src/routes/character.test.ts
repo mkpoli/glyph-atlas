@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, setSystemTime } from 'bun:test';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, setSystemTime } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
@@ -7,7 +7,7 @@ import { d1 } from '../forms.test';
 import { bundleKey, cropId, publicId } from '../atlas3';
 import { IDS_DIGITS, referenceShard } from '../atlas3Reference';
 import { currentPointer } from '../atlas3Answers';
-import { SHARDS, phasesOf, rangeCountQuery, rangeQuery, type GalleryQuery, type Phase, type Source } from '../atlas3Gallery';
+import { SHARDS, filedClaimsQuery, phasesOf, rangeCountQuery, rangeQuery, type GalleryQuery, type Phase, type Source } from '../atlas3Gallery';
 import { corpusFormsQuery, datingQuery } from '../atlas3Listing';
 import { cropSlotsQuery } from '../cropPanels';
 import { carriedFormsQuery, finerFormCropsQuery, memberCarriedFormsQuery, bookCellsQuery, bookCropsQuery, booksOfQuery, composedCountQuery, composedQuery, composedYears, chronologyQueries, copyOf, familyMembers, graphemeIdsQuery, groupKeysQuery, membersQuery, productionsQuery, visualQuery, writeFamiliesQuery,
@@ -550,6 +550,74 @@ describe('a crop a grapheme claim files', () => {
   });
 });
 
+describe('a form read as several graphemes', () => {
+  // 時's crops: slot 1 of page A and a corpus glyph read as 峕, slot 0 of page B read as 時, another read as
+  // 峕 on a cut since replaced, and one the readers dispute.
+  const claim = (crop: number, object: string, status = 'asserted', cut = 0) => db.query(`INSERT INTO current_claims(subject,predicate,scope,slot,crop,cut,status,object,value,members,supporting,claims,resolver,at)
+    VALUES('g' || ?1,'has_grapheme','','',?1,?4,?3,?2,NULL,'[]','[]','[]','r','t')`).run(crop, object, status, cut);
+  const gallery = '/layers/occurrences?code_point=U%2B6642', corpus = '/layers/candidates?code_point=U%2B6642';
+  beforeAll(() => {
+    publish(db, objects, 'T', 4);
+    claim(cropId(PAGE_A, 1), 'U+5CD5'); claim(cropId(PAGE_C, 0), 'U+5CD5', 'accepted'); claim(cropId(PAGE_B, 0), 'U+6642');
+    claim(cropId(PAGE_A, 0), 'U+5CD5', 'asserted', 3); claim(cropId(PAGE_B, 1), 'U+5CD5', 'disputed');
+    db.exec(`INSERT INTO ledger_submissions VALUES('shared','u','{}','{}','t')`);
+  });
+  afterAll(() => db.exec(`DELETE FROM current_claims WHERE predicate='has_grapheme'; DELETE FROM ledger_submissions WHERE id='shared'`));
+  const sum = (counts: object) => Object.values(counts).reduce((a: number, b) => a + Number(b), 0);
+
+  it('counts its crops by the grapheme a claim names, and leaves the rest unassigned', async () => {
+    const { body } = await get(gallery);
+    expect(body.attributions).toEqual([{ grapheme: 'U+5CD5', char: '峕', count: 1, corpus_count: 1 }, { grapheme: 'U+6642', char: '時', count: 1, corpus_count: 0 },
+      { grapheme: null, char: null, count: 3, corpus_count: 1 }]);
+    // The groups are of every crop of the form, the withheld one among them.
+    expect(body.attributions.reduce((n: number, a: any) => n + a.count, 0)).toBe(body.total + body.withheld);
+    expect((await get('/layers/occurrences?code_point=U%2B4E38')).body.attributions).toEqual([]);
+    expect((await get(gallery + '&scope=grapheme')).body.attributions).toBeUndefined();
+  });
+
+  it('lists the crops of one grapheme alone, and those of none, with their own counts', async () => {
+    const named = await get(gallery + '&grapheme=U%2B5CD5'), glyphs = await get(corpus + '&grapheme=U%2B5CD5');
+    expect([ids(named.body.items), named.body.total, sum(named.body.styles), named.body.grapheme]).toEqual([[crop(PAGE_A, 1)], 1, 1, 'U+5CD5']);
+    expect([ids(glyphs.body.glyph_items), glyphs.body.glyphs, sum(glyphs.body.styles)]).toEqual([[crop(PAGE_C, 0)], 1, 1]);
+    const left = await get(gallery + '&grapheme=unassigned&withheld=show');
+    expect([left.body.total, left.body.items.length, sum(left.body.styles)]).toEqual([3, 3, 3]);
+    expect(await every(gallery + '&grapheme=unassigned&withheld=show&limit=1&seed=25')).toHaveLength(3);
+    expect(ids((await get(corpus + '&grapheme=unassigned')).body.glyph_items)).toEqual([crop(PAGE_A, 3)]);
+    const none = await get(gallery + '&grapheme=U%2B4E38');
+    expect([none.status, none.body.total, none.body.items]).toEqual([200, 0, []]);
+  });
+
+  it('names a grapheme by any member of its family', async () => {
+    expect(ids((await get(gallery + '&grapheme=U%2B65F6')).body.items)).toEqual([crop(PAGE_B, 0)]);
+  });
+
+  it('narrows the years, the decades and the books the same way', async () => {
+    expect(ids((await get(gallery + '&grapheme=U%2B5CD5&order=year&years=1700-1700')).body.items)).toEqual([crop(PAGE_A, 1)]);
+    expect((await get(gallery + '&grapheme=U%2B5CD5&years=1801-1900')).body.total).toBe(0);
+    for (const path of ['/layers/decades?code_point=U%2B6642', '/layers/decades?code_point=U%2B6642&grapheme=U%2B5CD5', '/layers/decades?code_point=U%2B6642&grapheme=unassigned&axis=composed']) {
+      const { body } = await get(path), whole = path.includes('grapheme=U') ? 1 : path.includes('unassigned') ? 3 : 5;
+      expect(body.local.reduce((n: number, d: any) => n + d[1], 0)).toBe(whole);
+    }
+    const books = await get('/layers/books?code_point=U%2B6642&grapheme=U%2B5CD5');
+    expect(books.body.groups.flatMap((g: any) => ids(g.items)).sort()).toEqual([crop(PAGE_A, 1), crop(PAGE_C, 0)].sort());
+  });
+
+  it('refuses a grapheme it cannot read, and one asked of a whole family', async () => {
+    expect((await get(gallery + '&grapheme=x')).status).toBe(422);
+    expect((await get(gallery + '&grapheme=U%2B5CD5&scope=grapheme')).status).toBe(422);
+  });
+
+  it('says on a grapheme\'s card how many of a form\'s crops are read as it', async () => {
+    claim(cropId(PAGE_B, 4), 'U+65F6');
+    db.exec(`INSERT INTO ledger_submissions VALUES('shared-2','u','{}','{}','t')`);
+    try {
+      const { variants } = (await get('/layers/characters/U+6642')).body, rows = [...variants.items, ...variants.related];
+      expect(rows.find((row: any) => row.char === '峕').read_here).toEqual({ count: 1, corpus_count: 0 });
+      expect(rows.find((row: any) => row.char === '时')?.read_here).toBeUndefined();
+    } finally { db.exec(`DELETE FROM current_claims WHERE crop=${cropId(PAGE_B, 4)} AND predicate='has_grapheme'; DELETE FROM ledger_submissions WHERE id='shared-2'`) }
+  });
+});
+
 describe('the total of a grapheme', () => {
   const cards = { 時: 'U%2B6642', 峕: 'U%2B5CD5', ね: 'U%2B306D', 丸: 'U%2B4E38' };
   // Every place that states it: the card, the list of every grapheme, the gallery with what it withholds,
@@ -707,7 +775,7 @@ describe('the total of a grapheme', () => {
 
   it('reads the claims once for every card, gallery and list of a catalogue version', async () => {
     let reads = 0;
-    const counting = { ...env, ATLAS: Object.assign(Object.create(env.ATLAS), { prepare: (sql: string) => { if (sql.includes("'has_grapheme'")) reads++; return env.ATLAS.prepare(sql) } }) } as unknown as Env;
+    const counting = { ...env, ATLAS: Object.assign(Object.create(env.ATLAS), { prepare: (sql: string) => { if (sql === filedClaimsQuery()) reads++; return env.ATLAS.prepare(sql) } }) } as unknown as Env;
     const paths = ['U+6642', 'U+306D', 'U+4E38'].flatMap(code => [`/layers/characters/${code}`, `/layers/occurrences?code_point=${encodeURIComponent(code)}&expand=grapheme`,
       `/layers/candidates?code_point=${encodeURIComponent(code)}&scope=grapheme`, `/layers/decades?code_point=${encodeURIComponent(code)}&scope=grapheme`, `/layers/books?code_point=${encodeURIComponent(code)}&scope=grapheme`]);
     for (const path of [...paths, '/atlas/graphemes/counts', '/atlas?grapheme=U%2B6642&limit=1']) expect((await worker.fetch(new Request('https://glyphatlas.org' + path), counting, ctx)).status).toBe(200);
