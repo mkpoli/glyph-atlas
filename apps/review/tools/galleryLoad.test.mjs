@@ -173,6 +173,49 @@ describe('loadFormGallery', () => {
     expect(requested.some(u => u.startsWith('/layers/characters'))).toBe(false)
   })
 
+  // A site whose descriptions are only characters. As on the real one, their card counts nothing; the lists do.
+  const opened = async (text, { crops = 0, corpus = 0, withheld = 0, fault = false, search = '' } = {}) => {
+    const code = [...text].map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase()).join(' ')
+    const list = n => Array.from({ length: n }, (_, i) => ({ id: String(i), char: text, code_point: code }))
+    const fetch = async path => {
+      const url = new URL(path, 'https://glyphatlas.org'), narrowed = url.searchParams.has('style')
+      if (url.pathname.startsWith('/atlas/forms/form/')) return Response.json({ detail: 'No such form.' }, { status: 404 })
+      if (url.pathname.startsWith('/layers/characters')) return Response.json({ char: text, code_point: code, occurrence_count: 0, candidates: { status: 'ok', total: 0 } })
+      if (url.pathname.startsWith('/layers/occurrences')) {
+        const n = narrowed ? 0 : crops + (url.searchParams.get('withheld') === 'show' ? withheld : 0)
+        return Response.json({ items: list(n), counts: { total: n, exact_total: n } })
+      }
+      if (url.pathname.startsWith('/layers/candidates')) {
+        if (fault) return Response.json({ detail: 'Busy.' }, { status: 502 })
+        return Response.json({ glyph_items: list(narrowed ? 0 : corpus), glyphs: narrowed ? 0 : corpus })
+      }
+      return Response.json({ items: [] })
+    }
+    try {
+      return (await loadFormGallery({ fetch, params: { id: text, lang: 'en' }, url: new URL(`https://glyphatlas.org/en/form/${encodeURIComponent(text)}${search}`) })).gallery.picked.char
+    } catch (e) {
+      if (!e.location) throw e
+      return [e.status, decodeURIComponent(e.location)]
+    }
+  }
+
+  it('leads an old spelling with no crops to the one spelling, with what the address asks for', async () => {
+    expect(await opened('⿰⿰月月友')).toEqual([307, '/en/form/⿰朋友'])
+    expect(await opened('⿱日⿰月月', { search: '?style=running' })).toEqual([307, '/en/form/⿱日朋?style=running'])
+  })
+
+  it('keeps an old spelling that has crops, seen, withheld or not counted', async () => {
+    for (const held of [{ crops: 1 }, { corpus: 1 }, { withheld: 1 }, { fault: true }]) {
+      for (const search of ['', '?style=running', '?withheld=show']) expect(await opened('⿰⿰月月友', { ...held, search })).toBe('⿰⿰月月友')
+    }
+  })
+
+  it('leaves the one spelling, and descriptions the table does not join, where they are', async () => {
+    for (const text of ['⿰朋友', '⿰氵⿱厽尒', '⿰氵㕘', '⿰金⿱厽尒', '⿰金㕘', '⿰氵⿳亡罒⿰羘几', '⿰氵𮊵', '⿱艹夻', '⿱芖口', '⿱雨⿱田八', '⿳雨田八']) {
+      expect(await opened(text)).toBe(text)
+    }
+  })
+
   it('still 404s a non-sequence form that does not exist', async () => {
     const fetch = async () => Response.json({ detail: 'No such form.' }, { status: 404 })
     let thrown = null
