@@ -658,12 +658,16 @@ class _Packs:
                         links.append("")
             if not links[n]:
                 continue
-            try:
-                got = client.get(links[n], headers={"Range": f"bytes={start}-{end - 1}"})
-            except httpx.HTTPError:
-                continue
-            if got.status_code == 206:
-                return got.content
+            # A second try where the answer was lost or the bucket was busy: all parts of the stretch hang on it.
+            for _try in range(2):
+                try:
+                    got = client.get(links[n], headers={"Range": f"bytes={start}-{end - 1}"})
+                except httpx.HTTPError:
+                    continue
+                if got.status_code == 206:
+                    return got.content
+                if got.status_code != 429 and got.status_code < 500:
+                    break
         return None
 
 
@@ -785,8 +789,8 @@ def _in_pack_order(db: sqlite3.Connection, media_dir: Path, limit: int) -> tuple
 
 def _pending(db: sqlite3.Connection, limit: int, media_dir: Path, begun: float) -> tuple[list[tuple], dict[str, Place]]:
     """Crops that wait for a vector, and where the map puts the images of some of them: those never tried
-    first, then those whose image could not be read before this run, which began at `begun`. They come in the order their images, or the records
-    that name their images, lie in the packs, so that one read serves many."""
+    first, then those whose image could not be read before this run, which began at `begun`. They come in the
+    order their images, or the records that name their images, lie in the packs, so that one read serves many."""
     columns = "SELECT crop_id, image_key, record_pack, record_offset, record_size FROM crops WHERE status='active' AND dirty_vec=1"
     rows, placed = _in_pack_order(db, media_dir, limit)
     for which, *values in (("tried_at IS NULL AND image_key IS NULL ORDER BY record_pack, record_offset, crop_id",),
@@ -847,6 +851,9 @@ def embed_pending(store: Path, atlas_out: Path, *, checkpoint: Path, work_root: 
         begun = time.time()
         packs = _Packs(work_root)
         missing, unread = _name_images(db, packs, max_embed, deadline)
+        if deadline is not None and time.time() >= deadline:
+            left = db.execute("SELECT count(*) FROM crops WHERE status='active' AND dirty_vec=1").fetchone()[0]
+            return {"embedded": 0, "missing_media": missing, "unread": unread, "remaining": left}
         rows, placed = _pending(db, max_embed, atlas_out / "media", begun)
         if not rows:
             return {"embedded": 0, "missing_media": missing, "unread": unread, "remaining": unread}

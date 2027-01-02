@@ -6,6 +6,7 @@ import gzip
 import json
 import sqlite3
 import struct
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -501,6 +502,41 @@ def test_records_are_read_first_so_that_their_images_come_in_pack_order_too(tmp_
     assert [row[0] for row in similar_sync._pending(db, 10, out / "media", 0.0)[0]][:2] == [1, 2]
     assert 6 not in [row[0] for row in similar_sync._pending(db, 10, out / "media", 0.0)[0]]
     db.close()
+
+
+def test_past_the_deadline_nothing_is_sorted_or_loaded(tmp_path, monkeypatch):
+    store, out, work = _image_store(tmp_path, monkeypatch, site={})
+    _embed_fakes(monkeypatch)
+    monkeypatch.setattr(similar_sync, "_pending", lambda *args: pytest.fail("the queue was sorted"))
+    before = _states(store)
+    result = similar_sync.embed_pending(store, out, checkpoint=tmp_path, work_root=work, deadline=1.0)
+    assert result["embedded"] == 0 and result["remaining"] == sum(state[1] for state in before.values())
+    assert _states(store) == before
+
+
+def test_a_lost_answer_is_asked_for_once_more(tmp_path):
+    import httpx
+
+    packs = similar_sync._Packs(tmp_path, remotes=("one", "two"))
+    packs.links["p"], packs.making["p"] = ["first", "second"], threading.Lock()
+
+    def ask(*answers):
+        asked, left = [], list(answers)
+
+        class Client:
+            def get(self, url, headers):
+                asked.append(url)
+                answer = left.pop(0)
+                if answer is None:
+                    raise httpx.ReadTimeout("lost")
+                return httpx.Response(answer, content=b"abcd")
+
+        return packs._stretch(Client(), "p", 0, 4), asked
+
+    assert ask(None, 206) == (b"abcd", ["first", "first"])
+    assert ask(503, 206) == (b"abcd", ["first", "first"])
+    assert ask(404, 206) == (b"abcd", ["first", "second"])
+    assert ask(None, None, 503, None) == (None, ["first", "first", "second", "second"])
 
 
 def test_near_parts_of_a_pack_are_read_together(tmp_path, monkeypatch):
