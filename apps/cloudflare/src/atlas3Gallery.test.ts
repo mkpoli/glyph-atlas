@@ -5,7 +5,7 @@ import { gzipSync } from 'node:zlib';
 import { d1 } from './forms.test';
 import { bundleKey, cropId, publicId } from './atlas3';
 import { currentPointer } from './atlas3Answers';
-import { SHARDS, characterCounts, claimsVersion, cursorOf, familyClaims, filedCell, filedClaimsKept, filedClaimsQuery, filedCounts, galleryPage, rangeQuery, stylesQuery, tallyQuery,
+import { FILED_PAGE, SHARDS, characterClaims, characterClaimsQuery, characterCounts, claimsVersion, cursorOf, familyClaims, filedCell, filedClaimsKept, filedClaimsQuery, filedCounts, galleryPage, rangeQuery, readAsQuery, stylesQuery, tallyQuery,
   type GalleryQuery } from './atlas3Gallery';
 
 const databases: Database[] = [];
@@ -245,10 +245,44 @@ describe('crops a grapheme claim files', () => {
   it('are read from the claims\' own index', () => {
     const { db } = claimed();
     const plan = (db.query(`EXPLAIN QUERY PLAN ${filedClaimsQuery()}`).all() as { detail: string }[]).map(r => r.detail).join(' | ');
-    expect(plan).toContain('current_claim_object');
+    expect(plan).toContain('current_claim_object (predicate=? AND (object,subject)>(?,?))');
+    expect(plan).not.toContain('TEMP B-TREE');
     expect(plan).toContain('INTEGER PRIMARY KEY');
   });
 
+  it('are read page after page, past any number of claims named before them', async () => {
+    const { db, env, ids } = claimed();
+    // Claims on other characters, named before any of 所's, more than one page holds.
+    db.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<=${FILED_PAGE})
+      INSERT INTO crops(id,kind,book,char,style,state,quiz,shuffle) SELECT 900000000+i,0,1,8,0,1,1,i FROM n;
+      INSERT INTO current_claims(subject,predicate,scope,slot,crop,cut,status,object,members,supporting,claims,resolver,at)
+      SELECT 'many'||id,'has_grapheme','','',id,0,'asserted','U+3042','[]','[]','[]','r','t' FROM crops WHERE id>900000000 AND id<900100000;`);
+    expect((await familyClaims(env, 'U+6240', [7])).away.map(r => r.id)).toEqual([ids[1]]);
+    expect((await familyClaims(env, 'U+3042', [9])).here.length).toBe(FILED_PAGE + 1);
+    expect((await characterClaims(env, 7)).map(r => [r.id, r.head]).sort()).toEqual([[ids[1], 'U+5F8C'], [ids[4], 'U+6240']].sort());
+  });
+  it('are read for one character, and for one grapheme, without a scan', () => {
+    const { db } = claimed();
+    const plan = (sql: string, value: string | number) => (db.query(`EXPLAIN QUERY PLAN ${sql}`).all(value) as { detail: string }[]).map(r => r.detail);
+    const own = plan(characterClaimsQuery(), 7), named = plan(readAsQuery(), '["U+5F8C"]');
+    expect(own.join(' | ')).toContain('SEARCH k USING INDEX crop_char (char=?');
+    expect(own.join(' | ')).toContain('SEARCH c USING INDEX current_claim_crop (crop=? AND predicate=?)');
+    expect(own.join(' | ')).not.toContain('TEMP B-TREE');
+    expect(named.join(' | ')).toContain('SEARCH c USING INDEX current_claim_object (predicate=? AND object=?)');
+    // The bound keys and the capped claims are the only things read through.
+    for (const step of [...own, ...named]) expect(step).not.toMatch(/^SCAN (?!j |c$)/);
+  });
+
+  it('read back from the edge as they were read', async () => {
+    const before = (globalThis as any).caches, edge = new Map<string, Response>(), { env } = claimed();
+    (globalThis as any).caches = { default: { match: async (key: Request) => edge.get(key.url)?.clone(), put: async (key: Request, answer: Response) => { edge.set(key.url, answer) } } };
+    try {
+      const read = await filedClaimsKept(env, 'round trip');
+      expect([read.length, edge.size]).toEqual([2, 1]);
+      const closed = { ...env, ATLAS: { prepare: () => { throw new Error('read again') } } } as unknown as Env;
+      expect(await filedClaimsKept(closed, 'round trip')).toEqual(read);
+    } finally { (globalThis as any).caches = before; }
+  });
   it('narrows catalogueVersion to claim-affecting stamps and caches settled rows in the isolate with TTL', async () => {
     expect(claimsVersion('1:2:3:4:5:6:7:0')).toBe('1:2:3:6:7');
     expect(claimsVersion('1:2:3:99:88:6:7:9')).toBe('1:2:3:6:7');
@@ -296,7 +330,7 @@ describe('crops a grapheme claim files', () => {
       prepare: (sql: string) => {
         if (failOnce && sql.includes("predicate='has_grapheme'")) {
           failOnce = false;
-          return { all: async () => { throw new Error('transient D1 error'); } };
+          return { bind: () => ({ all: async () => { throw new Error('transient D1 error'); } }) };
         }
         return basePrepare(sql);
       },

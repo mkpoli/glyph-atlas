@@ -43,17 +43,25 @@ export function readDisplayParams(searchParams) {
   }
 }
 
+/** What a form's page asks for the examples no claim names a grapheme for. */
+export const UNASSIGNED_READING = 'unassigned'
+/** The grapheme a form's page is narrowed to (`grapheme=時`, or `U+6642`) as its key, the word for the
+ *  unassigned, or '' for none. */
+export const readAsParam = value => !value ? '' : value === UNASSIGNED_READING ? value : unslug(value) ?? ''
+const readAsSlug = key => !key || key === UNASSIGNED_READING ? key : decodeURIComponent(slug(key))
+
 /** The widening a page is shown with: a grapheme's page gathers every form of it, and a character's shows
  *  the character alone, or with its 異体字 (`scope=variants`). */
 export const expandFor = (of, scope = null) => of === 'grapheme' ? 'grapheme' : scope === 'variants' ? 'variants' : 'none'
-const pageAddress = (of, codePoint, { scope = null, visual = '', style = '', order = '', sort = '', per = '', years = '', work = '', roles = '', reviewed = '', withheld = '', layout = '', ink = '' } = {}) => {
+const pageAddress = (of, codePoint, { scope = null, grapheme = '', visual = '', style = '', order = '', sort = '', per = '', years = '', work = '', roles = '', reviewed = '', withheld = '', layout = '', ink = '' } = {}) => {
   const perNum = Number(per)
   const perValue = (order === 'book' || work) && [12, 24, 120].includes(perNum) ? String(perNum) : ''
   const sortValue = (order === 'book' || work) && ['fewest', 'year', 'year_desc'].includes(sort) ? sort : ''
-  const query = new URLSearchParams(Object.entries({ scope, visual, style, order, sort: sortValue, per: perValue, years, work, ...displayQuery({ roles, reviewed, withheld, layout, ink }) }).filter(([, value]) => value))
+  const query = new URLSearchParams(Object.entries({ scope, grapheme: of === 'form' && scope !== 'variants' ? readAsSlug(grapheme) : '', visual, style, order, sort: sortValue, per: perValue, years, work, ...displayQuery({ roles, reviewed, withheld, layout, ink }) }).filter(([, value]) => value))
   return `/${of}/${slug(codePoint)}` + (query.size ? '?' + query : '')
 }
-/** The page of one encoded form, with the scope (`variants`), style group, order and years it is shown with. */
+/** The page of one encoded form, with the scope (`variants`), the grapheme its examples are read as
+ *  (`grapheme`), style group, order and years it is shown with. */
 export const characterAddress = (codePoint, shown = {}) => pageAddress('form', codePoint, shown)
 
 /** The page of a structure (構形), optionally scoped to one grapheme's forms and crops. */

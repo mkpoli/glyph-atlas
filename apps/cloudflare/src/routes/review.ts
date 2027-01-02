@@ -423,6 +423,12 @@ export function cropChanges(env: Env, actor: number, key: string, at: number, ch
   return [...eventStatements(env, actor, key, at, changes), ...applyStatements(env, key, at, [...new Set(changes.map(c => c.kind))], changes)];
 }
 // Those of these crops a grapheme claim is on, by `assertion_crop`.
+/** Bumps `claims_rev` when a crop a write retires, puts back or restyles has a `has_grapheme` claim, so the claims
+ *  kept at the edge are read again. */
+const claimedCropMoved = (env: Env, crop: number) => env.ATLAS.prepare(`INSERT INTO site(key,value)
+  SELECT 'claims_rev','1' FROM current_claims c INDEXED BY current_claim_crop
+  WHERE c.crop=?1 AND c.predicate='has_grapheme' LIMIT 1
+  ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1`).bind(crop);
 export const graphemeClaimedQuery = () => `SELECT DISTINCT a.crop FROM json_each(?) j JOIN assertions a ON a.crop=j.value AND a.predicate='has_grapheme'`;
 /** The resolution of the claims of each crop a write gives another box, for the end of its batch, which finds them: a claim
  *  holds on the box it rests on, which a drawing leaves and an undo, or the same drawing again, returns to. A grapheme claim
@@ -593,10 +599,7 @@ function styleStatements(env: Env, { crop, key, signature, actor, actorKey, at, 
             AND (SELECT p.actor FROM events p WHERE p.crop=?1 AND p.kind=${STYLE_KIND} AND p.revision<=?2 ORDER BY p.revision DESC LIMIT 1)=?3
             AND (SELECT p.style IS NOT NULL FROM events p WHERE p.crop=?1 AND p.kind=${STYLE_KIND} AND p.revision<=?2 ORDER BY p.revision DESC LIMIT 1)=1`)
           .bind(crop, revision, actor)]),
-    env.ATLAS.prepare(`INSERT INTO site(key,value)
-      SELECT 'claims_rev','1' FROM current_claims c INDEXED BY current_claim_crop
-      WHERE c.crop=?1 AND c.predicate='has_grapheme' LIMIT 1
-      ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1`).bind(crop),
+    claimedCropMoved(env, crop),
   ];
 }
 
@@ -1045,6 +1048,7 @@ export async function revert(env: Env, submission: Submission, actor: number, by
         ON CONFLICT DO UPDATE SET n=n+excluded.n`).bind(m.absorbed),
       env.ATLAS.prepare(`INSERT INTO touched(crop,gen) VALUES (?,${GEN}) ${LISTED}`).bind(m.absorbed),
       env.ATLAS.prepare('UPDATE crop_merges SET undone=1 WHERE id=?').bind(m.id),
+      claimedCropMoved(env, m.absorbed),
     );
     if (Array.isArray(snap.repointed_merges) && snap.repointed_merges.length) {
       const marks = snap.repointed_merges.map(() => '?').join(',');
@@ -1379,6 +1383,7 @@ export async function mergeCrops(env: Env, sent: Json, user: string): Promise<Js
         ON CONFLICT DO UPDATE SET n=n+excluded.n`).bind(src.id),
       env.ATLAS.prepare('DELETE FROM reviews WHERE crop=?').bind(src.id),
       env.ATLAS.prepare('DELETE FROM crops WHERE id=?').bind(src.id),
+      claimedCropMoved(env, src.id),
       env.ATLAS.prepare(`INSERT INTO touched(crop,gen) VALUES (?,${GEN}) ${LISTED}`).bind(src.id),
     );
   }

@@ -1,7 +1,7 @@
 import { describe, expect, it, mock } from 'bun:test'
 
 mock.module('../src/lib/i18n.svelte.js', () => ({ t: key => key }))
-const { canonicalAddress, characterAddress, collectionAddress, displayQuery, expandFor, formAddress, galleryAddress, galleryPage, graphemeAddress, ledTo, readCollectionParams, readDisplayParams, structureAddress, workMatchesDocument } = await import('../src/lib/addresses.js')
+const { UNASSIGNED_READING, canonicalAddress, characterAddress, collectionAddress, displayQuery, expandFor, formAddress, galleryAddress, galleryPage, graphemeAddress, ledTo, readAsParam, readCollectionParams, readDisplayParams, structureAddress, workMatchesDocument } = await import('../src/lib/addresses.js')
 
 const member = char => ({ char, code_point: 'U+' + char.codePointAt(0).toString(16).toUpperCase() })
 const grapheme = (members, sole) => ({ ...members[0], members, sole })
@@ -36,6 +36,14 @@ describe('an address', () => {
     expect(galleryAddress(ka, 'variants')).toBe('/form/%E5%81%87?scope=variants')
     expect(galleryAddress({ code_point: 'U+9047', char: '遇' }, 'grapheme')).toBe('/grapheme/%E9%81%87')
     expect(galleryAddress({ code_point: 'U+304B U+309A', char: 'か゚' }, 'grapheme')).toBe('/?grapheme=U%2B304B+U%2B309A')
+  })
+  it('narrows a form to the grapheme its examples are read as', () => {
+    expect(characterAddress('U+5BF8', { grapheme: 'U+6642' })).toBe(`/form/${encodeURIComponent('寸')}?grapheme=${encodeURIComponent('時')}`)
+    expect(characterAddress('U+5BF8', { grapheme: UNASSIGNED_READING })).toBe(`/form/${encodeURIComponent('寸')}?grapheme=unassigned`)
+    // A gallery widened past the one form has no such filter.
+    expect(characterAddress('U+5BF8', { grapheme: 'U+6642', scope: 'variants' })).toBe(`/form/${encodeURIComponent('寸')}?scope=variants`)
+    expect(graphemeAddress('U+5BF8', '寸', { grapheme: 'U+6642' })).not.toContain('grapheme=')
+    expect(['時', 'U+6642', UNASSIGNED_READING, '', 'no such key'].map(readAsParam)).toEqual(['U+6642', 'U+6642', UNASSIGNED_READING, '', ''])
   })
   it('of a grapheme of more than one character narrows the collection', () => {
     expect(graphemeAddress('U+4EEE', '仮')).toBe('/grapheme/%E4%BB%AE')

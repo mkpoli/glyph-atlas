@@ -27,6 +27,20 @@
     return `${n >= 10 || i === 0 ? n.toFixed(0) : n.toFixed(1)} ${units[i]}`
   }
 
+  // A dataset of one script has the name its search tab has; one the page does not know has its own.
+  function titleOf(entry) {
+    switch (entry.script) {
+      case 'atlas': return t('datasets.fullIndex')
+      case 'kana': return t('explore.filter.kana')
+      case 'kanji': return t('explore.filter.kanji')
+      case 'seal': return t('explore.filter.seal')
+      case 'tangut': return t('explore.filter.tangut')
+      case 'hangul': return t('explore.filter.hangul')
+      case 'gugyeol': return t('explore.filter.gugyeol')
+      default: return entry.title
+    }
+  }
+
   const REPO = 'https://github.com/mkpoli/glyph-atlas'
   const fileUrl = (entry, name) => `/atlas/datasets/${entry.script}/${entry.latest}/${name}`
   const hfSnippet = entry =>
@@ -141,7 +155,7 @@
         <section class="dataset-card">
           <div class="card-head">
             <div>
-              <h2>{entry.title === 'Kanji / Han' ? 'Sinographs' : entry.title}</h2>
+              <h2>{titleOf(entry)}</h2>
               <span class="version-tag">{entry.latest}</span>
             </div>
             <div class="mirror-links">
