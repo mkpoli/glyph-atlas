@@ -1464,6 +1464,7 @@ def tick(store: Path, atlas_out: Path, *, checkpoint: Path, legacy_dirs: list[Pa
     With `max_minutes`, embedding stops half way and the neighbours at five sixths, which leaves the rest
     for publishing. Nothing is published while a crop still waits for its neighbours."""
     begun = time.time()
+    laps = _Laps()
 
     def until(share: float) -> float | None:
         return None if max_minutes is None else begun + max_minutes * 60.0 * share
@@ -1474,12 +1475,17 @@ def tick(store: Path, atlas_out: Path, *, checkpoint: Path, legacy_dirs: list[Pa
         return {"snapshot": snap}
 
     boot = _in_child(bootstrap_legacy, store, legacy_dirs or [], encoder=encoder) if legacy_dirs else {"reused": 0, "remaining": 0}
+    laps.lap("snapshot")
     emb = embed_pending(store, atlas_out, checkpoint=checkpoint, work_root=work_root, max_embed=max_embed,
                         deadline=until(1 / 2))
+    laps.lap("embedding")
     nb = update_neighbours(store, k=k, deadline=until(5 / 6))
+    laps.lap("neighbours")
     if nb["remaining"]:
         pub = {"published": False, "reason": "neighbours_waiting", "waiting": nb["remaining"]}
     else:
         pub = publish(store, k=k, min_delta=min_delta, force=force_publish, force_rebase=force_rebase, dry_run=dry_run,
                       prune=prune)
+        laps.lap("publishing")
+    _log(f"tick: {laps}")
     return {"snapshot": snap, "bootstrap": boot, "embed": emb, "neighbours": nb, "publish": pub}
