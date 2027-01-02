@@ -17,7 +17,7 @@
   import { isFigure } from '../lib/mjFigures.js'
   import { idsCard } from '../lib/idsCard.js'
   import { loadUcvIndex, partChoices, ucvComponentForms } from '../lib/idsUcv.js'
-  import { coveredEntries, chooseVariation, hasReviewedForms, namedCharacter, placeAt, variationFamiliesOfPart, variationOutline } from '../lib/idsVariations.js'
+  import { coveredEntries, chooseVariation, hasReviewedForms, namedCharacter, placeAt, variationFamiliesOfPart, variationOutline, WALK_FORMS, walkRadical } from '../lib/idsVariations.js'
   import { ownFamily } from '../lib/idsForms.js'
   import { addedFormsOf, loadAddedForms } from '../lib/addedForms.svelte.js'
   import { signedInUser } from '../lib/session.svelte.js'
@@ -130,9 +130,10 @@
   function ownForms(part, families, path = null) {
     // A named form (&VR-544A-02;) lists its character's forms (告); a UCV shape has its entry's.
     const written = text(part)
-    part = namedCharacter(part) || part
+    const walk = walkRadical(part)
+    part = walk || namedCharacter(part) || part
     const single = typeof part === 'string' && !/^[&#]./.test(part), bare = single && !isPart(part) ? lookupChar(part) || part : text(part)
-    const own = ownFamily(bare, { written, families, sequences: formsFor(part), figures: single && path ? figures[bare] ?? [] : [],
+    const own = ownFamily(bare, { written, families, sequences: walk ? [...WALK_FORMS.map(char => ({ char })), ...formsFor(part)] : formsFor(part), figures: single && path ? figures[bare] ?? [] : [],
       entries: ucvFormsFor(part, families).filter(item => path || item.unifiable),
       frame: path?.length ? partChoices(tree, path, source || char || null) : [], added: written === bare ? addedFormsOf(bare) : [...addedFormsOf(bare), ...addedFormsOf(written)] })
     // The plain character alone is left to a family that resets to it.
@@ -444,7 +445,6 @@
   function familyResetForm(family) {
     if (!family.occurrence?.form) return null
     if (family.occurrence.kind === 'yao') return '幺'
-    if (family.occurrence.kind === 'walk') return '辶'
     if (family.occurrence.kind === 'shi') return family.subjects[0]
     return null
   }
