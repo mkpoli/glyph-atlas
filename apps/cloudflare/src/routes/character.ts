@@ -328,16 +328,17 @@ async function readFigures(env: Env, ctx: ExecutionContext, char: string) {
   return figureForms(sequences, part => described.get(part))
     .map(form => ({ char: form.char, code_point: null, encoded: false, routes: [form.route.map(made => ({ ...made, pairs: [] }))], sources: [PART_FIGURES] }));
 }
-// State code for verified/checked crops (`codes` table, migration 0001).
-const CHECKED_STATE = 1;
+// The review states a form's crops are counted by (`codes` table, migration 0001): checked, and
+// flagged or hard, which both wait for a correction.
+const CHECKED = [1], FLAGGED = [2, 4];
 const sum = (cells: Cell[] | undefined, kind: number) => (cells ?? []).filter(c => c.kind === kind).reduce((n, c) => n + c.n, 0);
-const sumChecked = (cells: Cell[] | undefined) =>
-  (cells ?? []).filter(c => (c.kind === 0 || c.kind === 1) && c.state === CHECKED_STATE).reduce((n, c) => n + c.n, 0);
+const sumIn = (states: number[], cells: Cell[] | undefined) =>
+  (cells ?? []).filter(c => (c.kind === 0 || c.kind === 1) && states.includes(c.state ?? 0)).reduce((n, c) => n + c.n, 0);
 /** The forms a family's crops carry that no character card holds: shapes Unicode lacks, written as an
  *  IDS, and registered figures, written as a variation sequence (突󠄃), each with the family's crops and
  *  corpus glyphs claimed to have it on their effective cut (migration 0020). `?1` are the family's
  *  members; a grapheme claim files a crop elsewhere (`?2`) or here from another family (`?3`). */
-export const carriedFormsQuery = () => `SELECT c.form,r.scheme,r.value,sum(k.kind=0) AS count,sum(k.kind=1) AS corpus_count,sum(k.state=${CHECKED_STATE}) AS checked_count
+export const carriedFormsQuery = () => `SELECT c.form,r.scheme,r.value,sum(k.kind=0) AS count,sum(k.kind=1) AS corpus_count,sum(k.state IN (${CHECKED})) AS checked_count,sum(k.state IN (${FLAGGED})) AS flagged_count
   FROM (SELECT form,crop,cut FROM carried_forms WHERE grapheme IN (SELECT value FROM json_each(?1)) AND crop NOT IN (SELECT value FROM json_each(?2))
     UNION ALL SELECT form,crop,cut FROM carried_forms WHERE crop IN (SELECT value FROM json_each(?3))) c
   CROSS JOIN crops k ON k.id=c.crop LEFT JOIN reviews v ON v.crop=k.id JOIN forms f ON f.id=c.form JOIN representations r ON r.id=f.anchor
@@ -351,7 +352,7 @@ async function carriedForms(env: Env, card: Card, rows: Json[], claimed: Claimed
       const { away, here } = claimsAt(await claimed(), cp(head), members);
       return (await env.ATLAS.prepare(carriedFormsQuery())
         .bind(JSON.stringify(members), JSON.stringify(away.map(r => r.id)), JSON.stringify(here.map(r => r.id)))
-        .all<{ form: string; scheme: string; value: string; count: number; corpus_count: number; checked_count: number }>()).results;
+        .all<{ form: string; scheme: string; value: string; count: number; corpus_count: number; checked_count: number; flagged_count: number }>()).results;
     })()
     : [];
   // A form already on the card as a member or a static variant is not listed twice, and an IDS form
@@ -361,15 +362,15 @@ async function carriedForms(env: Env, card: Card, rows: Json[], claimed: Claimed
     row,
     encoded: row.scheme === 'ids' ? await encodedOfDescription(row.value) : null,
   })));
-  const listed: { char: string; code_point: null; form: string | null; scheme: string; count: number; corpus_count: number; checked_count: number }[] = resolved
+  const listed: { char: string; code_point: null; form: string | null; scheme: string; count: number; corpus_count: number; checked_count: number; flagged_count: number }[] = resolved
     .filter(({ row, encoded }) => !known.has(row.value) && !(encoded !== null && known.has(encoded)))
-    .map(({ row: { value, ...row } }) => ({ char: value, code_point: null, form: row.form, scheme: row.scheme, count: row.count, corpus_count: row.corpus_count, checked_count: row.checked_count ?? 0 }))
+    .map(({ row: { value, ...row } }) => ({ char: value, code_point: null, form: row.form, scheme: row.scheme, count: row.count, corpus_count: row.corpus_count, checked_count: row.checked_count ?? 0, flagged_count: row.flagged_count ?? 0 }))
     .sort((a, b) => (b.count + b.corpus_count) - (a.count + a.corpus_count) || (a.char < b.char ? -1 : a.char > b.char ? 1 : 0));
   const seen = new Set([...known, ...listed.map(row => row.char)]);
   for (const ids of curated) {
     if (!seen.has(ids)) {
       seen.add(ids);
-      listed.push({ char: ids, code_point: null, form: null, scheme: 'ids', count: 0, corpus_count: 0, checked_count: 0 });
+      listed.push({ char: ids, code_point: null, form: null, scheme: 'ids', count: 0, corpus_count: 0, checked_count: 0, flagged_count: 0 });
     }
   }
   return listed;
@@ -434,20 +435,20 @@ async function variantsOf(env: Env, ctx: ExecutionContext, origin: string, card:
       const finer = finerByChar.get(c);
       return Math.max(0, sum(counts.get(ids.get(c)!), kind) - (kind === 0 ? finer?.count ?? 0 : finer?.corpus_count ?? 0));
     };
-    const checkedCount = (c: string) => {
-      if (!ids.has(c)) return 0;
-      const finer = finerByChar.get(c);
-      return Math.max(0, sumChecked(counts.get(ids.get(c)!)) - (finer?.checked_count ?? 0));
+    const reviewed = (c: string) => {
+      const cells = ids.has(c) ? counts.get(ids.get(c)!) : undefined, finer = finerByChar.get(c);
+      return { checked_count: Math.max(0, sumIn(CHECKED, cells) - (finer?.checked_count ?? 0)),
+        flagged_count: Math.max(0, sumIn(FLAGGED, cells) - (finer?.flagged_count ?? 0)) };
     };
     const cited: Record<string, string> = (await siteValue(env, 'variant_sources', Date.now(), version)) || {};
     const rows = [...shown, ...lent.map(w => ({ char: w.char, code_point: cp(w.char), widens: false, written: true, relations: w.relations }))]
       .map(entry => ({ ...entry, sources: [...new Set(entry.relations.map(r => r.source))].sort(),
-        count: count(entry.char, 0), corpus_count: count(entry.char, 1), checked_count: checkedCount(entry.char) }));
+        count: count(entry.char, 0), corpus_count: count(entry.char, 1), ...reviewed(entry.char) }));
     const forms = await carriedForms(env, card, rows, claimed);
     // A derived form a crop of the family carries is one of its 字体, and is predicted no more.
     const carried = new Set(forms.map(form => form.char));
     const predicted = derived.filter(entry => !carried.has(entry.char))
-      .map(entry => ({ ...entry, count: count(entry.char, 0), corpus_count: count(entry.char, 1), checked_count: checkedCount(entry.char) }));
+      .map(entry => ({ ...entry, count: count(entry.char, 0), corpus_count: count(entry.char, 1), ...reviewed(entry.char) }));
     const used = new Set(rows.flatMap(row => row.sources));
     // The grapheme a character of another script also writes is cited on its own card too.
     for (const w of lends) for (const relation of w.relations) used.add(relation.source);
@@ -459,8 +460,8 @@ async function variantsOf(env: Env, ctx: ExecutionContext, origin: string, card:
         char: c,
         code_point: cp(c),
         ...(wf
-          ? { ...familyTotal(familyRows(cp(c), wf, counts, filed, claims), cp(c)), checked_count: familyChecked(cp(c), wf, counts, filed, claims) }
-          : { count: 0, corpus_count: 0, checked_count: 0 }),
+          ? { ...familyTotal(familyRows(cp(c), wf, counts, filed, claims), cp(c)), ...familyReviewed(cp(c), wf, counts, filed, claims) }
+          : { count: 0, corpus_count: 0, checked_count: 0, flagged_count: 0 }),
       };
     });
     // A character of another script has its own grapheme too, so it is a shared form.
@@ -476,7 +477,7 @@ async function variantsOf(env: Env, ctx: ExecutionContext, origin: string, card:
 // A family lists at most this many members' shapes and variants, each a reference object and a shard of the IDS.
 const FORMS_MEMBERS = 64;
 // Raised when graphemeForms answers differently for the same data, so no older answer is served.
-const GRAPHEME_FORMS_SHAPE = 3;
+const GRAPHEME_FORMS_SHAPE = 4;
 /** The forms a crop of a grapheme (字種) with no character of its own may be: every member with its regional
  *  shapes, the characters the sources attest as variants of any member, those related otherwise and those
  *  derived, each with the members it is one of (`via`), and the forms the grapheme's crops carry. A regional
@@ -528,7 +529,7 @@ export async function graphemeForms(env: Env, ctx: ExecutionContext, url: URL, v
 /** Finer forms (`ids`/`ivs`) carried by crops of each member character, grouped by `(grapheme, form)`
  *  along `carried_form_grapheme`. Used to exclude finer-form crops from their encoded character's form
  *  count while the grapheme total keeps every crop of the family. */
-export const memberCarriedFormsQuery = () => `SELECT c.grapheme,r.scheme,r.value,sum(k.kind=0) AS count,sum(k.kind=1) AS corpus_count,sum(k.state=${CHECKED_STATE}) AS checked_count
+export const memberCarriedFormsQuery = () => `SELECT c.grapheme,r.scheme,r.value,sum(k.kind=0) AS count,sum(k.kind=1) AS corpus_count,sum(k.state IN (${CHECKED})) AS checked_count,sum(k.state IN (${FLAGGED})) AS flagged_count
   FROM carried_forms c CROSS JOIN crops k ON k.id=c.crop LEFT JOIN reviews v ON v.crop=k.id
   JOIN forms f ON f.id=c.form JOIN representations r ON r.id=f.anchor
   WHERE c.grapheme IN (SELECT value FROM json_each(?1)) AND k.kind<2 AND k.char=c.grapheme AND c.cut=k.cut+(v.x IS NOT NULL)
@@ -559,25 +560,26 @@ export async function finerFormCropsOf(env: Env, charId: number, char: string): 
 /** Finer-form (`ids`/`ivs`) crop counts per encoded character, excluding IDS forms that canonicalize
  *  back to the character itself. */
 export async function finerCountsByChar(env: Env, ids: Map<string, number>): Promise<{
-  finerByChar: Map<string, { count: number; corpus_count: number; checked_count: number }>;
+  finerByChar: Map<string, { count: number; corpus_count: number; checked_count: number; flagged_count: number }>;
   hasFiner: boolean;
 }> {
-  const finerByChar = new Map<string, { count: number; corpus_count: number; checked_count: number }>();
+  const finerByChar = new Map<string, { count: number; corpus_count: number; checked_count: number; flagged_count: number }>();
   if (!ids.size) return { finerByChar, hasFiner: false };
   const charById = new Map([...ids.entries()].map(([char, id]) => [id, char]));
   const memberCarried = (await env.ATLAS.prepare(memberCarriedFormsQuery())
     .bind(JSON.stringify([...ids.values()]))
-    .all<{ grapheme: number; scheme: string; value: string; count: number; corpus_count: number; checked_count: number }>()).results;
+    .all<{ grapheme: number; scheme: string; value: string; count: number; corpus_count: number; checked_count: number; flagged_count: number }>()).results;
   let hasFiner = false;
   for (const row of memberCarried) {
     const char = charById.get(row.grapheme);
     if (!char) continue;
     if (row.scheme === 'ids' && await encodedOfDescription(row.value) === char) continue;
     if (row.count > 0 || row.corpus_count > 0) hasFiner = true;
-    const cur = finerByChar.get(char) ?? { count: 0, corpus_count: 0, checked_count: 0 };
+    const cur = finerByChar.get(char) ?? { count: 0, corpus_count: 0, checked_count: 0, flagged_count: 0 };
     cur.count += row.count;
     cur.corpus_count += row.corpus_count;
     cur.checked_count += row.checked_count ?? 0;
+    cur.flagged_count += row.flagged_count ?? 0;
     finerByChar.set(char, cur);
   }
   return { finerByChar, hasFiner };
@@ -605,25 +607,26 @@ async function familyUsage(env: Env, ctx: ExecutionContext, origin: string, card
       finerCountsByChar(env, ids),
     ]);
     const count = (char: string, kind: number) => ids.has(char) ? sum(counts.get(ids.get(char)!), kind) : 0;
-    const checkedCount = (char: string) => ids.has(char) ? sumChecked(counts.get(ids.get(char)!)) : 0;
+    const reviewed = (char: string, states: number[]) => ids.has(char) ? sumIn(states, counts.get(ids.get(char)!)) : 0;
     const forms = Object.fromEntries(members.map(({ char }) => {
       const finer = finerByChar.get(char);
       return [char, {
         count: Math.max(0, count(char, 0) - (finer?.count ?? 0)),
         corpus_count: Math.max(0, count(char, 1) - (finer?.corpus_count ?? 0)),
-        checked_count: Math.max(0, checkedCount(char) - (finer?.checked_count ?? 0)),
+        checked_count: Math.max(0, reviewed(char, CHECKED) - (finer?.checked_count ?? 0)),
+        flagged_count: Math.max(0, reviewed(char, FLAGGED) - (finer?.flagged_count ?? 0)),
       }];
     }));
     const key = cp(card.data.grapheme?.char ?? card.data.char);
     const rows = familyRows(key, family.texts, counts, filed, claims);
-    const total = { ...familyTotal(rows, key), checked_count: familyChecked(key, family.texts, counts, filed, claims) };
+    const total = { ...familyTotal(rows, key), ...familyReviewed(key, family.texts, counts, filed, claims) };
     const held = hasFiner ? undefined : soleForms(rows.values()).get(key);
     const sole = held ? cp(held) : !total.count && !total.corpus_count && members.length === 1 ? members[0].code_point : null;
     return { forms, total, sole };
   });
 }
 // The shape of the totals an edge copy holds; a change of what they count raises it.
-const TOTALS_SHAPE = 7;
+const TOTALS_SHAPE = 8;
 // The crops grapheme claims file, read once a request.
 type Claimed = () => Promise<FiledAt[]>;
 function claimsKept(env: Env, version: string): Claimed {
@@ -647,18 +650,16 @@ function familyTotal(rows: Rows, key: string) {
   for (const row of rows.values()) if (row.grapheme === key) { total.count += row.collected; total.corpus_count += row.corpus }
   return total;
 }
-const sumCheckedKind = (cells: Cell[] | undefined, kind: number) =>
-  (cells ?? []).filter(c => c.kind === kind && c.state === CHECKED_STATE).reduce((n, c) => n + c.n, 0);
-function familyChecked(key: string, texts: Map<number, string>, counts: Map<number, Cell[]>, filed: Map<number, Cell[]>, claims: FiledAt[]): number {
-  const rows: Rows = new Map(), { away, here } = claimsAt(claims, key, [...texts.keys()]);
-  for (const [id, label] of texts) for (const kind of [0, 1]) {
-    addCrops(rows, { label, grapheme: key }, kind, sumCheckedKind(counts.get(id), kind));
-    addCrops(rows, { label: '', grapheme: key }, kind, sumCheckedKind(filed.get(id), kind));
-  }
-  fileClaims(rows, away.filter(r => r.state === CHECKED_STATE), r => ({ label: r.char === null ? '' : texts.get(r.char)!, grapheme: key }));
-  fileClaims(rows, here.filter(r => r.state === CHECKED_STATE), () => null);
-  const { count, corpus_count } = familyTotal(rows, key);
-  return count + corpus_count;
+/** How many of a family's crops are checked and how many flagged, counted as its total is. */
+function familyReviewed(key: string, texts: Map<number, string>, counts: Map<number, Cell[]>, filed: Map<number, Cell[]>, claims: FiledAt[]) {
+  const inStates = (states: number[]) => {
+    const only = (by: Map<number, Cell[]>) => new Map([...by].map(([id, cells]) => [id, cells.filter(c => states.includes(c.state ?? 0))]));
+    const { away, here } = claimsAt(claims, key, [...texts.keys()]);
+    const rows = familyRows(key, texts, only(counts), only(filed), [...away, ...here].filter(r => states.includes(r.state ?? 0)));
+    const { count, corpus_count } = familyTotal(rows, key);
+    return count + corpus_count;
+  };
+  return { checked_count: inStates(CHECKED), flagged_count: inStates(FLAGGED) };
 }
 
 // Words.

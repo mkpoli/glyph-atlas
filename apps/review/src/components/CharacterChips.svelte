@@ -118,13 +118,13 @@
     .filter(edge => edge.role === 'seal' && edge.b === v.char).map(edge => `${t('chips.relation.smallSeal')}: ${edge.a} · ${source.id}`)),
     ...(glyphCount(v) ? [glyphCount(v)] : [])].join('\n')
   const crops = v => formCountState(v).total
-  const checked = v => formCountState(v).checked
   // What a chip's number counts: the crops filed under it here and the corpus glyphs recorded for it,
-  // with how many of them are checked (verified) when non-zero.
+  // with how many of them are checked and how many wait for a correction.
   const glyphCount = v => {
-    const { total, checked: chk } = formCountState(v)
+    const { total, checked, flagged } = formCountState(v)
     if (!total) return undefined
-    return chk > 0 ? t('chips.glyphsChecked', { count: total, checked: chk }) : t('explore.meta.glyphs', { count: total })
+    return [checked > 0 ? t('chips.glyphsChecked', { count: total, checked }) : t('explore.meta.glyphs', { count: total }),
+      ...flagged ? [`${t('state.flagged')} ${formatNumber(flagged)}`] : []].join(' · ')
   }
   const shareLabel = v => writers.has(v.code_point) ? t('chips.alsoOther') : t('chips.alsoWritten', { char: card.char })
   // The 構形 of the grapheme's 字体, each with the characters and described forms that share it (峰 and
@@ -137,7 +137,7 @@
   const extraForms = $derived.by(() => {
     const seen = new Set([...members, ...seals, ...written, ...described, ...figures, ...extraDescribed, ...related, ...writes].map(v => v.char))
     return barChips.filter(chip => chip?.char && !seen.has(chip.char) && seen.add(chip.char)).map(chip => {
-      const count = { count: chip.count ?? 0, corpus_count: chip.corpus_count ?? 0, checked_count: chip.checked_count ?? 0 }
+      const count = { count: chip.count ?? 0, corpus_count: chip.corpus_count ?? 0, checked_count: chip.checked_count ?? 0, flagged_count: chip.flagged_count ?? 0 }
       if (isFigure(chip.char)) return { kind: 'figure', key: `f:${chip.char}`, item: { ...chip, ...count } }
       if (isDescription(chip.char)) return { kind: 'described', key: `d:${chip.char}`, item: { ...chip, ...count, form: chip.form ?? null } }
       return { kind: 'written', key: `w:${chip.code_point ?? chip.char}`, item: { ...chip, ...count, script: chip.script ?? '', relations: [], widens: false } }
@@ -253,8 +253,10 @@
 
 {#snippet formCount(v)}
   {@const state = formCountState(v)}
-  {#if state.mode === 'all'}<span class="checked">{formatNumber(state.total)}</span>{:else if state.mode !== 'none'}{formatNumber(state.total)}{/if}
-  {#if state.mode !== 'none'}<span class="count-tip" aria-hidden="true">{#if state.checked > 0}<span class="checked">{formatNumber(state.checked)}</span>/{formatNumber(state.total)}{:else}0/{formatNumber(state.total)}{/if}</span>{/if}
+  {#if state.total}
+    {#if state.done}<span class="checked">{formatNumber(state.total)}</span>{:else}{formatNumber(state.total)}{/if}
+    <span class="count-tip" aria-hidden="true"><span class:checked={state.checked}>{formatNumber(state.checked)}</span>{#if state.flagged}<span class="count-sep">·</span><span class="flagged">{formatNumber(state.flagged)}</span>{/if}<span class="count-sep">/</span>{formatNumber(state.total)}</span>
+  {/if}
 {/snippet}
 
 {#snippet memberGlyph(member)}
@@ -471,7 +473,7 @@
   .figure-choice:focus-visible{outline:2px solid var(--focus-ring)}
   .figure-choice:hover,a.member:hover{border-color:var(--line-strong)}
   .member .use{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
-  .checked{color:light-dark(#2e6b4c,var(--good));font-weight:500}
+  .checked{color:light-dark(#2e6b4c,var(--good));font-weight:500}.flagged{color:var(--wrong);font-weight:500}.count-sep{margin:0 2px}
   .count-tip{position:absolute;bottom:calc(100% + 5px);left:50%;transform:translateX(-50%) translateY(2px);opacity:0;pointer-events:none;white-space:nowrap;z-index:20;padding:2px 7px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface);color:light-dark(#52504a,var(--muted));font-size:11px;line-height:1.4;font-weight:400;font-variant-numeric:tabular-nums;box-shadow:0 2px 8px rgb(0 0 0 / 12%);transition:opacity 120ms ease,transform 120ms ease}
   .member:is(:hover,:focus-visible) .count-tip,.variant:is(:hover,:focus-visible) .count-tip{opacity:1;transform:translateX(-50%) translateY(0)}
   @media(prefers-reduced-motion:reduce){.count-tip{transition:none}}
