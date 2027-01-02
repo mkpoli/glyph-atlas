@@ -271,7 +271,7 @@ export async function filedClaims(env: Env): Promise<FiledAt[]> {
   return rows.map(r => ({ ...r, head: heads.get(r.grapheme)! }));
 }
 // At most this many claimed crops are read for one character, and this many claims are counted for one
-// grapheme: some hundred times the most either holds. A character past it says so in the log.
+// grapheme: far more than either holds. A character past it says so in the log.
 export const ATTRIBUTED_MAX = 10_000, READ_AS_MAX = 50_000;
 /** The crops of one character that a grapheme claim files, on each crop's effective cut: the character's
  *  range of `crop_char`, and each crop's claim by `current_claim_crop`. It reads the character's own crops
