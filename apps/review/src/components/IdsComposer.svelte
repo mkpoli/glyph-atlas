@@ -22,6 +22,7 @@
   import { addedFormsOf, loadAddedForms } from '../lib/addedForms.svelte.js'
   import { signedInUser } from '../lib/session.svelte.js'
   import AddForm from './AddForm.svelte'
+  import CombinedForm from './CombinedForm.svelte'
   import { NESTED_DEPTH, foldParts, formBases, matchBigForm, nestedFamilies, replaceNested, withCombinedForm } from '../lib/idsNested.js'
   import { normaliseParts } from '../../../cloudflare/src/customParts.ts'
   import 'ids-input/fonts.css'
@@ -1015,6 +1016,7 @@
     </svg>
   {:else if family.kind === 'rate'}<span>{formLabel(family, form)}</span>
   {:else if form.outline}<svg viewBox={form.outline.viewBox} aria-hidden="true"><path d={form.outline.d} /></svg>
+  {:else if form.combined}<CombinedForm text={form.text} />
   {:else if isPart(form.text) || isTianComponent(form.text) || isDescription(form.text)}<span class="ids-family-glyph"><ScriptText text={form.glyph ?? form.text} script="han" titled={false} /></span>
   {:else}<span class="ids-family-glyph" lang="ja"><FigureText text={form.glyph ?? form.text} /></span>{/if}
   {#if form.added}<span class="ids-form-badge" aria-hidden="true">{t('form.ids.added.tag')}</span>{:else}{@render badge(form.tag ?? (form.ucv && 'UCV'))}{/if}
@@ -1335,8 +1337,8 @@
   .ids-forms-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(38px,1fr));gap:4px;min-width:126px}
   .ids-forms-item{display:grid;place-items:center;min-width:38px;min-height:38px;padding:2px 6px;font-size:24px;line-height:1.1;
     font-family:var(--ids-font);border-radius:6px}
-  .ids-rate-option.combined,.ids-forms-item.combined{border-style:dashed;width:auto;padding:4px 8px}
-  .ids-rate-option.combined .ids-family-glyph,.ids-forms-item.combined .ids-family-glyph{font-size:14px;line-height:1.15;white-space:nowrap}
+  .ids-rate-option.combined,.ids-forms-item.combined{border-style:dashed;width:auto}
+  .ids-forms-item.combined{--form-size:24px}
   .ids-forms-item,.ids-rate-option{position:relative}
   .ids-forms-grid:has(.ids-form-badge),.ids-rate-options:has(.ids-form-badge){row-gap:16px;padding-top:12px}
   .ids-form-badge{position:absolute;top:-12px;right:-2px;padding:1px 4px;border:1px solid color-mix(in srgb,var(--accent) 55%,var(--line));border-radius:999px;
