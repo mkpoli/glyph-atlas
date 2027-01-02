@@ -1249,9 +1249,15 @@ class Mirror:
             if "category" in changed and not speaks:
                 changed.remove("category")
                 row["category"] = old["category"]
-            with_char = "category" in changed and "char" in changed
-            own = [c for c in changed if c not in REVIEW_OWNED and c != "cut" and not (c == "category" and with_char)]
-            reviewed = [c for c in changed if c in REVIEW_OWNED]
+            # A crop with no character that is filed under a grapheme for the first time is named by it as by a
+            # character, so its family goes under the same guard, revision and run.
+            opened = (speaks and "family" in changed and old["family"] is None and old["char"] is None
+                      and row["char"] is None)
+            named = {"char", "family"} if opened else {"char"}
+            with_char = "category" in changed and ("char" in changed or opened)
+            owned = (*REVIEW_OWNED, "family") if opened else REVIEW_OWNED
+            own = [c for c in changed if c not in owned and c != "cut" and not (c == "category" and with_char)]
+            reviewed = [c for c in changed if c in owned]
             if own:
                 own_sets = [f"{c}={lit(row[c])}" for c in own]
                 if ("form" in own or "cluster" in own) and (form_stamp := self._stage_stamp("form")):
@@ -1317,12 +1323,12 @@ class Mirror:
             if speaks and decided:
                 sets = {c: lit(row[c]) for c in decided} | ({"category": lit(row["category"])} if with_char else {})
                 decided_guard = ""
-                if "char" in decided and (ocr_stamp := self._stage_stamp("ocr")):
+                if named & set(decided) and (ocr_stamp := self._stage_stamp("ocr")):
                     col, run_id, subq = ocr_stamp
                     sets[col] = subq
                     row[col] = run_id
                     changed.append(col)
-                if self.has_locks and "char" in decided:
+                if self.has_locks and named & set(decided):
                     if self.force_override_human:
                         self.page_sql[pid] += self._override_audit_sql(
                             cid, (Field.GRAPHEME,), reason="force-relabel",
@@ -1344,12 +1350,12 @@ class Mirror:
                 if decided:
                     decided_guard = ""
                     decided_sets = [f"{c}={lit(row[c])}" for c in decided]
-                    if "char" in decided and (ocr_stamp := self._stage_stamp("ocr")):
+                    if named & set(decided) and (ocr_stamp := self._stage_stamp("ocr")):
                         col, run_id, subq = ocr_stamp
                         decided_sets.append(f"{col}={subq}")
                         row[col] = run_id
                         changed.append(col)
-                    if self.has_locks and "char" in decided:
+                    if self.has_locks and named & set(decided):
                         if self.force_override_human:
                             self.page_sql[pid] += self._override_audit_sql(
                                 cid, (Field.GRAPHEME,), reason="force-relabel",

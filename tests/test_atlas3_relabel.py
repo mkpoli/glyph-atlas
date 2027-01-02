@@ -140,6 +140,51 @@ def test_an_unlabeled_crop_can_be_labeled_with_null_expected_label(layout, relab
     assert labels(remote)[cid] == "う"
 
 
+def test_an_unlabeled_crop_is_filed_under_a_grapheme_with_its_character_open(layout, relabel, monkeypatch, tmp_path, capsys):  # noqa: F811
+    root, publish, remote = layout
+    cid, was = ids(root)["ex:a1"], entry_of(root, "ex:a1")
+    for db in (sqlite3.connect(root / "out" / "atlas.sqlite"), remote.dbs["glyph-atlas-v3"]):
+        db.execute("UPDATE crops SET char=NULL, family=NULL WHERE id=?", (cid,)).connection.commit()
+    before = crops(remote)
+    listed, path = tmp_path / "open.json", tmp_path / "open.sqlite"
+    listed.write_text(json.dumps([{"id": "ex:a1", "label": None, "grapheme": "う"}, {"id": "ex:b1", "label": None, "grapheme": "う"},
+                                  {"id": "ex:a2", "label": "い", "grapheme": "う"}], ensure_ascii=False))
+    monkeypatch.setattr(sys, "argv", ["relabel.py", str(listed), str(path)])
+    relabel.main()
+    assert sqlite3.connect(path).execute("SELECT id, character, family, category FROM units").fetchall() == [("ex:a1", None, "う", "kana")]
+    assert capsys.readouterr().out.count("left out") == 2
+    run(publish, monkeypatch, path)
+    (head,) = remote.dbs["glyph-atlas-v3"].execute("SELECT coalesce(head, id) FROM graphemes WHERE text='う'").fetchone()
+    after = crops(remote)
+    assert (after[cid]["char"], after[cid]["family"], after[cid]["revision"]) == (None, head, before[cid]["revision"] + 1)
+    assert remote.query("glyph-atlas-v3", "SELECT m.stage, r.source FROM pipeline_runs r JOIN model_versions m ON m.id = r.model_version "
+                        f"WHERE r.id = {after[cid]['grapheme_run']}") == [{"stage": "ocr", "source": "scripts/atlas3/relabel.py"}]
+    assert all(after[c] == before[c] for c in before if c != cid)
+    assert entry_of(root, "ex:a1") == {**was, "label": "", "script": "hiragana"}
+
+
+def test_a_grapheme_filed_by_machine_gives_way_to_a_reviewer_who_came_first(layout, relabel, monkeypatch, tmp_path):  # noqa: F811
+    root, publish, remote = layout
+    cid = ids(root)["ex:a1"]
+    for db in (sqlite3.connect(root / "out" / "atlas.sqlite"), remote.dbs["glyph-atlas-v3"]):
+        db.execute("UPDATE crops SET char=NULL, family=NULL WHERE id=?", (cid,)).connection.commit()
+    listed, path = tmp_path / "open.json", tmp_path / "open.sqlite"
+    listed.write_text(json.dumps([{"id": "ex:a1", "label": None, "grapheme": "う"}], ensure_ascii=False))
+    monkeypatch.setattr(sys, "argv", ["relabel.py", str(listed), str(path)])
+    relabel.main()
+    # A reviewer's label reaches the site after the publisher compared the revisions and before its statements run.
+    db, send = remote.dbs["glyph-atlas-v3"], publish.visible_change
+
+    def reviewed(*args, **kwargs):
+        db.execute("UPDATE crops SET char=(SELECT id FROM graphemes WHERE text='い'), "
+                   "family=(SELECT id FROM graphemes WHERE text='い'), revision=revision+1 WHERE id=? AND char IS NULL", (cid,)).connection.commit()
+        return send(*args, **kwargs)
+    monkeypatch.setattr(publish, "visible_change", reviewed)
+    run(publish, monkeypatch, path)
+    assert labels(remote)[cid] == "い"
+    assert crops(remote)[cid]["family"] == crops(remote)[cid]["char"]
+
+
 def test_a_review_the_local_copy_took_since_is_not_put_back(layout, relabel, monkeypatch, tmp_path):  # noqa: F811
     root, publish, remote = layout
     path = write(relabel, monkeypatch, tmp_path / "r.sqlite", ("ex:a1", "あ", "う"))

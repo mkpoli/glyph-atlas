@@ -6,7 +6,9 @@
     python3 scripts/atlas3/publish.py <catalogue.sqlite>
 
 `relabels.json` is a list of `{"id", "label", "other"}`: a crop's text id, the character it is filed
-under and the one it goes to. Each crop is written as the `units` row its entry and its row in
+under and the one it goes to. An item `{"id", "label": null, "grapheme"}` files a crop with no character under that
+character's grapheme and leaves the character open, for a crop whose written form is not settled: it stands in the
+grapheme's gallery as the corpus glyphs with no character do, and its runs are left as they are. Each crop is written as the `units` row its entry and its row in
 out/atlas.sqlite make, under the new character and one revision on. The runs holding it are written under its new character and family (`unit_ngrams`),
 with the crops that start them listed as they stand. Nothing is cut again, so a page need not be
 exported for the few of its crops a relabel touches. A corpus glyph no review has touched is written as its
@@ -93,7 +95,8 @@ def crop_of(atlas, cid):
 
 
 def unit(atlas, text, crop, to=None):
-    """A crop's `units` row as published, or with `to` (character, family) filed under that."""
+    """A crop's `units` row as published, or with `to` (character, family) filed under that; a `to` with no character
+    files it under the family alone, with the family head's script and category."""
     entry = {k: v for k, v in entry_of(atlas, crop["id"]).items() if k not in ("slot", "image_place", "context_image_place")}
     # A crop on no page stands on its book's: the publisher makes that page's key itself.
     page = {} if crop["page_key"] == f"book:{crop['document']}" else {"page_id": crop["page_key"]}
@@ -114,10 +117,12 @@ def unit(atlas, text, crop, to=None):
                 "production_evidence": prod_info["production_evidence"],
             }
     if to:
-        script, jibo = script_of(to[0]), refs.jibo_of_unit(" ".join(refs.to_code_points(to[0])))
-        data = {**{k: v for k, v in data.items() if k != "jibo"}, "label": to[0], "script": str(script), **({"jibo": jibo} if jibo else {})}
+        named = to[0] or to[1]
+        script = script_of(named)
+        jibo = refs.jibo_of_unit(" ".join(refs.to_code_points(to[0]))) if to[0] else None
+        data = {**{k: v for k, v in data.items() if k != "jibo"}, "label": to[0] or "", "script": str(script), **({"jibo": jibo} if jibo else {})}
         # An iteration mark (踊り字) takes the category of its script.
-        category = refs.ITERATION_MARK_CATEGORIES.get(to[0][0], CATEGORIES.get(script, category))
+        category = refs.ITERATION_MARK_CATEGORIES.get(named[0], CATEGORIES.get(script, category))
     character, family = to or (crop["character"], crop["family_text"])
     return (text, "local", character, family, None if to else crop["visual_key"], prod_key, category,
             crop["state_key"] or "pending", crop["logical"] + bool(to), crop["quiz"], crop["document"], crop["style_key"],
@@ -165,7 +170,9 @@ def units(relabels, mirror, atlas, *, force_override_human=False):
     crops left out."""
     rows, corpus, moved, left = [], [], {}, {}
     for item in relabels:
-        text, expected, other = item["id"], item["label"] or None, item["other"]
+        # An item names the character a crop goes to, or the grapheme alone.
+        text, expected, other = item["id"], item["label"] or None, item.get("grapheme") or item["other"]
+        open_form = "grapheme" in item
         found = mirror.execute("SELECT id FROM ids WHERE text=?", (text,)).fetchone()
         crop = found and crop_of(atlas, found[0])
         to = atlas.execute("SELECT g.text, h.text FROM graphemes g JOIN graphemes h ON h.id=coalesce(g.head, g.id) WHERE g.text=?",
@@ -174,6 +181,8 @@ def units(relabels, mirror, atlas, *, force_override_human=False):
             left[text] = "not a crop or corpus glyph on the site"
         elif (crop["character"] or None) != expected:
             left[text] = f"filed under {crop['character']}"
+        elif open_form and (crop["kind"] != 0 or expected or crop["family_text"]):
+            left[text] = "has a character or a grapheme, or is a corpus glyph"
         elif expected == other:
             left[text] = f"is filed under {other}"
         elif not force_override_human and (crop["state_key"] or "pending") != "pending":
@@ -188,6 +197,9 @@ def units(relabels, mirror, atlas, *, force_override_human=False):
             left[text] = "has a reviewer's style"
         elif not force_override_human and crop["kind"] == 1 and crop["logical"]:
             left[text] = "a corpus glyph a review has touched"
+        elif open_form:
+            rows.append(unit(atlas, text, crop, (None, to[1])))
+            moved[crop["id"]] = (None, to[1])
         elif crop["kind"] == 1:
             corpus.append(corpus_row(atlas, text, crop, tuple(to)))
             moved[crop["id"]] = tuple(to)
@@ -403,9 +415,11 @@ def main():
         )
         was = {found[0]: item["label"] for item in raw
                if (found := mirror.execute("SELECT id FROM ids WHERE text=?", (item["id"],)).fetchone())}
-    pairs = halves(moved, was, runs, reversed=args.refold)
-    listed, starts = ngrams(moved, mirror, atlas, runs)
-    listed, runless = over_halves(listed, pairs, moved, mirror, atlas, runs)
+    # A crop filed under a grapheme alone writes no character into a run.
+    written = {cid: to for cid, to in moved.items() if to[0]}
+    pairs = halves(written, was, runs, reversed=args.refold)
+    listed, starts = ngrams(written, mirror, atlas, runs)
+    listed, runless = over_halves(listed, pairs, written, mirror, atlas, runs)
     if args.refold:
         # No crop moves, so every crop whose runs are written again is listed as it stands.
         cids = {cid for _, cid in starts} | set(moved)
