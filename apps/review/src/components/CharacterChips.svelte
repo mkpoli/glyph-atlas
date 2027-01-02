@@ -277,7 +277,7 @@
               {:else}<a class="variant" href={localize(graphemeAddress(grapheme.code_point, grapheme.char, narrowed))} title={glyphCount(grapheme)}>{@render head()}</a>{/if}</div>
           {/if}
           {#each writes as v (v.code_point)}
-            <a class="variant" href={localize(readHere(v) ? readAddress(v) : graphemeAddress(v.code_point, v.char))} title={readTitle(v) + (glyphCount(v) ? `${shareLabel(v)}\n${glyphCount(v)}` : shareLabel(v))}><ScriptText {...labelParts(v.char)} titled={false} />{#if shared}<small class="share">{t('chips.shared')}</small>{/if}{#if crops(v) || readHere(v)}<small>{@render uses(v)}</small>{/if}</a>
+            <a class="variant" href={localize(readHere(v) ? readAddress(v) : graphemeAddress(v.code_point, v.char))} title={readTitle(v) + shareLabel(v) + (!readHere(v) && glyphCount(v) ? `\n${glyphCount(v)}` : '')}><ScriptText {...labelParts(v.char)} titled={false} />{#if shared}<small class="share">{t('chips.shared')}</small>{/if}{#if crops(v) || readHere(v)}<small>{@render uses(v)}</small>{/if}</a>
           {/each}
         </div>
       </div>
