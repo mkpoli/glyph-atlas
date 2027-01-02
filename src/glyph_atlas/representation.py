@@ -91,6 +91,11 @@ def _arity(char: str) -> int:
     return 2 if char in BINARY else 3 if char in TERNARY else 1 if char in UNARY else 0
 
 
+def arity(char: str) -> int:
+    """How many descriptions `char` takes, 0 for anything that is no operator."""
+    return _arity(char)
+
+
 def _length(value: str) -> int:
     """How long `value` is, in code points, with each part no code point names counted as one."""
     return len(PART.sub("？", value))
@@ -253,6 +258,18 @@ class Representation:
         return "rp:" + hashlib.sha256(key.encode()).hexdigest()[:32]
 
 
+def one_spelling(value: str | None) -> str | None:
+    """A description in the one spelling the site gives it (`typed`), None for anything that is no
+    well-formed description of parts the tables know."""
+    if not value or not is_sequence(value):
+        return None
+    try:
+        spelt = typed(value).value
+    except (ValueError, RecursionError):
+        return None
+    return spelt if described(spelt) else None
+
+
 def check(representation: Representation) -> Representation:
     """`representation` when its value fits its scheme; ValueError naming what is wrong otherwise."""
     scheme, value = representation.scheme, representation.value
@@ -284,6 +301,9 @@ def check(representation: Representation) -> Representation:
     return representation
 
 
+TIAN_ALIAS = re.compile("&GW-u5929-g;(?![\ufe00-\ufe0f\U000e0100-\U000e01ef])")
+
+
 def typed(value: str) -> Representation:
     """What a reviewer typed or picked as a form: a description, a variation sequence or a character.
 
@@ -292,6 +312,8 @@ def typed(value: str) -> Representation:
     what it stands for (`stands_for`), and a description is written in its one spelling
     (`custom_parts.spelt`).
     """
+    # The editor's short name for a plain 天, which takes no variation selector.
+    value = TIAN_ALIAS.sub("天", value)
     if is_sequence(value):
         if unknown := custom_parts.unknown(value):
             raise ValueError(f"{' '.join(unknown)}: no such part is known.")

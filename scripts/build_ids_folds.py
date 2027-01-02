@@ -24,8 +24,8 @@ def validate() -> dict[str, str]:
     for sequence, component in folds.items():
         if not representation.described(sequence):
             raise ValueError(f"IDS fold sequence is not a well-formed IDS: {sequence!r}")
-        if len(component) != 1 or representation.is_sequence(component):
-            raise ValueError(f"IDS fold target must be a single component character: {sequence!r} -> {component!r}")
+        if not representation.described(component) and (len(component) != 1 or representation.is_sequence(component)):
+            raise ValueError(f"IDS fold target must be a single component character or a well-formed IDS: {sequence!r} -> {component!r}")
         if sequence in cp_folded:
             raise ValueError(f"IDS fold {sequence!r} collides with custom_parts fold {cp_folded[sequence]!r}")
     return folds
@@ -36,7 +36,7 @@ def module() -> str:
     folds = validate()
     return (
         "// Written by scripts/build_ids_folds.py from data/vocab/ids-folds.tsv; edit neither here.\n"
-        "/** Curated lossless IDS component folds (e.g. ⿰口口 -> 吅) applied inside larger IDS forms. */\n"
+        "/** Curated lossless IDS component folds (e.g. ⿰口口 -> 吅, ⿱艹⿱歮糸 -> ⿱蕋糸) applied to IDS forms. */\n"
         f"export const IDS_COMPONENT_FOLDS: Record<string, string> = {json.dumps(folds, ensure_ascii=False, separators=(',', ':'))};\n"
     )
 

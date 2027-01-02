@@ -2,20 +2,24 @@
 #
 # Each row maps an exact, unambiguous IDS subtree to the single encoded CJK
 # ideograph that represents the identical visual component when nested inside a
-# larger IDS (e.g. ⿱⿰口口命 -> ⿱吅命). The top-level IDS itself is never
-# replaced, and subtrees whose children carry variation selectors never match.
+# larger IDS (e.g. ⿱⿰口口命 -> ⿱吅命), or to the one description kept for a shape
+# that two descriptions spell (e.g. ⿱艹⿱歮糸 -> ⿱蕋糸). A top-level IDS is never
+# replaced by a character, and subtrees whose children carry variation selectors
+# never match.
 #
 # Admission criteria (all required):
 # 1. Unambiguous 1-to-1 IDS in BabelStone IDS (no regional divergence, no other
 #    character shares the description).
 # 2. No IRG UCV Level-1 split or stroke-level design loss (e.g. ⿰十十 vs 艹,
 #    ⿱口口 vs 呂, ⿱可可 vs 哥, and ⿰亻匕 vs 化 are deliberately excluded).
-# 3. No collision with data/vocab/custom-parts.tsv folds.
+# 3. For a row whose target is a description: both describe the same strokes in the
+#    same places, and only the grouping differs.
+# 4. No collision with data/vocab/custom-parts.tsv folds.
 #
 # Run `uv run scripts/build_ids_folds.py` after editing to update
 # apps/cloudflare/src/idsFoldsData.ts.
 #
-# columns: sequence, component, note
+# columns: sequence, component (or description), note
 sequence	component	note
 ⿰口口	吅	two 口 side-by-side (e.g. ⿱⿰口口命 -> ⿱吅命)
 ⿱口吅	品	three 口 (also folds ⿱口⿰口口 bottom-up)
@@ -93,3 +97,25 @@ sequence	component	note
 ⿺大丶	犬	大 with upper-right 丶 (BabelStone IDS for 犬)
 ⿴囗丨	𫩏	connected double mouth (BabelStone IDS for 𫩏; distinct from 吅)
 ⿴口丨	𫩏	connected double mouth (e.g. ⿳吅太⿴口丨 -> ⿳吅太𫩏; ⿻口丨 is 中 and stays unfolded)
+⿰冫丨	丬	same parts in the same places
+⿱山是	𪩃	same parts in the same places
+⿱穴犮	𥥛	same parts in the same places
+⿱而火	䎡	same parts in the same places
+⿱丁灬	𭴀	same parts in the same places
+⿰句攵	敂	same parts in the same places
+⿱免免	𭀰	same parts in the same places
+⿰土东	𪣆	same parts in the same places
+⿰臣又	臤	same parts in the same places
+⿰立旬	𮄮	same parts in the same places
+⿱一口	𠮛	same parts in the same places
+⿱艹⿱歮糸	⿱蕋糸	艹 and 歮 grouped as 蕋
+⿱⿱一巛⿸厂一	⿳一巛⿸厂一	three parts in one column
+⿱⿱一巛⿸厂二	⿳一巛⿸厂二	three parts in one column
+⿱⿱一巛⿸厂三	⿳一巛⿸厂三	three parts in one column
+⿱⿱一巛⿸厂四	⿳一巛⿸厂四	three parts in one column
+⿱⿱一巛⿸厂五	⿳一巛⿸厂五	three parts in one column
+⿱⿱一巛⿸厂六	⿳一巛⿸厂六	three parts in one column
+⿱⿱一巛⿸厂十	⿳一巛⿸厂十	three parts in one column
+⿱⿱一巛⿸厂⿱十二	⿳一巛⿸厂⿱十二	three parts in one column
+⿱⿱一巛⿸厂⿱卄一	⿳一巛⿸厂⿱卄一	three parts in one column
+⿱⿱一巛⿸厂⿱卄六	⿳一巛⿸厂⿱卄六	three parts in one column

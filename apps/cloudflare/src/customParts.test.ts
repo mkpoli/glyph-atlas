@@ -50,4 +50,11 @@ describe('the one spelling', () => {
     expect(spelt('⿱&X-01788;一')).toBe('⿱&X-00001;一');
     expect(spelt('⿱⿹⿺㇉一灬一')).toBe('⿱&X-00001;一');
   });
+  it('spells two descriptions of one character alike, and leaves an unsettled pair', () => {
+    for (const [source, kept] of [['⿱日⿰月月', '⿱日朋'], ['⿰日⿱而火', '⿰日䎡'], ['⿰⿱⿱一巛⿸厂二欠', '⿰⿳一巛⿸厂二欠'], ['⿱艹⿱歮糸', '⿱蕋糸']]) {
+      expect(spelt(source)).toBe(kept);
+      expect(spelt(kept)).toBe(kept);
+    }
+    for (const text of ['⿰氵⿱厽尒', '⿰金⿱厽尒', '⿰氵⿳亡罒⿰羘几', '⿱艹夻', '⿱雨⿱田八', '⿱而火']) expect(spelt(text)).toBe(text);
+  });
 });

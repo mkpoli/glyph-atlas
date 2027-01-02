@@ -159,7 +159,7 @@ class Table:
 
     def fold(self, text: str, extra: Mapping[str, str] | None = None) -> str:
         """`text` with every part of it that draws one named part or curated lossless component written
-        as that part; the whole text is never replaced, and a text that is no one description is left as
+        as that part; the whole text is never replaced by a part, and a text that is no one description is left as
         it is."""
         units = UNIT.findall(text)
         at = 0
@@ -174,9 +174,11 @@ class Table:
             if not arity:
                 return unit
             node = unit + "".join(read(False) for _ in range(arity))
+            component = extra.get(node) if extra else None
             if top:
-                return node
-            if extra and (component := extra.get(node)) is not None:
+                # A whole description may be spelt as another, and is never replaced by a character.
+                return component if component and _arity(component[0]) else node
+            if component is not None:
                 return component
             key = self.folded.get(node)
             return f"&{key};" if key else node

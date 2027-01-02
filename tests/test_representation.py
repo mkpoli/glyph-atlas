@@ -163,6 +163,39 @@ def test_the_workers_ids_folds_match_the_vocab_table():
     assert build.MODULE.read_text(encoding="utf-8") == build.module()
 
 
+# Two spellings of one character each, both of which sources use.
+ONE_CHARACTER = (
+    ("⿰⿰冫丨又", "⿰丬又"), ("⿰⿱⿱一巛⿸厂一充", "⿰⿳一巛⿸厂一充"), ("⿰⿱⿱一巛⿸厂二充", "⿰⿳一巛⿸厂二充"),
+    ("⿰⿱⿱一巛⿸厂二少", "⿰⿳一巛⿸厂二少"), ("⿰⿱⿱一巛⿸厂二欠", "⿰⿳一巛⿸厂二欠"), ("⿰土⿱山是", "⿰土𪩃"),
+    ("⿰扌⿱穴犮", "⿰扌𥥛"), ("⿰日⿱而火", "⿰日䎡"), ("⿰氵⿱丁灬", "⿰氵𭴀"), ("⿰禾⿰句攵", "⿰禾敂"), ("⿰革⿱免免", "⿰革𭀰"),
+    ("⿱⿰土东土", "⿱𪣆土"), ("⿱⿰臣又見", "⿱臤見"), ("⿱日⿰月月", "⿱日朋"), ("⿱艹⿰立旬", "⿱艹𮄮"), ("⿱艹⿱歮糸", "⿱蕋糸"),
+    ("⿱見⿰見見", "⿱見覞"), ("⿵門⿱一口", "⿵門𠮛"),
+)
+# Pairs that look alike and are not settled as one character.
+TWO_CHARACTERS = (("⿰氵⿱厽尒", "⿰氵㕘"), ("⿰金⿱厽尒", "⿰金㕘"), ("⿰氵⿳亡罒⿰羘几", "⿰氵𮊵"), ("⿱艹夻", "⿱芖口"), ("⿱雨⿱田八", "⿳雨田八"))
+
+
+@pytest.mark.parametrize("source, kept", ONE_CHARACTER)
+def test_two_spellings_of_one_character_come_to_one(source, kept):
+    assert representation.one_spelling(source) == representation.one_spelling(kept) == kept
+
+
+@pytest.mark.parametrize("one, other", TWO_CHARACTERS)
+def test_an_unsettled_pair_stays_two(one, other):
+    assert (representation.one_spelling(one), representation.one_spelling(other)) == (one, other)
+
+
+def test_the_editor_s_name_for_a_plain_part_is_that_part():
+    assert representation.typed("&GW-u5929-g;") == representation.typed("天")
+    assert representation.one_spelling("⿰&GW-u5929-g;木") == "⿰天木"
+    assert representation.one_spelling("⿰&GW-u5929-g;\U000e0100木") is None
+
+
+def test_only_a_well_formed_description_has_one_spelling():
+    for value in (None, "", "木", "⿰木", "⿰木木木", "木\U000e0100"):
+        assert representation.one_spelling(value) is None
+
+
 def test_every_ids_fold_is_settled_and_unambiguous():
     from glyph_atlas import custom_parts, ids_folds
 
@@ -172,7 +205,8 @@ def test_every_ids_fold_is_settled_and_unambiguous():
         folded = custom_parts.spelt(f"⿰{sequence}木")
         assert folded == f"⿰{component}木"
         assert custom_parts.spelt(folded) == folded
-        assert custom_parts.spelt(sequence) != component
+        # A whole description becomes another description, never a character.
+        assert custom_parts.spelt(sequence) == (component if representation.is_sequence(component) else sequence)
 
 
 def test_compose_keeps_compatibility_ideographs_and_form_text_reads_them_as_stored():
