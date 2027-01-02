@@ -4,8 +4,8 @@ Description=Glyph Atlas continuous similarity sync (atlas-v3 -> bin-v1 shards)
 [Service]
 Type=oneshot
 Slice=batch.slice
-MemoryHigh=10G
-MemoryMax=12G
+MemoryHigh=8G
+MemoryMax=9G
 MemorySwapMax=0
 Nice=10
 IOSchedulingClass=idle
