@@ -703,6 +703,45 @@ def _fetch_from_site(keys: list[str], base_url: str, *, workers: int = 4,
 
 #: Crops embedded in one go.
 CHUNK = 2048
+#: Corpus records read in one go. They are small and lie side by side.
+RECORDS = 16384
+
+
+def _name_images(db: sqlite3.Connection, packs: _Packs, limit: int, deadline: float | None = None) -> tuple[int, int]:
+    """Read the corpus records of waiting crops that were never tried, until `limit` of them have an image
+    key, and save the keys. Only then can their images be taken in the order they lie in the packs. Returns
+    how many records name no image, and how many could not be read or name a picture outside the packs."""
+    untried = "status='active' AND dirty_vec=1 AND tried_at IS NULL"
+    wanted = limit - db.execute(f"SELECT count(*) FROM crops WHERE {untried} AND image_key IS NOT NULL").fetchone()[0]
+    rows = db.execute(f"""SELECT crop_id, record_pack, record_offset, record_size FROM crops
+                          WHERE {untried} AND image_key IS NULL AND record_pack IS NOT NULL
+                          ORDER BY record_pack, record_offset, crop_id LIMIT ?""", (max(0, wanted),)).fetchall()
+    missing = unread = 0
+    for start in range(0, len(rows), RECORDS):
+        if deadline is not None and time.time() >= deadline:
+            break
+        part = rows[start:start + RECORDS]
+        records = packs.read({row[0]: row[1:] for row in part})
+        named, absent, waits = [], [], []
+        now = time.time()
+        for cid, *_place in part:
+            try:
+                image = json.loads(records[cid]).get("image")
+            except (KeyError, ValueError):
+                waits.append((now, cid))
+                continue
+            key = _extract_image_key(image)
+            if key:
+                named.append((key, cid))
+            else:
+                (waits if image else absent).append((now, cid))
+        db.executemany("UPDATE crops SET image_key=? WHERE crop_id=?", named)
+        db.executemany("UPDATE crops SET status='missing_media', dirty_vec=0, tried_at=? WHERE crop_id=?", absent)
+        db.executemany("UPDATE crops SET tried_at=? WHERE crop_id=?", waits)
+        db.commit()
+        missing += len(absent)
+        unread += len(waits)
+    return missing, unread
 
 
 def _in_pack_order(db: sqlite3.Connection, media_dir: Path, limit: int) -> tuple[list[tuple], dict[str, Place]]:
@@ -744,16 +783,16 @@ def _in_pack_order(db: sqlite3.Connection, media_dir: Path, limit: int) -> tuple
     return rows, places
 
 
-def _pending(db: sqlite3.Connection, limit: int, media_dir: Path) -> tuple[list[tuple], dict[str, Place]]:
+def _pending(db: sqlite3.Connection, limit: int, media_dir: Path, begun: float) -> tuple[list[tuple], dict[str, Place]]:
     """Crops that wait for a vector, and where the map puts the images of some of them: those never tried
-    first, then those whose image could not be read. They come in the order their images, or the records
+    first, then those whose image could not be read before this run, which began at `begun`. They come in the order their images, or the records
     that name their images, lie in the packs, so that one read serves many."""
     columns = "SELECT crop_id, image_key, record_pack, record_offset, record_size FROM crops WHERE status='active' AND dirty_vec=1"
     rows, placed = _in_pack_order(db, media_dir, limit)
-    for which in ("tried_at IS NULL AND image_key IS NULL ORDER BY record_pack, record_offset, crop_id",
-                  "tried_at IS NOT NULL ORDER BY tried_at, crop_id"):
+    for which, *values in (("tried_at IS NULL AND image_key IS NULL ORDER BY record_pack, record_offset, crop_id",),
+                           ("tried_at < ? ORDER BY tried_at, crop_id", begun)):
         if len(rows) < limit:
-            rows += db.execute(f"{columns} AND {which} LIMIT ?", (limit - len(rows),)).fetchall()
+            rows += db.execute(f"{columns} AND {which} LIMIT ?", (*values, limit - len(rows))).fetchall()
     return rows, placed
 
 
@@ -805,15 +844,17 @@ def embed_pending(store: Path, atlas_out: Path, *, checkpoint: Path, work_root: 
         # A mark without a date is from before failed reads and missing images were told apart.
         db.execute("UPDATE crops SET status='active', dirty_vec=1 WHERE status='missing_media' AND tried_at IS NULL")
         db.commit()
-        rows, placed = _pending(db, max_embed, atlas_out / "media")
-        if not rows:
-            return {"embedded": 0, "missing_media": 0, "unread": 0, "remaining": 0}
-
+        begun = time.time()
         packs = _Packs(work_root)
+        missing, unread = _name_images(db, packs, max_embed, deadline)
+        rows, placed = _pending(db, max_embed, atlas_out / "media", begun)
+        if not rows:
+            return {"embedded": 0, "missing_media": missing, "unread": unread, "remaining": unread}
+
         encoder = Encoder(checkpoint)
         dim = int(_get_meta(db, "dim", "0") or 0)
 
-        embedded = missing = unread = 0
+        embedded = 0
         for start in range(0, len(rows), CHUNK):
             if deadline is not None and time.time() >= deadline:
                 break

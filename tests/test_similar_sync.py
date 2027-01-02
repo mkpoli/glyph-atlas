@@ -455,7 +455,7 @@ def test_unread_crops_go_behind_the_new_ones_and_old_marks_are_looked_at_again(t
     db.execute("UPDATE crops SET tried_at=5 WHERE crop_id=3")
     db.execute("UPDATE crops SET status='missing_media', dirty_vec=0 WHERE crop_id=1")
     db.commit()
-    rows, placed = similar_sync._pending(db, 10, out / "media")
+    rows, placed = similar_sync._pending(db, 10, out / "media", 10.0)
     assert [row[0] for row in rows] == [4, 2, 5, 6, 3] and placed == {}
     db.close()
     similar_sync.embed_pending(store, out, checkpoint=tmp_path, work_root=work)
@@ -476,14 +476,30 @@ def test_crops_come_in_the_order_their_images_lie_in_the_packs(tmp_path, monkeyp
     db.executemany("INSERT INTO crops(crop_id, page_id, kind, image_key, updated_at) VALUES(?, 1, 0, ?, 0)",
                    [(1, "ccc1"), *enumerate(sorted(places)[:4], 2), (6, "bbb1")])
     db.commit()
-    assert similar_sync._pending(db, 10, media)[0] == [
+    assert similar_sync._pending(db, 10, media, 0.0)[0] == [
         (cid, key, None, None, None) for cid, key in ((4, "bbb1"), (6, "bbb1"), (3, "aaa2"), (5, "bbb2"), (2, "aaa1"), (1, "ccc1"))]
-    rows, placed = similar_sync._pending(db, 3, media)
+    rows, placed = similar_sync._pending(db, 3, media, 0.0)
     assert [row[0] for row in rows] == [4, 6, 3] and placed == {key: places[key] for key in ("bbb1", "aaa2")}
     db.execute("DELETE FROM crops WHERE image_key != 'ccc1'")
-    assert similar_sync._pending(db, 3, media) == ([(1, "ccc1", None, None, None)], {})
+    assert similar_sync._pending(db, 3, media, 0.0) == ([(1, "ccc1", None, None, None)], {})
     db.execute("DELETE FROM crops")
-    assert similar_sync._pending(db, 3, media) == ([], {})
+    assert similar_sync._pending(db, 3, media, 0.0) == ([], {})
+    db.close()
+
+
+def test_records_are_read_first_so_that_their_images_come_in_pack_order_too(tmp_path, monkeypatch):
+    store, out, work = _image_store(tmp_path, monkeypatch, site={})
+    _embed_fakes(monkeypatch)
+    db = similar_sync.open_inventory(store)
+    assert similar_sync._name_images(db, similar_sync._Packs(work), 10, deadline=0.0) == (0, 0)
+    # As many as the run takes, counting those that have a key: 1, 3 and 4.
+    assert similar_sync._name_images(db, similar_sync._Packs(work), 3) == (0, 0)
+    assert similar_sync._name_images(db, similar_sync._Packs(work), 10) == (1, 1)
+    assert db.execute("SELECT image_key FROM crops WHERE crop_id=2").fetchone() == ("2" * 64,)
+    assert {cid: state for cid, state in _states(store).items() if cid > 4} == {5: ("missing_media", 0, 1), 6: ("active", 1, 1)}
+    # The picture of 2 lies behind that of 1 in the one pack there is; 6 has had its turn in this run.
+    assert [row[0] for row in similar_sync._pending(db, 10, out / "media", 0.0)[0]][:2] == [1, 2]
+    assert 6 not in [row[0] for row in similar_sync._pending(db, 10, out / "media", 0.0)[0]]
     db.close()
 
 
@@ -520,6 +536,7 @@ def test_crops_not_asked_for_in_time_keep_their_place(tmp_path, monkeypatch):
         now[0] = 100.0
         return {}, set(), {}
 
+    monkeypatch.setattr(similar_sync, "_name_images", lambda *args: (0, 0))
     monkeypatch.setattr(similar_sync, "_load_images", slow)
     monkeypatch.setattr(similar_sync.time, "time", lambda: now[0])
     similar_sync.embed_pending(store, out, checkpoint=tmp_path, work_root=work, deadline=50.0)
