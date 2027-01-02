@@ -44,7 +44,7 @@ const SLOTS: Record<string, string[]> = {
 };
 const SELECTORS = /[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu;
 const UNSTRUCTURED = /[〾㇯]/u;
-const TOKEN = /\{\d+\}|&X-\d{5};|./gsu;
+const TOKEN = /\{\d+\}|&X-\d{5};|#\([^)]+\)|./gsu;
 const PASSES = 8, SPELLINGS = 64;
 const key = (char: string, position: string | null) => `${char}\0${position ?? ''}`;
 
@@ -94,7 +94,7 @@ async function compiled(): Promise<Compiled> {
 }
 
 function parseTree(sequence: string): Tree {
-  const tokens = sequence.replace(SELECTORS, '').replace(/\([^)]*\)$/u, '').match(TOKEN) ?? [];
+  const tokens = sequence.replace(SELECTORS, '').replace(/(?<!#)\([^)]*\)$/u, '').match(TOKEN) ?? [];
   let at = 0;
   const read = (): Tree => {
     const token = tokens[at++];

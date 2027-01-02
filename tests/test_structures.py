@@ -127,6 +127,13 @@ def test_a_written_description_may_keep_an_unnamed_part():
     assert structures.for_ids("⿰木？").label == "⿰木？"
 
 
+def test_a_stroke_chain_stays_whole_wherever_it_stands():
+    # apps/cloudflare/src/structureCanon.test.ts holds the same labels.
+    for text in ("#(-◟-◞◜◝-◟-◞)", "⿰木#(HS一)", "⿰木#(㇀x1丿)", "⿰#(HS一)木"):
+        assert structures.for_ids(text).label == text
+    assert structures.for_ids("⿱⿰力乚#(-◟-◞◜◝-◟-◞)").label == "⿱劜#(-◟-◞◜◝-◟-◞)"
+
+
 def test_a_form_structure_comes_from_its_anchor():
     assert structures.for_representation(representation.typed("⿱⿰十十早")).label == "⿱艸早"
     assert structures.for_representation(representation.typed("峰")).label == "⿰山夆"

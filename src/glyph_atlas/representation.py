@@ -68,7 +68,7 @@ COMPONENTS = (
 PRIVATE_USE = ((0xE000, 0xF8FF), (0xF0000, 0xFFFFD), (0x100000, 0x10FFFD))
 MJ = re.compile(r"MJ\d{6}")
 #: A part no code point names, in the one spelling a description holds it in.
-PART = re.compile(r"&(?:X-[0-9]{5}|(?:VR|GW|CDP)-[A-Za-z0-9+_-]+);|#\([^\s()\[\]{}#&;]{1,44}\)")
+PART = re.compile(r"&(?:X-[0-9]{5}|(?:VR|GW|CDP)-[A-Za-z0-9+_-]+);|#\([^\s()\[\]{}#&;]{1,126}\)")
 GLYPHWIKI = re.compile(r"[a-z0-9][a-z0-9_@-]{0,63}")
 
 
@@ -98,9 +98,10 @@ def _length(value: str) -> int:
 
 def is_sequence(value: str) -> bool:
     """Whether a value starts with an operator, names a registered variant operand, or is a known
-    named part on its own."""
+    named part or a stroke chain on its own."""
     return bool(value) and (_arity(value[0]) > 0 or value in custom_parts.VARIATION_SPELLINGS
-                            or custom_parts.identifier(value) is not None)
+                            or custom_parts.identifier(value) is not None
+                            or custom_parts.STROKE_CHAIN.fullmatch(value) is not None)
 
 
 def _described(value: str, at: int = 0) -> int:
@@ -109,8 +110,9 @@ def _described(value: str, at: int = 0) -> int:
         raise ValueError("This description is missing a component.")
     arity = _arity(value[at])
     if (part := PART.match(value, at)) is not None:
-        if (part.group() not in custom_parts.VARIATION_SPELLINGS
-                and custom_parts.identifier(part.group()) != part.group()[1:-1]):
+        known = custom_parts.identifier(part.group())
+        if (part.group() not in custom_parts.VARIATION_SPELLINGS and known != part.group()[1:-1]
+                and (known or not custom_parts.STROKE_CHAIN.fullmatch(part.group()))):
             raise ValueError(f"{part.group()} is no part in use.")
         if part.end() < len(value) and _selector(value[part.end()]):
             raise ValueError("A part no code point names takes no variation selector.")

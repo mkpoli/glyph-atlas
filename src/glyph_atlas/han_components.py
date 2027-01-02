@@ -29,7 +29,7 @@ SCAN = 3000
 BINARY = set("⿰⿱⿴⿵⿶⿷⿸⿹⿺⿻⿼⿽㇯")
 TERNARY = set("⿲⿳")
 UNARY = set("⿾⿿〾")
-TOKEN = re.compile(r"\{\d+\}|&X-\d{5};|[⿰-⿿㇯〾](?:\[[^\]]*\])?|.")
+TOKEN = re.compile(r"\{\d+\}|&X-\d{5};|#\([^)]+\)|[⿰-⿿㇯〾](?:\[[^\]]*\])?|.")
 
 
 def read_rows(name: str) -> list[list[str]]:
@@ -91,7 +91,7 @@ def _parse(tokens: list[str], at: int = 0) -> tuple[tuple, int]:
 
 
 def _tree(sequence: str) -> tuple:
-    return _parse(TOKEN.findall(re.sub(r"\([^)]*\)$", "", sequence)))[0]
+    return _parse(TOKEN.findall(re.sub(r"(?<!#)\([^)]*\)$", "", sequence)))[0]
 
 
 class _Part:

@@ -60,7 +60,7 @@ Place = tuple[str, str | int]
 
 def parse(sequence: str) -> Tree:
     """A sequence without its region tag as a tree: `⿰弓𧈧` is `("⿰", ("弓", "𧈧"))`."""
-    tokens = TOKEN.findall(re.sub(r"\([^)]*\)$", "", sequence))
+    tokens = TOKEN.findall(re.sub(r"(?<!#)\([^)]*\)$", "", sequence))
     tree, at = _parse(tokens, 0)
     if at != len(tokens):
         raise ValueError(f"trailing parts in {sequence!r}")

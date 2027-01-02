@@ -1,4 +1,4 @@
-import { TIAN_ALIAS, isTianComponent, units, variationSpelling } from '../../../cloudflare/src/idsOperators.ts'
+import { TIAN_ALIAS, isStrokeChain, isTianComponent, units, variationSpelling } from '../../../cloudflare/src/idsOperators.ts'
 import { customPart, isUcvPart } from '../../../cloudflare/src/customParts.ts'
 import { compose } from '../../../cloudflare/src/compose.ts'
 
@@ -44,7 +44,7 @@ export const EMPTY = '⬚'
 const EMPTY_READ = new Set([EMPTY, '＋'])
 
 export { isTianComponent }
-const namedPart = text => Boolean(text && (text === TIAN_ALIAS || variationSpelling(text) || customPart(text)))
+const namedPart = text => Boolean(text && (text === TIAN_ALIAS || variationSpelling(text) || customPart(text) || isStrokeChain(text)))
 const isSelector = char => char !== undefined && /^[︀-️\u{E0100}-\u{E01EF}]$/u.test(char)
 /** A part no code point names, as a saved form writes it. */
 export const isPart = unit => /^&X-[0-9]{5};$/.test(unit ?? '') || isUcvPart(unit ?? '')
@@ -140,8 +140,8 @@ export const ALIASES = {
 const ALIAS = new RegExp(Object.keys(ALIASES).join('|'), 'g')
 /** `text` with the ASCII operator names in it written as operators. A run of capitals is read in
  *  pairs from the left (LLR is ⿲R); a run in any case is read when it is made of names only (lr, Ud). */
-export const unalias = text => (text ?? '').replace(/&[A-Za-z][A-Za-z0-9+_-]*;|[A-Za-z]+/g, run => {
-  if (run.startsWith('&')) return run
+export const unalias = text => (text ?? '').replace(/&[A-Za-z][A-Za-z0-9+_-]*;|#\([^)]*\)?|[A-Za-z]+/g, run => {
+  if (/^[&#]/.test(run)) return run
   const upper = run.toUpperCase()
   if (upper.length % 2 === 0 && upper.match(/../g).every(name => name in ALIASES)) return upper.replace(ALIAS, name => ALIASES[name])
   return run === upper ? run.replace(ALIAS, name => ALIASES[name]) : run
@@ -156,7 +156,7 @@ export function descriptionEnd(chars, at = 0) {
   if (char === undefined) return -1
   const n = arity(char)
   if (!n && (char === '&' || char === '{' || char === '#')) {
-    const first = units(chars.slice(at, at + 48).join(''))[0]
+    const first = units(chars.slice(at, at + 130).join(''))[0]
     if (!namedPart(first) && !isPart(first)) return -1
     const len = [...first].length
     return isSelector(chars[at + len]) ? -1 : at + len
