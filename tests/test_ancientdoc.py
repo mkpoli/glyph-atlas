@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 import numpy as np
+import pytest
 import yaml
 from PIL import Image
 
@@ -17,6 +18,8 @@ from glyph_atlas.importers.ancientdoc import (
     align_boxes_to_ocr,
     import_ancientdoc,
     is_simplified_dominant,
+    native_boxes,
+    native_gaps,
     reading_order,
     relabel_ancientdoc,
     suppress_contained,
@@ -394,3 +397,121 @@ def test_a_work_states_its_own_holder_and_credit(tmp_path: Path) -> None:
     assert "Harvard" not in unproven.holder + unproven.image_rights.attribution + unproven.text_rights.attribution
     assert "哈佛" not in unproven.title
     assert "Harvard" in proven.holder and "Harvard" in proven.image_rights.attribution
+
+
+def test_native_gaps_reserve_published_margins_and_require_a_column() -> None:
+    page = Image.new("RGB", (200, 280), "white")
+    anchor = Box(x=100, y=10, w=40, h=40)
+    near = Box(x=100, y=52, w=40, h=40)
+    one = Box(x=100, y=100, w=40, h=6)
+    other = Box(x=10, y=100, w=40, h=40)
+    blank = Box(x=100, y=145, w=40, h=40)
+    rule = Box(x=100, y=120, w=10, h=70)
+    below = Box(x=100, y=220, w=40, h=40)
+    for box in (anchor, near, one, other, rule, below):
+        page.paste("black", (box.x, box.y, box.x + box.w, box.y + box.h // 2))
+    proposals = [(b, 0.5) for b in (anchor, near, one, other, blank, rule, one)]
+    assert not native_gaps(page, [], proposals)
+    assert not native_gaps(page, [anchor], proposals)
+    assert not native_gaps(page, [anchor, near], [(one, 0.5)])
+    strip = Box(x=100, y=105, w=40, h=90)
+    page.paste("black", (110, 113, 130, 142))
+    page.paste("white", (100, 145, 140, 185))
+    assert not native_gaps(page, [anchor, below], [(strip, 0.9)])
+    assert native_gaps(page, [anchor, below], [*proposals, (one, 0.9)]) == [(one, 0.9)]
+
+
+def test_native_import_tracks_frame_confidence_and_refuses_existing_units(
+    tmp_path: Path, monkeypatch
+) -> None:
+    pytest.importorskip("glyph_cutter")
+    csv_path = tmp_path / "label.csv"
+    csv_path.write_text("type,name,OCR\n楚辞类,楚辭集註page_8.png,藏書\n", encoding="utf-8")
+    img_dir = tmp_path / "pages"
+    (img_dir / "chuci-jizhu").mkdir(parents=True)
+    page = Image.new("RGB", (300, 300), "white")
+    for y in (20, 80, 140):
+        page.paste("black", (210, y + 10, 230, y + 30))
+    page.save(img_dir / "chuci-jizhu" / "p0008.jpg")
+    source = Path("data/sources/ancientdoc-chuci.yaml")
+    output = tmp_path / "out"
+    second = Box(x=200, y=80, w=40, h=40)
+    third = Box(x=200, y=140, w=40, h=40)
+    classifier = _FakeClassifier(["U+8535", "U+66F8"], [0, 1, 1], [0.95, 0.94, 0.01])
+
+    def native(image, detector, clf, framing):
+        assert image.size == page.size and clf is classifier and framing is not None
+        return [(second, 0.91), (third, 0.03)]
+
+    monkeypatch.setattr("glyph_atlas.importers.ancientdoc.native_boxes", native)
+
+    def run():
+        import_ancientdoc(
+            csv_path,
+            source,
+            img_dir,
+            output,
+            scale=1,
+            register_images=False,
+            native_frame=Path("models/cutter/frame.json"),
+            file_map={("楚辞类", "楚辭集註page_8.png"): "imgs/楚辞类/楚辭集註/page_8.png"},
+            detector=_FakeDetector([(Box(x=200, y=20, w=40, h=40), 0.92)], [(second, 0.018)]),
+            classifier=classifier,
+        )
+
+    run()
+    before = tables.read(output / "units.parquet", Unit)
+    with pytest.raises(FileExistsError):
+        run()
+    relabel_ancientdoc(output, csv_path, source, img_dir, classifier=classifier)
+    after = tables.read(output / "units.parquet", Unit)
+    assert [u.id for u in before] == [u.id for u in after]
+    for units in (before, after):
+        assert [u.meta.get("detection_pass", 1) for u in units] == [1, 2, 3]
+        assert units[1].confidence.detection == 0.018
+        assert units[2].box == third
+        assert units[2].confidence.detection is None
+        assert units[2].confidence.segmentation == units[2].meta["frame_score"] == 0.03
+        assert "det_score" not in units[2].meta
+
+
+def test_native_gap_cannot_take_page_text_but_two_readers_can_label_it() -> None:
+    boxes = [(Box(x=50, y=y, w=30, h=30), 0.9) for y in (10, 60)]
+    probs = np.array([[0.6], [0.99]])
+    classes = ["U+66F8"]
+    result = align_boxes_to_ocr(boxes, probs, classes, "書", detection_passes=[1, 3])
+    assert [a.text_source for a in result] == ["書", None]
+    assert result[1].unicode is None
+    reread = align_boxes_to_ocr(
+        boxes, probs, classes, "書", detection_passes=[1, 3], readings=[None, [("書", 0.99)]]
+    )
+    assert reread[1].basis == "readers"
+    assert reread[1].unicode == "U+66F8"
+
+
+def test_native_page_cut_uses_the_installed_cutter() -> None:
+    pytest.importorskip("glyph_cutter")
+    from glyph_cutter.cut import Logistic
+
+    class Detector:
+        def boxes_sized(self, image):
+            return [(Box(x=40, y=y, w=40, h=40), 0.9) for y in range(40, 241, 50)]
+
+    class Classifier:
+        classes = ("U+66F8", "U+4E00")
+
+        def probabilities_many(self, crops):
+            return np.tile([0.95, 0.05], (len(crops), 1))
+
+    page = Image.new("RGB", (120, 320), "white")
+    for y in range(40, 241, 50):
+        page.paste("black", (45, y + 7, 75, y + 12))
+        page.paste("black", (55, y + 5, 60, y + 35))
+    framing = Logistic(Path("models/cutter/frame.json"))
+    framing.weights[:] = 0
+    framing.bias = 5.0
+    result = native_boxes(page, Detector(), Classifier(), framing)
+    assert len(result) == 5
+    box, probability = result[0]
+    assert box.x <= 45 and box.x + box.w >= 75
+    assert 0 <= probability <= 1
