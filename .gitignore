@@ -29,6 +29,8 @@ logs/
 # Blog post illustrations and Open Graph covers.
 !apps/review/static/blog/**/*.webp
 !apps/review/static/blog/**/*.jpg
+# The page to try in the book cutter.
+!apps/review/static/cutter/*.webp
 # Bundled 大肥魚 chat stickers.
 !apps/fish-bot/stickers/*.png
 *.tif

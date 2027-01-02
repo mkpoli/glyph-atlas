@@ -81,11 +81,14 @@ def test_a_book_style_reaches_every_crop_and_glyph_of_its_book_and_no_bundle(lay
     got = {text: style_of(remote, cid) for text, cid in ids(root).items()}
     assert got == {"ex:a1": "cursive", "ex:a2": "cursive", "ex:b1": "cursive", "codh:g1": "regular"}
     assert remote.query("glyph-atlas-v3", "SELECT id, rev FROM pages") == before
-    assert remote.uploaded == []
+    # The first send seeds only the withdrawal list. A style edit never rewrites a page bundle.
+    expected = [(publish.withdrawn_list.PREFIX, f"{digit}.json.gz") for digit in publish.withdrawn_list.DIGITS]
+    assert list(zip(remote.prefixes, remote.uploaded, strict=True)) == expected
     revisions = {cid: r["revision"] for cid, r in crops(remote).items()}
     # Sent again, nothing differs and nothing is sent.
     run(publish, monkeypatch, styled(tmp_path / "again.sqlite", [("book:a", "cursive"), ("codh:b", "regular")]))
     assert {cid: r["revision"] for cid, r in crops(remote).items()} == revisions
+    assert list(zip(remote.prefixes, remote.uploaded, strict=True)) == expected
 
 
 def test_a_crop_reviewed_since_the_mirror_read_keeps_the_sites_row(layout, monkeypatch, tmp_path, capsys):  # noqa: F811

@@ -11,8 +11,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Two images nearer than this are read together. For Kana, 64 KB reads 3 GB in 199,000 requests and 128 KB reads 7.7 GB in 151,000.
 const GAP: u64 = 64 << 10;
-/// No more than this is read together, so that one slow answer holds up little.
-const SPAN: u64 = 4 << 20;
+/// No more than this is read together. R2 can send a pack in blocks of 128 KB with some 15 seconds before each (2 January 2027):
+/// 4 MB in one answer then take eight minutes, while short ranges asked side by side wait for two blocks.
+const SPAN: u64 = 256 << 10;
 
 type Spot = (String, u64, u64);
 
