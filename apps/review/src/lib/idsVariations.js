@@ -51,12 +51,14 @@ const GRASS_FORM_TEXT = {
 }
 const GRASS_SHAPE_ID = { '艹': 'connected', '⺿': 'split', '⻀': 'inward' }
 
-/** The walking radical with one dot and with two, as the Unicode chart shows U+2ECC and U+2ECD. Each typeface draws
- *  辶 itself its own way. */
-export const WALK_FORMS = ['⻌', '⻍']
+/** The walking radical with one dot, with two and bent, as the Unicode chart shows U+2ECC, U+2ECD and U+2ECE. Each
+ *  typeface draws 辶 itself as one of them. */
+export const WALK_FORMS = ['⻌', '⻍', '⻎']
+/** UCV 245 shows the bent form by this GlyphWiki drawing. */
+export const WALK_BENT_FIGURE = '&GW-u8fb6-t;'
 const SELECTORS = /[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu
 /** 辶 for the walking radical in any of its forms, whose choices are then one list, and '' for another part. */
-export const walkRadical = part => typeof part === 'string' && ['辶', '\uFA66', '⻎', ...WALK_FORMS].includes(part.replace(SELECTORS, '')) ? '辶' : ''
+export const walkRadical = part => typeof part === 'string' && ['辶', '\uFA66', WALK_BENT_FIGURE, ...WALK_FORMS].includes(part.replace(SELECTORS, '')) ? '辶' : ''
 
 const XIAO_FORMS = [
   { id: 'small', text: '小', glyph: '小', outline: silkBottomIcons.small },
