@@ -431,11 +431,12 @@ async function variantsOf(env: Env, ctx: ExecutionContext, origin: string, card:
       const finer = finerByChar.get(c);
       return Math.max(0, sum(counts.get(ids.get(c)!), kind) - (kind === 0 ? finer?.count ?? 0 : finer?.corpus_count ?? 0));
     };
+    const readOf = (c: string, total: number) => readHere.has(c) ? { read_here: { ...readHere.get(c)!, total } } : {};
     const cited: Record<string, string> = (await siteValue(env, 'variant_sources', Date.now(), version)) || {};
     const rows = [...shown, ...lent.map(w => ({ char: w.char, code_point: cp(w.char), widens: false, written: true, relations: w.relations }))]
       .map(entry => ({ ...entry, sources: [...new Set(entry.relations.map(r => r.source))].sort(),
         count: count(entry.char, 0), corpus_count: count(entry.char, 1),
-        ...(readHere.has(entry.char) ? { read_here: readHere.get(entry.char) } : {}) }));
+        ...readOf(entry.char, count(entry.char, 0) + count(entry.char, 1)) }));
     const forms = await carriedForms(env, card, rows, claimed);
     // A derived form a crop of the family carries is one of its 字体, and is predicted no more.
     const carried = new Set(forms.map(form => form.char));
@@ -448,7 +449,8 @@ async function variantsOf(env: Env, ctx: ExecutionContext, origin: string, card:
     if (predicted.some(entry => !entry.sources.includes(PART_FIGURES))) used.add(DERIVED_IDS);
     const writes = written.map(c => { const id = idOf(c);
       return { char: c, code_point: cp(c), ...(id === null ? { count: 0, corpus_count: 0 } : familyTotal(familyRows(cp(c), writeFamilies.get(id)!, counts, filed, claims), cp(c))),
-        ...(readHere.has(c) ? { read_here: readHere.get(c) } : {}) } });
+        // Of the form's own crops, where the numbers above are of the whole grapheme it writes.
+        ...readOf(c, id === null ? 0 : sum(counts.get(id), 0) + sum(counts.get(id), 1)) } });
     // A character of another script has its own grapheme too, so it is a shared form.
     const writers = [...(object?.writers ?? []).map(([c, shared]) => ({ char: c, code_point: cp(c), shared: !!shared })),
       ...lent.map(w => ({ char: w.char, code_point: cp(w.char), shared: true }))];
@@ -808,7 +810,7 @@ async function attributionOf(env: Env, q: URLSearchParams, scope: Scope): Promis
 }
 // What a kept answer narrowed to a grapheme is named by: the grapheme, and the claims it was read from.
 const attributionKey = async (env: Env, attribution: string | null) => attribution ? `&g=${encodeURIComponent(`${attribution}:${claimsKey(await catalogueStamps(env))}`)}` : '';
-type Attribution = { grapheme: string | null; char: string | null; count: number; corpus_count: number };
+type Attribution = { grapheme: string | null; char: string | null; count: number; corpus_count: number; keys?: string[] };
 /** The crops of a character by the grapheme each is claimed to be read as, the most first and those with no
  *  claim last, the withheld among them; empty when no claim names one. A claim is the only evidence counted. */
 async function attributionsOf(env: Env, card: Card): Promise<Attribution[]> {
@@ -822,6 +824,8 @@ async function attributionsOf(env: Env, card: Card): Promise<Attribution[]> {
   for (const row of here) {
     const group = by.get(row.head) ?? by.set(row.head, { grapheme: row.head, char: keyText(row.head), count: 0, corpus_count: 0 }).get(row.head)!;
     group[row.kind === 0 ? 'count' : 'corpus_count']++;
+    // The other keys of the family its claims name, by which a reader of one crop's claim finds its group.
+    if (row.grapheme !== row.head && !group.keys?.includes(row.grapheme)) (group.keys ??= []).push(row.grapheme);
   }
   const size = (a: Attribution) => a.count + a.corpus_count;
   return [...[...by.values()].sort((a, b) => size(b) - size(a) || (a.grapheme! < b.grapheme! ? -1 : 1)), ...(size(left) > 0 ? [left] : [])];
@@ -1194,6 +1198,7 @@ function matchesDocumentFilter(book: { key: string; records: { key: string }[] }
 /** `/layers/books`: a page of the books a gallery's crops come from, as many as hold `limit` crops, each
  *  with its first `per` and the cursor of its next ones; with `document`, the books matching that key,
  *  `prefix:*` glob, or comma-separated list (and with a single book's `after`, its crops from `after` on);
+ *  with `attributions=1`, one work's page also counts the graphemes the form's crops are read as;
  *  with `list=1`, the compact list of matching books and counts without fetching crops. */
 export async function bookGallery(env: Env, ctx: ExecutionContext, url: URL, tools: CharacterTools) {
   const q = url.searchParams, card = await characterCard(env, q.get('code_point') || '', tools, ctx), { data } = card;
@@ -1306,7 +1311,7 @@ export async function bookGallery(env: Env, ctx: ExecutionContext, url: URL, too
   const shown = [...rows.values()].flatMap(list => list.slice(0, per));
   const items = new Map((await listingItems(env, shown.map(row => row.id), { ctx })).map(item => [item.id, item]));
   const last = page[page.length - 1];
-  const attributions = scope === 'character' && !after && document === null ? await attributionsOf(env, card) : null;
+  const attributions = scope === 'character' && !after && (document === null || q.get('attributions') === '1') ? await attributionsOf(env, card) : null;
   return { code_point: data.code_point, scope, ...(attribution ? { grapheme: attribution } : {}), ...(attributions ? { attributions } : {}), per, total: found.length, styles, styles_reviewed, styles_flagged, listed, style_groups: FINE_STYLE_NAMES, withheld: withheld ? null : back,
     groups: page.map(book => {
       const list = rows.get(book)!, end = list[per - 1];

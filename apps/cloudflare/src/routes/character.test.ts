@@ -600,6 +600,9 @@ describe('a form read as several graphemes', () => {
     }
     const books = await get('/layers/books?code_point=U%2B6642&grapheme=U%2B5CD5');
     expect(books.body.attributions.map((a: any) => a.grapheme)).toEqual(['U+5CD5', 'U+6642', null]);
+    const one = '/layers/books?code_point=U%2B6642&document=' + encodeURIComponent(books.body.groups[0].document);
+    expect((await get(one)).body.attributions).toBeUndefined();
+    expect((await get(one + '&attributions=1')).body.attributions).toEqual(books.body.attributions);
     expect(books.body.groups.flatMap((g: any) => ids(g.items)).sort()).toEqual([crop(PAGE_A, 1), crop(PAGE_C, 0)].sort());
   });
 
@@ -613,10 +616,13 @@ describe('a form read as several graphemes', () => {
     db.exec(`INSERT INTO ledger_submissions VALUES('shared-2','u','{}','{}','t')`);
     try {
       const { variants } = (await get('/layers/characters/U+6642')).body, rows = [...variants.items, ...variants.related];
-      expect(rows.find((row: any) => row.char === '峕').read_here).toEqual({ count: 1, corpus_count: 0 });
+      expect(rows.find((row: any) => row.char === '峕').read_here).toEqual({ count: 1, corpus_count: 0, total: 1 });
       expect(rows.find((row: any) => row.char === '时')?.read_here).toBeUndefined();
+      // A claim by another key of the family is in its head's group, which names that key.
+      const other = (await get('/layers/occurrences?code_point=U%2B5CD5')).body.attributions[0];
+      expect([other.grapheme, other.count, other.keys]).toEqual(['U+6642', 1, ['U+65F6']]);
       // A form that is a grapheme of its own says so among the graphemes this one writes.
-      expect(variants.writes.map((row: any) => [row.char, row.read_here])).toEqual([['旹', undefined], ['峕', { count: 1, corpus_count: 0 }]]);
+      expect(variants.writes.map((row: any) => [row.char, row.read_here])).toEqual([['旹', undefined], ['峕', { count: 1, corpus_count: 0, total: 1 }]]);
     } finally { db.exec(`DELETE FROM current_claims WHERE crop=${cropId(PAGE_B, 4)} AND predicate='has_grapheme'; DELETE FROM ledger_submissions WHERE id='shared-2'`) }
   });
 });
