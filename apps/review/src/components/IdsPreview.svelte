@@ -83,7 +83,7 @@
   const note = $derived(t(NOTES[said.label] ?? `form.ids.preview.${said.label}`, named))
   // While a form is pointed at, the note under the preview keeps the room it had, so nothing moves under the pointer.
   let held = $state('')
-  $effect(() => { if (!caption) held = noted ? note : '' })
+  $effect(() => { if (!caption && step !== 'loading') held = noted ? note : '' })
   // The placeholders shown in place of a drawing: where the layout puts each part, else even shares. A part
   // drawn from several characters (`parts.js`) gives the layout more leaves than the tree, which keeps even shares.
   const boxes = $derived(sketched?.text === sequence && sketched.leaves.length === parts.length && !capped ? sketched.leaves : even)
@@ -114,7 +114,7 @@
   <div class="frame">
     {#if shown}
       {#key shown.key}
-        <div class="layer" transition:fade={{ duration: 180 }}>
+        <div class="layer" class:behind transition:fade={{ duration: 180 }}>
           {#if shown.url}
             <span class="final" style:--drawing={`url("${shown.url}")`}></span>
           {:else}
@@ -152,7 +152,7 @@
   </div>
 {/snippet}
 
-<figure class="ids-preview" class:behind data-step={step} data-label={said.label} aria-label={t('form.ids.preview.drawing', { sequence })}>
+<figure class="ids-preview" data-step={step} data-label={said.label} aria-label={t('form.ids.preview.drawing', { sequence })}>
   <div class="ids-preview-large">{@render picture('large')}</div>
   <div class="ids-preview-meta">
     {#if caption}<span class="ids-preview-trial" lang="ja">{@render caption(sequence)}{#if noted}<span class="ids-preview-badge">{t(`form.ids.preview.${said.label}`)}</span>{/if}</span>
@@ -161,7 +161,7 @@
       <span class="ids-preview-badge" title={note}>{t(`form.ids.preview.${said.label}`)}</span>
     {/if}
   </div>
-  {#if caption ? held : noted}<p class="ids-preview-note" class:under={caption}>{caption ? held : note}</p>{/if}
+  {#if caption || step === 'loading' ? held : noted}<p class="ids-preview-note" class:under={caption || step === 'loading'}>{caption || step === 'loading' ? held : note}</p>{/if}
 </figure>
 
 <style>
@@ -177,8 +177,7 @@
   .frame{position:relative;width:100%;height:100%}
   .layer{position:absolute;inset:0}
   .ids-preview-large .layer{inset:6px}
-  .frame{transition:opacity .12s}
-  .behind .frame{opacity:.2;transition-delay:.15s}
+  .behind{opacity:.2;transition:opacity .12s .15s}
   .layer :is(svg,.final){display:block;width:100%;height:100%}
   .final{background:currentColor;-webkit-mask:var(--drawing) center/100% 100% no-repeat;mask:var(--drawing) center/100% 100% no-repeat}
   @media (forced-colors: active){.final{forced-color-adjust:none;background:CanvasText}.ink{fill:CanvasText}}

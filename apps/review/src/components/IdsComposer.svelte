@@ -418,6 +418,8 @@
   // The description with the form pointed at, or reached from the keyboard, in place: drawn in the preview until
   // the pointer leaves, and written nowhere. So for a part or a description offered in the chosen one's place.
   let trial = $state.raw(null)
+  // It was made for the part chosen then.
+  $effect(() => { void chosen; untrack(() => { trial = null }) })
   const tries = would => {
     let own = null
     const on = () => { trial = own = disabled || dragging || typed.problem && draft ? null : would() }, off = () => { if (trial === own) trial = null }
