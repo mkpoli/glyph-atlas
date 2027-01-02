@@ -17,7 +17,7 @@ import { componentTerm } from '../components';
 import { describedCharacters } from '../idsSearch';
 import { idsPattern, isOpenPattern } from '../idsPattern';
 import { arithmeticFormula, isArithmetic } from '../hanArithmetic';
-import { hanInputComponentMatches, hanInputSearch, hasHanInputSyntax } from '../hanInput';
+import { hanInputComponentMatches, hanInputRecombine, hanInputSearch, hasHanInputSyntax, isHan } from '../hanInput';
 import { hira } from '../index';
 import { integer, literal } from '../input';
 import { modernSpellings } from '../kanaSpelling';
@@ -327,20 +327,57 @@ export async function suggest(env: Env, q: URLSearchParams, ctx?: ExecutionConte
     return { query: asked, items: [item], total: 1, more: 0, status: 'ok', corpus: { ready: true } };
   }
   // A term no name gives that is two or more ideographs asks for the characters built from them,
-  // augmented with han-input's component-variant spelling expansion when native matches are sparse.
+  // augmented with han-input's component-variant spelling expansion and component recombination (部件重組)
+  // when native matches leave room (e.g. `搖木` -> `榣 ⿰木䍃`, `𢪮 ⿰扌木`).
   const wanted = found.length ? null : componentTerm(single);
   if (wanted) {
+    const rawChars = [...single.normalize('NFKC').replace(/\s+/g, '')];
     const { codes, more } = await componentMatches(env, wanted, limit, ctx);
     let merged = codes;
     if (codes.length < limit) {
-      const extra = await hanInputComponentMatches([...single.normalize('NFKC').replace(/\s+/g, '')], limit);
+      const extra = await hanInputComponentMatches(rawChars, limit);
       merged = [...new Set([...codes, ...extra.map(cp)])].slice(0, limit);
     }
     // The component index stops at common parts; the description table opens every one (竹口口口人小丶 is 𥶟).
     const pattern = merged.length < limit && [...single].length >= DEEP_PARTS ? idsPattern(single) : null;
     if (pattern) merged = [...new Set([...merged, ...(await describedCharacters(env, ctx, pattern)).map(cp)])].slice(0, limit);
     const items = await hydrateGrouped(env, index, merged, 7, ctx);
-    return { query: asked, match_kind: 'components', items, total: items.length, more: more ? 1 : 0, status: 'ok', corpus: { ready: true } };
+
+    let recombination: { elements: string[]; exact_count: number; within_count: number } | undefined;
+    let recombMore = 0;
+    if (merged.length < limit && rawChars.length >= 2 && rawChars.length <= 3 && rawChars.every(isHan)) {
+      const shown = new Set(merged.map(textOf));
+      const recomb = await hanInputRecombine(rawChars, shown, limit - merged.length).catch(() => null);
+      if (recomb && (recomb.recombined.length || recomb.contained.length)) {
+        recombMore = recomb.more;
+        const recombEntries = [
+          ...recomb.recombined.map(hit => ({ ...hit, tier: 'exact' as const })),
+          ...recomb.contained.map(hit => ({ ...hit, tier: 'within' as const })),
+        ];
+        const recombCodes = recombEntries.map(hit => cp(hit.char));
+        const held = recombCodes.filter(code => index.occurrences.has(code));
+        const cards = held.length ? await cardsOf(env, held, new Map(), ctx) : new Map<string, Json>();
+        const existing = new Set(items.map(item => item.code_point));
+        let exactCount = 0;
+        let withinCount = 0;
+        for (const hit of recombEntries) {
+          const code = cp(hit.char);
+          if (existing.has(code)) continue;
+          existing.add(code);
+          const base = cards.get(code) ?? (isExtJ(hit.char)
+            ? extJCard(hit.char).data
+            : { code_point: code, char: hit.char, name: null, occurrence_count: 0, grapheme: { code_point: code, char: hit.char, character_count: 1 } });
+          // Keep rank 7 for both exact and within tiers so grapheme-mode rows are not filtered out as rank-8 auto-members.
+          items.push({ ...base, rank: 7, recombined: hit.tier, recombined_ids: hit.ids });
+          if (hit.tier === 'exact') exactCount++;
+          else withinCount++;
+        }
+        if (exactCount || withinCount) {
+          recombination = { elements: recomb.elements, exact_count: exactCount, within_count: withinCount };
+        }
+      }
+    }
+    return { query: asked, match_kind: 'components', items, total: items.length, more: more || recombMore > 0 ? Math.max(1, recombMore) : 0, ...(recombination ? { recombination } : {}), status: 'ok', corpus: { ready: true } };
   }
   const rarePromise = idsCharacter(single) ? rareMatches(single) : null;
   const kanji = await readingKanji(env, index, term, found, limit, ctx);

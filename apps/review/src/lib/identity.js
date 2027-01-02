@@ -136,6 +136,27 @@ export const claimedGrapheme = item => FILING.has(item?.grapheme_claim?.status) 
 export const graphemeState = item => FILING.has(item?.grapheme_claim?.status) ? item.grapheme_claim.values.find(v => v.state)?.state ?? null : null
 /** Whether a holding claim marks the crop's grapheme itself as unknown. */
 export const isGraphemeUnknown = item => graphemeState(item) === UNRESOLVED
+/**
+ * Determine which grapheme chip (or the unknown `？` chip) should be highlighted as current in the
+ * crop grapheme picker. While disputed, highlights the signed-in reviewer's own standing choice so
+ * they can see their active selection and toggle it; if they have not claimed one, highlights none.
+ */
+export function graphemeSelection(claim, ownCodePoint = null, me = null) {
+  const values = claim?.values ?? []
+  const disputed = claim?.status === 'disputed'
+  const actorIds = typeof me === 'string' ? [me] : me ? [...me].filter(Boolean) : []
+  const byMe = by => Boolean(actorIds.length && by?.some(id => actorIds.includes(id)))
+  const mineUnknown = Boolean(values.some(v => v.state === UNRESOLVED && byMe(v.by)))
+  const myGrapheme = values.find(v => v.grapheme && byMe(v.by))?.grapheme ?? null
+  if (disputed) {
+    if (mineUnknown) return { current: null, unknownCurrent: true }
+    if (myGrapheme) return { current: myGrapheme, unknownCurrent: false }
+    return { current: null, unknownCurrent: false }
+  }
+  const unknownCurrent = values.length === 1 && values[0].state === UNRESOLVED
+  const current = unknownCurrent ? null : values.length ? values[0].grapheme ?? ownCodePoint ?? null : ownCodePoint ?? null
+  return { current, unknownCurrent }
+}
 /** `crop` with its grapheme slot `claim`, filed under the grapheme the claim holds, or `own`, its
  *  character's, once none does. */
 export function withGraphemeClaim(crop, claim, own = null) {

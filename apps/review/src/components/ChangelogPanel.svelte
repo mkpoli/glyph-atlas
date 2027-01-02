@@ -2,13 +2,22 @@
   import { onMount } from 'svelte'
   import { page } from '$app/state'
   import { t, locale, base, formatNumber, formatDate, formatYear } from '$lib/i18n.svelte.js'
-  import { CHANGELOG_KINDS, CHANGELOG_SOURCES, buildChangelogUrl, creditInitial, groupChangelogByMonth } from '$lib/changelog.js'
+  import {
+    CHANGELOG_KINDS,
+    CHANGELOG_SOURCES,
+    buildChangelogUrl,
+    creditInitial,
+    groupChangelogByMonth,
+    parseChangelogKinds,
+    serializeChangelogKinds,
+    toggleChangelogKind,
+  } from '$lib/changelog.js'
 
   const PAGE_SIZE = 50
   const INITIAL_CREDITS = 16
 
   let project = $state('glyph-atlas')
-  let kind = $state('all')
+  let kinds = $state([])
   let source = $state('all')
   let includeInternal = $state(false)
   let credit = $state('')
@@ -66,15 +75,17 @@
     }
     return { name: credit, image: null }
   })
-  const hasFilters = $derived(kind !== 'all' || source !== 'all' || includeInternal || Boolean(credit) || Boolean(month) || Boolean(query))
+  const hasFilters = $derived(kinds.length > 0 || source !== 'all' || includeInternal || Boolean(credit) || Boolean(month) || Boolean(query))
+  const isKindActive = item => item === 'all' ? kinds.length === 0 : kinds.includes(item)
   const figure = value => totals ? formatNumber(value) : '—'
 
   function syncUrl() {
     if (typeof window === 'undefined') return
     const url = new URL(window.location.href)
     const setOrDel = (k, v, cond) => { if (cond) url.searchParams.set(k, v); else url.searchParams.delete(k) }
+    const serializedKinds = serializeChangelogKinds(kinds)
     setOrDel('project', project, project && project !== 'glyph-atlas')
-    setOrDel('kind', kind, kind !== 'all')
+    setOrDel('kind', serializedKinds, Boolean(serializedKinds))
     setOrDel('source', source, source !== 'all')
     setOrDel('internal', '1', includeInternal)
     setOrDel('credit', credit, Boolean(credit))
@@ -95,7 +106,7 @@
     const url = buildChangelogUrl({
       project,
       lang: locale(),
-      kind,
+      kinds,
       source,
       includeInternal,
       credit,
@@ -142,7 +153,12 @@
   }
 
   function selectKind(next) {
-    kind = next
+    const updated = toggleChangelogKind(kinds, next, { includeInternal })
+    if (serializeChangelogKinds(updated) === serializeChangelogKinds(kinds)) {
+      if (next === 'all') syncUrl()
+      return
+    }
+    kinds = updated
     applyAndReload()
   }
 
@@ -184,7 +200,7 @@
   }
 
   function clearFilters() {
-    kind = 'all'
+    kinds = []
     source = 'all'
     includeInternal = false
     credit = ''
@@ -208,7 +224,10 @@
   onMount(() => {
     const sp = page.url.searchParams
     if (sp.get('project')) project = sp.get('project')
-    if (sp.get('kind')) kind = sp.get('kind')
+    if (sp.get('kind')) {
+      kinds = parseChangelogKinds(sp.get('kind'))
+      if (serializeChangelogKinds(kinds) !== sp.get('kind')) syncUrl()
+    }
     if (sp.get('source')) source = sp.get('source')
     if (sp.get('internal') === '1') includeInternal = true
     if (sp.get('credit')) credit = sp.get('credit')
@@ -313,7 +332,7 @@
     <div class="control-row">
       <div class="filters" role="group" aria-label={t('changelog.filter.kind')}>
         {#each CHANGELOG_KINDS as item (item)}
-          <button type="button" class="filter" data-kind={item} aria-pressed={kind === item} onclick={() => selectKind(item)}>
+          <button type="button" class="filter" data-kind={item} aria-pressed={isKindActive(item)} onclick={() => selectKind(item)}>
             {#if item !== 'all'}<span class="swatch"></span>{/if}
             {t(`changelog.kind.${item}`)}
           </button>
@@ -567,7 +586,8 @@
   .filters { display: flex; flex-wrap: wrap; gap: 6px; }
   .filter { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); font-size: 12px; }
   .filter:hover { color: var(--ink); }
-  .filter[aria-pressed='true'] { border-color: var(--ink); background: var(--surface); color: var(--ink); }
+  .filter[aria-pressed='true'] { border-color: var(--ink); background: var(--surface-selected); color: var(--ink); font-weight: 500; }
+  .filter[data-kind]:not([data-kind='all'])[aria-pressed='true'] { border-color: color-mix(in srgb, var(--kind) 65%, var(--ink)); }
 
   .search-form { display: flex; align-items: center; min-width: 240px; flex: 1 1 260px; max-width: 360px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); overflow: hidden; }
   .search-form:focus-within { border-color: var(--ink); }

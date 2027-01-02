@@ -2,7 +2,7 @@
 // form and reading as the pickers set them, the ledger's reads and export, and a book's dates with the
 // claims they rest on. Crops are named by public id at this boundary and by integer id inside.
 import { bundle, cropOf, pageOf, publicId, slotOf as cropSlot } from '../atlas3';
-import { FIELD, lockFieldAtCurrentRevisionStatement, reconcileFieldLocks } from '../fieldLocks';
+import { FIELD, isHumanActor, lockFieldAtCurrentRevisionStatement, machineActorSql, reconcileFieldLocks } from '../fieldLocks';
 import { aliasCrop } from '../atlas3Aliases';
 import { characterIds, structureSource } from '../atlas3Reference';
 import { StaleCrop, cropQueryParam, movedQueryResponse, staleResponse, writtenCropField } from '../atlas3Crops';
@@ -327,8 +327,24 @@ async function claimedHead(env: Env, key: unknown, tools: ClaimTools): Promise<{
   const resolved = await resolveGrapheme(env, key);
   return resolved ?? tools.fail(422, 'Name a grapheme by its code points.');
 }
+// Atomically rejects competing live machine `has_grapheme` claims on `crop` inside the save batch,
+// skipping claims owned by `actor`, already retracted, or already rejected by `actor`.
+export const rejectCompetingMachineGraphemesQuery = (owned: string) => `INSERT INTO assertion_actions(id,submission,assertion,action,actor,at,reason)
+  SELECT 'cf:'||${SQL_UUID},?1,a.id,'reject',?2,?3,?4
+  FROM assertions a
+  WHERE a.crop=?5 AND a.predicate='has_grapheme' AND a.scope='' AND a.slot=''
+    AND a.asserted_by<>?2 AND a.asserted_by NOT IN ${owned}
+    AND (${machineActorSql('a.asserted_by')})
+    AND (a.object IS NOT ?6 OR a.value IS NOT ?7)
+    AND NOT EXISTS (SELECT 1 FROM assertion_actions x WHERE x.assertion=a.id AND x.action='retract')
+    AND COALESCE((SELECT x.action FROM assertion_actions x WHERE x.assertion=a.id AND x.actor=?2
+      AND x.action IN ('accept','reject') ORDER BY x.at DESC,x.rowid DESC LIMIT 1),'')<>'reject'`;
+
 /** Set the reader's grapheme for one crop, named by its key (`U+5F8C`), or take back their own claim
- *  with `grapheme: null`; answer with the crop's grapheme slot and the grapheme the save took back. */
+ *  with `grapheme: null`; answer with the crop's grapheme slot and the grapheme the save took back.
+ *  A human choice that differs from an automated/machine claim (e.g. `dict-gloss`) rejects that
+ *  machine claim in the same batch so one reviewer overriding an automated pass does not produce
+ *  a false disputed slot. */
 export async function setGrapheme(env: Env, input: Json, named: string, actor: string, tools: ClaimTools, ctx?: ExecutionContext) {
   const ledger = ledgerTools(env, tools, ctx);
   const id = submissionId(input, tools), key = actor + ':' + id, signature = tools.canonical({ crop: named, input });
@@ -360,6 +376,12 @@ export async function setGrapheme(env: Env, input: Json, named: string, actor: s
   const at = new Date().toISOString();
   const plan = member ? await planClaim(env, { key, actor, crop, predicate: 'has_grapheme', scope: '', members: [member], at, method: 'crop-page' }, ledger)
     : await planAction(env, { key, actor, target: own!.id, action: 'retract', reason: 'cleared', admin: false, at }, ledger);
+  if (member && isHumanActor(actor)) {
+    const memberValue = member.value === null ? null : tools.canonical(member.value);
+    const supersededBy = 'assertions' in plan ? plan.assertions[0] : key;
+    plan.statements.push(env.ATLAS.prepare(rejectCompetingMachineGraphemesQuery(ownedActors(actor)))
+      .bind(key, actor, at, 'superseded by ' + supersededBy, crop.id, member.object, memberValue));
+  }
   if (createGrapheme) plan.statements.unshift(ensureGraphemeStatement(env, createGrapheme));
   if (member?.object != null) {
     plan.statements.push(lockFieldAtCurrentRevisionStatement(env, {

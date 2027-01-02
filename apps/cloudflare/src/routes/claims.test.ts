@@ -277,6 +277,51 @@ describe('the crop grapheme picker', () => {
     expect(await familyClaims(env, QUEEN, [2])).toEqual({ away: [], here: [] });
   });
 
+  it('supersedes a competing automated dict-gloss claim when a human picks another grapheme', async () => {
+    const { db, env, local, pick, post, version } = graphemes();
+    const BANG = 'U+5E47', BEN = 'U+755A';
+    db.exec(`INSERT INTO graphemes(id,text,head) VALUES(7,'幇',7),(8,'畚',8);`);
+    // Machine actor dict-gloss asserts 幇 first.
+    const auto = await pick(BANG, 'dict-gloss');
+    expect(auto.grapheme_claim).toEqual({ status: 'asserted', values: [{ grapheme: BANG, char: '幇', by: ['dict-gloss'] }], by: ['dict-gloss'] });
+    // A single human reviewer picks 畚: dict-gloss is rejected in the same batch, no false dispute.
+    const human = await pick(BEN, 'reader');
+    expect(human.grapheme_claim).toEqual({ status: 'asserted', values: [{ grapheme: BEN, char: '畚', by: ['reader'] }], by: ['reader'] });
+    expect((await familyClaims(env, BEN, [8])).here.map(r => r.id)).toEqual([local]);
+    // Repeating the same pick does not accumulate duplicate reject actions on dict-gloss.
+    await pick(BEN, 'reader');
+    expect((db.query(`SELECT count(*) AS n FROM assertion_actions WHERE action='reject'`).get() as { n: number }).n).toBe(1);
+    // A second human picking 幇 creates a real human-vs-human dispute.
+    const disputed = await pick(BANG, 'other');
+    expect(disputed.grapheme_claim?.status).toBe('disputed');
+    expect(disputed.grapheme_claim?.values.map((v: { grapheme: string }) => v.grapheme).sort()).toEqual([BANG, BEN]);
+    // Human overriding dict-gloss with unresolved also resolves cleanly without false dispute.
+    const fresh = graphemes();
+    fresh.db.exec(`INSERT INTO graphemes(id,text,head) VALUES(7,'幇',7);`);
+    await fresh.pick(BANG, 'dict-gloss');
+    const unknown = await fresh.pick('unresolved', 'reader');
+    expect(unknown.grapheme_claim).toEqual({ status: 'asserted', values: [{ state: 'unresolved', by: ['reader'] }], by: ['reader'] });
+    // Clearing the human's claim leaves dict-gloss rejected (not silently re-accepted).
+    const cleared = await fresh.pick(null, 'reader');
+    expect(cleared.grapheme_claim).toEqual({ status: 'rejected', values: [], by: [] });
+    // A dict-gloss claim explicitly accepted by a human still disputes against a second human.
+    const endorsed = graphemes();
+    endorsed.db.exec(`INSERT INTO graphemes(id,text,head) VALUES(7,'幇',7),(8,'畚',8);`);
+    await endorsed.pick(BANG, 'dict-gloss');
+    const autoId = (endorsed.db.query(`SELECT id FROM assertions WHERE asserted_by='dict-gloss'`).get() as { id: string }).id;
+    await endorsed.post(`/atlas/claims/${autoId}/actions`, { id: crypto.randomUUID(), action: 'accept', reason: 'confirmed' }, { id: 'reviewer-a', admin: false });
+    const stillDisputed = await endorsed.pick(BEN, 'reviewer-b');
+    expect(stillDisputed.grapheme_claim?.status).toBe('disputed');
+    // An owned machine alias claim is retracted by retractOwn without failing the reject statement.
+    const owned = graphemes();
+    owned.db.exec(`INSERT INTO graphemes(id,text,head) VALUES(7,'幇',7),(8,'畚',8);
+      INSERT INTO actors(key,user) VALUES('dict-gloss','reader'),('reader','reader');`);
+    await owned.pick(BANG, 'dict-gloss');
+    const ownedSaved = await owned.pick(BEN, 'reader');
+    expect(ownedSaved.grapheme_claim).toEqual({ status: 'asserted', values: [{ grapheme: BEN, char: '畚', by: ['reader'] }], by: ['reader'] });
+    void post; void version;
+  });
+
   it('records a claim under the head its key is filed under, and compares what is sent again as it was sent', async () => {
     const { db, local, version, pick, post } = graphemes();
     // 𽌇 headed itself when this pick was kept on a device; by the time it is sent it is filed under 春.

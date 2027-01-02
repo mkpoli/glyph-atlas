@@ -125,10 +125,21 @@ describe('filterChangelogEntries', () => {
     });
     expect(byPrePr.map((e) => e.id)).toEqual(['glyph-atlas@pre-2026-09-11-schema']);
 
+    const direct = { ...sampleEntries[0], id: 'glyph-atlas@abcdef123', source: 'direct' as const };
+    const byDirect = filterChangelogEntries([...sampleEntries, direct], {
+      kinds: null, includeInternal: true, source: 'direct', credit: null, q: null,
+    });
+    expect(byDirect.map((e) => e.id)).toEqual(['glyph-atlas@abcdef123']);
+
     const byQuery = filterChangelogEntries(sampleEntries, {
       kinds: null, includeInternal: false, source: null, credit: null, q: '#2186',
     });
     expect(byQuery.map((e) => e.id)).toEqual(['glyph-atlas#2186']);
+
+    const byMultiKind = filterChangelogEntries(sampleEntries, {
+      kinds: new Set(['feat', 'data']), includeInternal: false, source: null, credit: null, q: null,
+    });
+    expect(byMultiKind.map((e) => e.id)).toEqual(['glyph-atlas#2186', 'glyph-atlas@pre-2026-09-11-schema']);
   });
 });
 
@@ -145,7 +156,7 @@ describe('queryChangelog', () => {
         site: 'https://glyphatlas.org',
         founded: '2026-09-11',
         latest: '2026-12-11',
-        totals: { all: 3, user_visible: 2, internal: 1, prs: 2, pre_pr: 1, credits: 2 },
+        totals: { all: 3, user_visible: 2, internal: 1, prs: 2, pre_pr: 1, direct: 0, withheld: 0, credits: 2 },
         top_credits: [{ name: '千千结', kind: 'community', count: 1 }],
       }],
     };
@@ -208,7 +219,7 @@ describe('queryChangelog', () => {
         id: 'glyph-atlas',
         repo: 'mkpoli/glyph-atlas',
         name: 'Glyph Atlas',
-        totals: { all: 2, user_visible: 2, internal: 0, prs: 2, pre_pr: 0, credits: 5 },
+        totals: { all: 2, user_visible: 2, internal: 0, prs: 2, pre_pr: 0, direct: 0, withheld: 0, credits: 5 },
         top_credits: [],
       }],
     };
