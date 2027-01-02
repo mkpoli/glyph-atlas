@@ -428,7 +428,10 @@ def main():
     late = {text for text, first in starts if styled(atlas, first)}
     listed = [r for r in listed if r[4] not in late]
     runless = [t for t in runless if t not in late]
-    starting = [(text, crop) for text, first in starts if text not in late and (crop := crop_of(atlas, first))]
+    # A crop filed under a grapheme alone may start a neighbour's run; its own row stands for it.
+    opened = {cid for cid, to in moved.items() if not to[0]}
+    starting = [(text, crop) for text, first in starts
+                if text not in late and first not in opened and (crop := crop_of(atlas, first))]
     kept = [unit(atlas, text, crop) for text, crop in starting if crop["kind"] == 0]
     corpus += [corpus_row(atlas, text, crop) for text, crop in starting if crop["kind"] == 1]
     based = []

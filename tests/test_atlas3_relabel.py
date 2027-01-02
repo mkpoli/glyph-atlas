@@ -163,6 +163,23 @@ def test_an_unlabeled_crop_is_filed_under_a_grapheme_with_its_character_open(lay
     assert entry_of(root, "ex:a1") == {**was, "label": "", "script": "hiragana"}
 
 
+def test_a_grapheme_is_filed_beside_a_neighbour_that_changes_character(layout, relabel, monkeypatch, tmp_path):  # noqa: F811
+    root, publish, remote = layout
+    first, second = ids(root)["ex:a1"], ids(root)["ex:a2"]
+    for db in (sqlite3.connect(root / "out" / "atlas.sqlite"), remote.dbs["glyph-atlas-v3"]):
+        db.execute("UPDATE crops SET char=NULL, family=NULL WHERE id=?", (first,))
+        db.execute("UPDATE crops SET state=(SELECT state FROM crops WHERE id=?) WHERE id=?", (first, second)).connection.commit()
+    listed, path = tmp_path / "both.json", tmp_path / "both.sqlite"
+    listed.write_text(json.dumps([{"id": "ex:a1", "label": None, "grapheme": "う"}, {"id": "ex:a2", "label": "い", "other": "う"}], ensure_ascii=False))
+    monkeypatch.setattr(sys, "argv", ["relabel.py", str(listed), str(path)])
+    relabel.main()
+    assert sqlite3.connect(path).execute("SELECT id, character, family FROM units ORDER BY id").fetchall() == [
+        ("ex:a1", None, "う"), ("ex:a2", "う", "う")]
+    run(publish, monkeypatch, path, "--with-runs")
+    after = crops(remote)
+    assert after[first]["char"] is None and after[first]["family"] == after[second]["family"] == after[second]["char"]
+
+
 def test_a_grapheme_filed_by_machine_gives_way_to_a_reviewer_who_came_first(layout, relabel, monkeypatch, tmp_path):  # noqa: F811
     root, publish, remote = layout
     cid = ids(root)["ex:a1"]
