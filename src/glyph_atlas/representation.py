@@ -253,6 +253,18 @@ class Representation:
         return "rp:" + hashlib.sha256(key.encode()).hexdigest()[:32]
 
 
+def one_spelling(value: str | None) -> str | None:
+    """A description in the one spelling the site gives it (`typed`), None for anything that is no
+    well-formed description of parts the tables know."""
+    if not value or not is_sequence(value):
+        return None
+    try:
+        spelt = typed(value).value
+    except (ValueError, RecursionError):
+        return None
+    return spelt if described(spelt) else None
+
+
 def check(representation: Representation) -> Representation:
     """`representation` when its value fits its scheme; ValueError naming what is wrong otherwise."""
     scheme, value = representation.scheme, representation.value

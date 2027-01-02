@@ -2008,6 +2008,55 @@ def corpus_catalogue(path, rows):
     return path
 
 
+def filed_under(remote):
+    return {r[0]: r[1] for r in remote.dbs["glyph-atlas-v3"].execute("SELECT c.id, g.text FROM crops c JOIN graphemes g ON g.id=c.char")}
+
+
+def test_a_source_s_own_spelling_is_filed_under_the_one_spelling(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    rows = [("codh:x1", "⿱日⿰月月", None, "⿱日⿰月月"), ("codh:x2", "⿱日朋", None, "⿱日朋"), ("codh:x3", "⿱雨⿱田八", None, None),
+            ("codh:x4", "⿳雨田八", None, None)]
+    run(publish, monkeypatch, corpus_catalogue(tmp_path / "c1.sqlite", rows))
+    number, filed = ids(root), filed_under(remote)
+    assert [filed[number[f"codh:x{n}"]] for n in range(1, 5)] == ["⿱日朋", "⿱日朋", "⿱雨⿱田八", "⿳雨田八"]
+    # The glyph's own label stays as its source wrote it.
+    pid, slot = divmod(number["codh:x1"], publish.PAGE)
+    entries = json.loads(gzip.decompress(max((root / "out" / "pages").glob(f"{pid}-*.json.gz")).read_bytes()))["crops"]
+    assert next(e["label"] for e in entries if e["slot"] == slot) == "⿱日⿰月月"
+    # Another publish of the source moves nothing.
+    before = crops(remote)
+    run(publish, monkeypatch, corpus_catalogue(tmp_path / "c2.sqlite", rows))
+    assert crops(remote) == before
+
+
+def test_a_character_the_site_holds_in_an_older_spelling_gets_no_second_one(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    run(publish, monkeypatch, corpus_catalogue(tmp_path / "c1.sqlite", [("codh:x1", "⿱日⿰月月", None, None)]), "--keep-spellings")
+    assert filed_under(remote)[ids(root)["codh:x1"]] == "⿱日⿰月月"
+    run(publish, monkeypatch, corpus_catalogue(tmp_path / "c2.sqlite", [("codh:x1", "⿱日⿰月月", None, None), ("codh:x2", "⿱日朋", None, None)]))
+    assert [filed_under(remote)[ids(root)[i]] for i in ("codh:x1", "codh:x2")] == ["⿱日⿰月月"] * 2
+
+
+def test_two_spellings_the_site_holds_are_joined_and_can_be_parted_again(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    rows = [("codh:x1", "⿱日⿰月月", None, None), ("codh:x2", "⿱日朋", None, None)]
+    spelt = lambda: [filed_under(remote)[ids(root)[i]] for i in ("codh:x1", "codh:x2")]
+    run(publish, monkeypatch, corpus_catalogue(tmp_path / "c1.sqlite", rows), "--keep-spellings")
+    assert spelt() == ["⿱日⿰月月", "⿱日朋"]
+    run(publish, monkeypatch, corpus_catalogue(tmp_path / "c2.sqlite", rows))
+    assert spelt() == ["⿱日朋", "⿱日朋"]
+    run(publish, monkeypatch, corpus_catalogue(tmp_path / "c3.sqlite", rows), "--keep-spellings")
+    assert spelt() == ["⿱日⿰月月", "⿱日朋"]
+
+
+def test_a_run_spells_its_descriptions_as_its_crops_are_filed(layout):
+    _, publish, _ = layout
+    mirror = publish.Mirror()
+    assert mirror.filed_run("あ⿱日⿰月月い") == "あ⿱日朋い"
+    assert mirror.filed_run("あい") == "あい"
+    assert mirror.filed_run("あ⿱日") == "あ⿱日"
+
+
 def test_a_corpus_republish_keeps_a_followed_character_and_moves_its_base(layout, monkeypatch, tmp_path):
     root, publish, remote = layout
     run(publish, monkeypatch, corpus_catalogue(tmp_path / "c1.sqlite", [("codh:x1", "き", None, None), ("codh:x2", "き", None, None)]))

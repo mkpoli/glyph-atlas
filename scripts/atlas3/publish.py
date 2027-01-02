@@ -14,6 +14,10 @@ to send run SQL to glyph-atlas-v3-runs and reconcile it with live reviews.
   field the catalogue does not carry keeps its published value. Review-owned columns change only
   when the catalogue's revision is at least the published one, and in D1 only while the crop's
   revision is unchanged; the outcome is read back.
+- A character described by its parts (IDS) is filed under the one spelling the site gives the description,
+  whatever spelling the catalogue uses, or under the character the site holds in another spelling where
+  it holds only that (`Mirror.filed`). A corpus glyph's own label stays as its source wrote it.
+  `--keep-spellings` files each as the catalogue spells it, which takes a joining of two spellings back.
 - A known crop with another box or image on its own page is re-cut: same id, its cut moves on.
 - A publish that would move a known crop to another page, or add or re-cut a box overlapping another
   crop on its page (IoU >= 0.5), is refused with a report: those need the slot matcher. A box a
@@ -144,6 +148,7 @@ from glyph_atlas.field_locks import (
     run_id_subquery,
     stamp_upsert_sql,
 )
+from glyph_atlas.representation import one_spelling, written
 
 ROOT = Path(__file__).resolve().parents[2]
 # Copies of the live tables and the build output live outside the repository.
@@ -194,6 +199,8 @@ def merged_cuts(*lists):
     return [by[k] for k in sorted(by)]
 
 
+# What only a description by parts holds: an operator, or a part no code point names.
+DESCRIBED = re.compile("[\u2ff0-\u2fff\u31ef&{#]")
 RUN_KEY = ("size", "graphemes", "hand", "shuffle", "first")
 # D1 takes an imported file whole; parts stay under the size the publication scripts use.
 PART_BYTES = 40 * 1024 ** 2
@@ -983,6 +990,8 @@ class Mirror:
     def __init__(self, *, force_override_human=False):
         self.force_override_human = force_override_human
         self.titled = {}  # the titles the catalogue gives its documents
+        self.keep_spellings = False  # whether a description is filed as the catalogue spells it
+        self.files, self.held = {}, None  # what `filed` answered, and the text held for each description
         self.retitle = False  # whether a book that has another title takes the catalogue's
         self.retitled = {}  # the title each book had that takes another, by book id, with the new one
         self.ids = sqlite3.connect(OUT / "mirror.sqlite")
@@ -1121,8 +1130,40 @@ class Mirror:
                     self.retitled[bid] = (held, title)
         return bid
 
-    def grapheme(self, text):
+    def filed(self, text):
+        """The text the site files `text` under. A description goes under its one spelling
+        (`representation.one_spelling`), or, where no character has that, under the spelling the site
+        holds it in, so that no description becomes a second character."""
         text = char_text(text)
+        if not text or len(text) == 1 or self.keep_spellings:
+            return text
+        if text not in self.files:
+            spelt = one_spelling(text)
+            if spelt is None or self.has("graphemes", "text", spelt):
+                self.files[text] = spelt or text
+            elif self.has("graphemes", "text", text):
+                self.files[text] = text
+            else:
+                self.files[text] = self.held_as().get(spelt, spelt)
+        return self.files[text]
+
+    def held_as(self):
+        """The text the site holds for each description, by its one spelling; read once."""
+        if self.held is None:
+            self.held = {}
+            for (text,) in self.atlas.execute("SELECT text FROM graphemes WHERE length(text)>1 ORDER BY id").fetchall():
+                if (spelt := one_spelling(text)) is not None:
+                    self.held.setdefault(spelt, text)
+        return self.held
+
+    def filed_run(self, graphemes):
+        """A run's graphemes with each description as `filed` gives it."""
+        if not DESCRIBED.search(graphemes) or "".join(parts := written(graphemes)) != graphemes:
+            return graphemes
+        return "".join(map(self.filed, parts))
+
+    def grapheme(self, text):
+        text = self.filed(text)
         if not text:
             return None
         row = self.atlas.execute("SELECT id FROM graphemes WHERE text=?", (text,)).fetchone()
@@ -2083,6 +2124,8 @@ def main():
     parser = argparse.ArgumentParser(description="Publish a catalogue into the new layout.")
     parser.add_argument("catalogue", type=Path, nargs="?")
     parser.add_argument("--dry-run", action="store_true", help="write the parts and bundles, publish nothing")
+    parser.add_argument("--keep-spellings", action="store_true",
+                        help="file a description as the catalogue spells it, not under its one spelling")
     parser.add_argument("--retitle", action="store_true", help="give the catalogue's books its titles where the site has others")
     parser.add_argument("--approve-styles", type=int, metavar="N",
                         help="send a book_styles catalogue that changes exactly N crops, the figure its dry run reported")
@@ -2115,6 +2158,7 @@ def main():
         print("another publish holds out/mirror.lock; waiting for it", flush=True)
         fcntl.flock(lock, fcntl.LOCK_EX)
     m = Mirror(force_override_human=args.force_override_human)
+    m.keep_spellings = args.keep_spellings
     # The id allocation belongs to one build of the databases; a mirror from another build would hand
     # live ids to other crops.
     build_id = m.ids.execute("SELECT value FROM meta WHERE key='build'").fetchone()
@@ -2771,7 +2815,7 @@ def main():
                 flags["missing"].append(r["id"])
             elif row["kind"] != 1 or row["held"]:
                 flags["held"].append(r["id"])
-            elif row["text"] != r["character"]:
+            elif m.filed(row["text"]) != m.filed(r["character"]):
                 flags["changed"].append(r["id"])
             elif not row["quiz"]:
                 flags["unshowable"].append(r["id"])
@@ -2807,7 +2851,7 @@ def main():
                 group += [
                     (f"INSERT OR REPLACE INTO corpus_flags(crop,finding,realigned,transcribed,at) SELECT {cid},{lit(r['finding'])},"
                      f"{lit(r['realigned'])},{lit(r['transcribed'])},{at} WHERE EXISTS (SELECT 1 FROM crops WHERE id={cid} "
-                     f"AND revision={rev} AND kind=1 AND quiz=1 AND char=(SELECT id FROM graphemes WHERE text={lit(r['character'])})) "
+                     f"AND revision={rev} AND kind=1 AND quiz=1 AND char=(SELECT id FROM graphemes WHERE text={lit(row['text'])})) "
                      f"AND {fresh};"),
                     f"INSERT INTO corpus_rows(crop,seq) SELECT {cid},(SELECT coalesce(max(seq),0)+1 FROM corpus_rows) WHERE {mine} AND {fresh};",
                     ("INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind,label,state,issue,shown) "
@@ -2873,7 +2917,7 @@ def main():
                 flags["missing"].append(r["id"])
             elif row["kind"] != 0 and (row["kind"] != 1 or r["issue"] != "blank"):
                 flags["held"].append(r["id"])
-            elif row["text"] != r["character"]:
+            elif m.filed(row["text"]) != m.filed(r["character"]):
                 flags["changed"].append(r["id"])
             elif row["state"] not in unread:
                 flags["reviewed"].append(r["id"])
@@ -2911,7 +2955,7 @@ def main():
                      "c.state,(SELECT coalesce(p.kept_issue,p.issue) FROM events p WHERE p.crop=c.id ORDER BY p.revision DESC LIMIT 1) "
                      f"FROM crops c WHERE c.id={cid} AND c.revision={rev} AND c.kind={row['kind']} AND c.state IN {unread} "
                      + ("AND c.char IS NULL;" if r["character"] is None else
-                        f"AND c.char=(SELECT id FROM graphemes WHERE text={lit(r['character'])});")),
+                        f"AND c.char=(SELECT id FROM graphemes WHERE text={lit(row['text'])});")),
                     # A corpus crop's first write files its row, as a review does.
                     *([f"INSERT OR IGNORE INTO corpus_rows(crop,seq) SELECT {cid},(SELECT coalesce(max(seq),0)+1 FROM corpus_rows) WHERE {event};"]
                       if row["kind"] == 1 else []),
@@ -3057,7 +3101,7 @@ def main():
                     continue
                 if (retired | off) & set(members):
                     continue
-                graphemes = refolded(r["graphemes"] or "", members, heads)
+                graphemes = m.filed_run(refolded(r["graphemes"] or "", members, heads))
                 size = r["size"]
                 static_rows[first, size] = (first, size, graphemes, r["hand_order"], shuffle(first), members[1],
                                             members[2] if len(members) > 2 else None, m.book(r["document"]), r["text"])

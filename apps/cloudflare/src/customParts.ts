@@ -46,7 +46,7 @@ export const normaliseParts = (text: string) => text.replace(CUSTOM_PART, name =
 export const spelt = (text: string) => folded(normaliseParts(text));
 
 /** `text` with every part of it that draws one named part or curated lossless component written as
- *  that part; the whole text is never replaced, and a text that is no one description is left as it is. */
+ *  that part; the whole text is never replaced by a part, and a text that is no one description is left as it is. */
 function folded(text: string): string {
   const parts = text.match(/&[A-Za-z][A-Za-z0-9+_-]{0,45};|#\([^\s()[\]{}#&;]{1,44}\)|[\s\S][\uFE00-\uFE0F\u{E0100}-\u{E01EF}]?/gu) ?? [];
   let at = 0;
@@ -57,8 +57,10 @@ function folded(text: string): string {
     if (!n) return unit;
     let node = unit;
     for (let i = 0; i < n; i++) { const part = read(false); if (part === null) return null; node += part }
-    if (top) return node;
-    if (Object.hasOwn(IDS_COMPONENT_FOLDS, node)) return IDS_COMPONENT_FOLDS[node];
+    const component = Object.hasOwn(IDS_COMPONENT_FOLDS, node) ? IDS_COMPONENT_FOLDS[node] : undefined;
+    // A whole description may be spelt as another, and is never replaced by a character.
+    if (top) return component !== undefined && arity([...component][0]) ? component : node;
+    if (component !== undefined) return component;
     return Object.hasOwn(CUSTOM_PART_FOLDS, node) ? `&${CUSTOM_PART_FOLDS[node]};` : node;
   };
   const out = read(true);
