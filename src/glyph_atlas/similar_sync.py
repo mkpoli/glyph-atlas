@@ -162,6 +162,22 @@ def _content_fingerprint(image_key: str | None, source_id: str | None, encoder: 
     return hashlib.sha256(f"{basis}:{encoder}".encode()).hexdigest()[:24]
 
 
+class _Laps:
+    """Wall time by step: `lap(step)` adds the time since the lap before to `step`."""
+
+    def __init__(self) -> None:
+        self.spent: dict[str, float] = {}
+        self.at = time.perf_counter()
+
+    def lap(self, step: str) -> None:
+        now = time.perf_counter()
+        self.spent[step] = self.spent.get(step, 0.0) + now - self.at
+        self.at = now
+
+    def __str__(self) -> str:
+        return ", ".join(f"{step} {seconds:.1f}s" for step, seconds in self.spent.items())
+
+
 def _extract_image_key(image_url: str | None) -> str | None:
     if not image_url or not isinstance(image_url, str):
         return None
@@ -859,6 +875,7 @@ def embed_pending(store: Path, atlas_out: Path, *, checkpoint: Path, work_root: 
     from .classify import preprocess
     from .form_clusters import Encoder
 
+    laps = _Laps()
     db = open_inventory(store)
     try:
         # A mark without a date is from before failed reads and missing images were told apart.
@@ -872,10 +889,12 @@ def embed_pending(store: Path, atlas_out: Path, *, checkpoint: Path, work_root: 
             left = db.execute("SELECT count(*) FROM crops WHERE status='active' AND dirty_vec=1").fetchone()[0]
             return {"embedded": 0, "missing_media": missing, "unread": unread, "remaining": left}
         rows, placed = _pending(db, max_embed, atlas_out / "media", begun)
+        laps.lap("find the images")
         if not rows:
             return {"embedded": 0, "missing_media": missing, "unread": unread, "remaining": unread}
 
         encoder = Encoder(checkpoint)
+        laps.lap("load the model")
         dim = int(_get_meta(db, "dim", "0") or 0)
 
         embedded = 0
@@ -884,6 +903,7 @@ def embed_pending(store: Path, atlas_out: Path, *, checkpoint: Path, work_root: 
                 break
             chunk = rows[start:start + CHUNK]
             images, absent, found = _load_images(chunk, packs, atlas_out / "media", base_url, deadline, placed)
+            laps.lap("read the images")
 
             ok_cids: list[int] = []
             ok_arrays: list[np.ndarray] = []
@@ -894,13 +914,16 @@ def embed_pending(store: Path, atlas_out: Path, *, checkpoint: Path, work_root: 
                     ok_cids.append(cid)
                 except (OSError, ValueError):
                     absent.add(cid)
+            laps.lap("decode")
 
             db.executemany("UPDATE crops SET image_key=? WHERE crop_id=?", [(key, cid) for cid, key in found.items()])
+            laps.lap("write")
             if ok_cids:
                 vecs_parts = []
                 for b in range(0, len(ok_arrays), batch_size):
                     vecs_parts.append(encoder(np.stack(ok_arrays[b:b + batch_size])).astype(np.float16))
                 batch_vecs = np.concatenate(vecs_parts, axis=0)
+                laps.lap("embed")
                 if dim == 0:
                     dim = int(batch_vecs.shape[1])
                     _set_meta(db, "dim", str(dim))
@@ -921,9 +944,10 @@ def embed_pending(store: Path, atlas_out: Path, *, checkpoint: Path, work_root: 
             missing += len(absent)
             unread += len(waits)
             db.commit()
+            laps.lap("write")
 
         remaining = db.execute("SELECT count(*) FROM crops WHERE status='active' AND dirty_vec=1").fetchone()[0]
-        _log(f"embed_pending: embedded={embedded}, missing_media={missing}, unread={unread}, remaining={remaining}")
+        _log(f"embed_pending: embedded={embedded}, missing_media={missing}, unread={unread}, remaining={remaining}; {laps}")
         return {"embedded": embedded, "missing_media": missing, "unread": unread, "remaining": remaining}
     finally:
         db.close()
@@ -1103,6 +1127,7 @@ def update_neighbours(store: Path, *, k: int = NEIGHBOURS, block: int = 1024, ga
     next run goes on with the crops that still wait. Uses PyTorch CUDA when available (default), with a
     pure-NumPy CPU path for CI and small galleries.
     """
+    laps = _Laps()
     torch = None
     if device != "cpu":
         try:
@@ -1160,6 +1185,8 @@ def update_neighbours(store: Path, *, k: int = NEIGHBOURS, block: int = 1024, ga
         queries = np.flatnonzero(waiting)
         done = saved = reverse_updated = 0
 
+        laps.lap("prepare")
+
         def save() -> None:
             nonlocal saved
             for arr in arrays:
@@ -1178,8 +1205,10 @@ def update_neighbours(store: Path, *, k: int = NEIGHBOURS, block: int = 1024, ga
             if score is None:
                 vectors = np.memmap(store / "vectors.f16", dtype=np.float16, mode="r", shape=(nrows, dim))
                 score = _Gallery(vectors, vec_rows, labels, width=width, chunk=gallery, torch=torch)
+                laps.lap("load the gallery")
             at = queries[start:start + block]
             best_sim, best_diff, hits_sim, hits_diff = score(at, floor_sim, floor_diff)
+            laps.lap("compare")
             for ids, scores, floor, (values, near), (q, g, milli) in (
                 (sim_ids, sim_scores, floor_sim, best_sim, hits_sim),
                 (diff_ids, diff_scores, floor_diff, best_diff, hits_diff),
@@ -1196,9 +1225,12 @@ def update_neighbours(store: Path, *, k: int = NEIGHBOURS, block: int = 1024, ga
                 ids[vec_rows[at]] = own_ids
                 scores[vec_rows[at]] = own_scores
             done += len(at)
+            laps.lap("merge")
             if done - saved >= save_every * block:
                 save()
+                laps.lap("write")
         save()
+        laps.lap("write")
         remaining = len(queries) - done
         if retired.size and not remaining:
             db.execute("UPDATE crops SET dirty_nb=0 WHERE status='retired' AND dirty_nb=1")
@@ -1206,7 +1238,7 @@ def update_neighbours(store: Path, *, k: int = NEIGHBOURS, block: int = 1024, ga
         if not len(queries):
             return {"updated": 0, "reverse_updated": 0, "remaining": 0, "mode": "idle"}
         mode = "full" if is_full else "incremental"
-        _log(f"update_neighbours: mode={mode}, updated={done}, remaining={remaining}, reverse={reverse_updated}, gallery={n_active}")
+        _log(f"update_neighbours: mode={mode}, updated={done}, remaining={remaining}, reverse={reverse_updated}, gallery={n_active}; {laps}")
         return {"updated": done, "reverse_updated": reverse_updated, "remaining": remaining, "mode": mode,
                 "gallery": n_active}
     finally:
@@ -1433,6 +1465,7 @@ def tick(store: Path, atlas_out: Path, *, checkpoint: Path, legacy_dirs: list[Pa
     With `max_minutes`, embedding stops half way and the neighbours at five sixths, which leaves the rest
     for publishing. Nothing is published while a crop still waits for its neighbours."""
     begun = time.time()
+    laps = _Laps()
 
     def until(share: float) -> float | None:
         return None if max_minutes is None else begun + max_minutes * 60.0 * share
@@ -1442,13 +1475,19 @@ def tick(store: Path, atlas_out: Path, *, checkpoint: Path, legacy_dirs: list[Pa
     if "skipped" in snap:
         return {"snapshot": snap}
 
+    laps.lap("snapshot")
     boot = _in_child(bootstrap_legacy, store, legacy_dirs or [], encoder=encoder) if legacy_dirs else {"reused": 0, "remaining": 0}
+    laps.lap("bootstrap")
     emb = embed_pending(store, atlas_out, checkpoint=checkpoint, work_root=work_root, max_embed=max_embed,
                         deadline=until(1 / 2))
+    laps.lap("embedding")
     nb = update_neighbours(store, k=k, deadline=until(5 / 6))
+    laps.lap("neighbours")
     if nb["remaining"]:
         pub = {"published": False, "reason": "neighbours_waiting", "waiting": nb["remaining"]}
     else:
         pub = publish(store, k=k, min_delta=min_delta, force=force_publish, force_rebase=force_rebase, dry_run=dry_run,
                       prune=prune)
+        laps.lap("publishing")
+    _log(f"tick: {laps}")
     return {"snapshot": snap, "bootstrap": boot, "embed": emb, "neighbours": nb, "publish": pub}
