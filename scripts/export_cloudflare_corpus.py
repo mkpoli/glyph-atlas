@@ -308,12 +308,10 @@ def record_corpus_runs(db, corpus, layout: Path | None = None, skipped=frozenset
 
 
 def stale_units(dataset, vertical=None) -> set[str]:
-    """The ids of the units on lines whose detect-align units were aligned in the old detection order,
-    or that hold a box another line of their page holds.
-
-    Their labels sit on the wrong boxes (`glyph_atlas.box_relabel`), so a publication leaves them out
-    until `atlas repair relabel` has given each box its character and each detection one line.
-    `vertical` gives each line's orientation where it is known.
+    """Hold every unit on a line aligned in detection order, plus the individual
+    boxes shared by different lines. A shared box alone says nothing about the
+    order of the other labels. Test that order on the remaining boxes so a tip
+    across the next column cannot create a false reversal.
     """
     from glyph_atlas.schema import Box
 
@@ -324,15 +322,28 @@ def stale_units(dataset, vertical=None) -> set[str]:
                              filter=ds.field("method") == "detect-align")
     for row in table.to_pylist():
         if row["line_id"]:
-            ids.setdefault(row["line_id"], []).append(row["id"])
+            key = row["page_id"], row["line_id"]
+            ids.setdefault(key, []).append(row["id"])
             if row["seq"] is not None and row["box"]:
                 box = Box(**row["box"])
-                lines.setdefault(row["line_id"], []).append((row["seq"], box))
-                held.append((row["page_id"], row["line_id"], box))
+                lines.setdefault(key, []).append((row["id"], row["seq"], box))
+                held.append((*key, box, row["id"]))
     known = vertical or {}
-    stale = box_relabel.shared_lines(held)
-    stale |= {line for line, placed in lines.items() if box_relabel.stale(placed, vertical=known.get(line))}
-    return {unit for line in stale for unit in ids[line]}
+    stale = box_relabel.shared_boxes(held)
+    for key, placed in lines.items():
+        direction = known.get(key[1])
+        remaining = [(seq, box) for unit, seq, box in placed if unit not in stale]
+        if box_relabel.stale(remaining, vertical=direction):
+            stale.update(ids[key])
+        elif len(remaining) != len(placed):
+            # A conflict can itself cause a reversal. Clear an old order hold
+            # only with enough independent boxes in uninterrupted reading order.
+            original = [(seq, box) for _, seq, box in placed]
+            if box_relabel.stale(original, vertical=direction) and (
+                len(remaining) < box_relabel.MIN_UNITS or box_relabel.descents(remaining, direction)[0]
+            ):
+                stale.update(ids[key])
+    return stale
 
 
 def drop_stale(db, ids) -> int:
