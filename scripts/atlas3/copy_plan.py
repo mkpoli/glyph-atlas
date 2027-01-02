@@ -85,9 +85,9 @@ def bundles_in(remote: str) -> list[tuple[str, datetime]]:
     return [(f["Path"], datetime.fromisoformat(f["ModTime"])) for f in listed]
 
 
-def verify(site: Path, plan_file: Path, stores: list[str]) -> dict[str, int]:
+def verify(site: Path, plan_file: Path, stores: list[str], read: Read) -> dict[str, int]:
     """Look for the newest bundle of each page in every store by itself, and check the pictures of those the plan
-    never read (published since, or missed) against the finished plan."""
+    never read (published since, or missed), and of the corpus records these name, against the finished plan."""
     held = {store: bundles_in(store) for store in stores}
     now = datetime.now(UTC)
     wanted = newest({name: (name, written) for found in held.values() for name, written in found}.values(), now)
@@ -96,10 +96,12 @@ def verify(site: Path, plan_file: Path, stores: list[str]) -> dict[str, int]:
     for name in missed:
         store = next(store for store in stores if any(name == other for other, _ in held[store]))
         shown.text(plain(rclone("cat", f"{store}/v3/pages/{name}")))
-    lists = {"page files the plan did not read": shown.sorted()}
-    checked = check(site / "v3/media", plan_file, lists, {})["page files the plan did not read"]
+    for pack, places in shown.records.items():
+        shown.keys.extend(record_keys(pack, places, read))
+    checked = check(site / "v3/media", plan_file, {"pictures": shown.sorted()}, {"records": set(shown.records)})
     return {**{f"page files in {store}": len(found) for store, found in held.items()}, "newest": len(wanted),
-            "not read": len(missed), "pictures left out": checked["left_out"]}
+            "not read": len(missed), "pictures left out": checked["pictures"]["left_out"],
+            "record packs left out": checked["records"]["left_out"]}
 
 
 def fetch(site: Path, remote: str, source: str) -> None:
@@ -290,7 +292,7 @@ def main(argv: list[str] | None = None, read: Read | None = None) -> int:
     make.add_argument("--drop", type=Path, action="append", default=[], help="packs the image map does not know, to leave out")
     make.add_argument("--share", type=float, default=SHARE)
     make.add_argument("--records-in-keep", action="store_true", help="the --keep lists cover the corpus records; do not read them")
-    for stage in (get, make):
+    for stage in (get, look, make):
         stage.add_argument("--remote", default=f"{os.environ.get('ATLAS_BOTH_REMOTE', 'atlasfiles')}:glyph-atlas",
                            help="both stores, in the site's order (docs/file-storage.md)")
     get.add_argument("--source", default="r2:glyph-atlas", help="the store whose packs are to be copied")
@@ -300,10 +302,11 @@ def main(argv: list[str] | None = None, read: Read | None = None) -> int:
         return 0
 
     if args.stage == "verify":
-        found = verify(args.site, args.plan, args.store or ["r2:glyph-atlas", "b2:glyph-atlas"])
+        found = verify(args.site, args.plan, args.store or ["r2:glyph-atlas", "b2:glyph-atlas"],
+                       read or (lambda pack: rclone("cat", f"{args.remote}/{pack}")))
         print(json.dumps(found, indent=1))
-        if found["pictures left out"]:
-            sys.exit("pages published since the plan show pictures it leaves out; fetch and plan again")
+        if found["pictures left out"] or found["record packs left out"]:
+            sys.exit("pages published since the plan show pictures or records it leaves out; fetch and plan again")
         return 0
 
     shown, lists = Shown(), {}

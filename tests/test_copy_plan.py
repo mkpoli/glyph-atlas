@@ -294,3 +294,19 @@ def test_verify_finds_a_page_file_the_plan_did_not_read(stores, run, tmp_path, c
     with pytest.raises(SystemExit, match="plan again"):
         copy_plan.main(["verify", str(site.root), str(tmp_path / "plan.sqlite")])
     assert '"not read": 1' in capsys.readouterr().out
+
+
+def test_verify_reads_the_records_a_new_page_file_names(stores, run, tmp_path, capsys):
+    site = Site(tmp_path / "read", {"a": ["old"], "b": ["new"]}, ["old"])
+    (site.root / "bundles.txt").write_text("7-3.json.gz\n")
+    _, becomes, _ = run(site)
+    assert becomes[pack("b")] == "left"
+    # The newer page file names a record alone, and the record shows the picture.
+    record = json.dumps({"image": f"/atlas/media/{key('new')}.webp"}).encode()
+    (tmp_path / "b2/packs").mkdir()
+    (tmp_path / "b2" / pack("later records")).write_bytes(record)
+    site.bundle("7-4", [], [[pack("later records"), 0, len(record)]])
+    (site.root / "v3/pages/7-4.json.gz").rename(tmp_path / "b2/v3/pages/7-4.json.gz")
+    with pytest.raises(SystemExit, match="plan again"):
+        copy_plan.main(["verify", str(site.root), str(tmp_path / "plan.sqlite")])
+    assert '"pictures left out": 1' in capsys.readouterr().out
