@@ -6,10 +6,20 @@
 // anonymous page from the browser cache.
 
 export const HTML_EDGE_TTL_SECONDS = 21600
+export const DYNAMIC_HTML_EDGE_TTL_SECONDS = 300
 
 // Explicit allowlist of localized paths (after stripping `/<locale>`) whose SSR HTML depends only
 // on the URL, theme, typeface, build version, and published catalogue state.
 const PUBLIC_HTML_PATH = /^\/(books(\/[^/]+)?|pages\/[^/]+|crop\/[^/]+|character\/[^/]+|grapheme\/[^/]+|form\/[^/]+|forms(\/[^/]+)?|structure\/[^/]+|chronology\/[^/]+|sequence\/[^/]+|blog(\/[^/]+)?|roadmap|datasets|privacy|design|timeline|ranking|changelog)$/
+
+// Routes whose data updates independently of `pubVersion` (R2 changelog, dynamic D1 roadmap,
+// live contributor rankings, project timeline) use a shorter edge TTL so changes appear within minutes.
+const DYNAMIC_HTML_PATH = /^\/(changelog|roadmap|ranking|timeline)$/
+
+/** Edge cache TTL in seconds for an allowed stripped path. */
+export function htmlEdgeTtlSeconds(strippedPath) {
+  return DYNAMIC_HTML_PATH.test(strippedPath) ? DYNAMIC_HTML_EDGE_TTL_SECONDS : HTML_EDGE_TTL_SECONDS
+}
 
 /** Whether an incoming request is eligible for the anonymous SSR HTML edge cache. */
 export function isCacheableHtmlRequest(request, strippedPath) {
