@@ -1,7 +1,7 @@
 <script>
   // The style a crop is written in, as one button per style. The one it has itself is filled, the one it
-  // takes from its page or document is dashed, and pressing one is held until the dialog saves. Pressing
-  // the crop's own takes it back. `item` is the crop as the server reports it; a server that reports no
+  // takes from its page or document is dashed, and pressing one is held, marked unsaved, until the dialog
+  // saves. Pressing the crop's own takes it back. `item` is the crop as the server reports it; a server that reports no
   // style gets nothing here.
   import StyleOptions from './StyleOptions.svelte'
   import { inheritedStyle, ownStyle, pressStyle, stylesOffered } from '../lib/cropStyle.js'

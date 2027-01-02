@@ -10,10 +10,12 @@ crops and its corpus glyphs, live or retired. Each is written as a `units` row w
 the live ones in D1 under that revision and reads the deletion back: a crop reviewed on the site
 since stays, is listed as refused, and needs a fresh catalogue. For each crop D1 no longer holds it
 leaves the entry its id and cut alone and takes the images only that entry named out of the image
-key map. Reviews and claims stay with the crop's number. Both files are only read here; a document the
+key map. Reviews and claims stay with the crop's number. Each page of the document is written with
+`page_only` false, which takes down a page published for its picture without a crop. Both files are only read here; a document the
 layout never had gives no row.
 """
 import argparse
+import json
 import sqlite3
 import sys
 from pathlib import Path
@@ -41,6 +43,12 @@ def rows(documents, mirror, atlas):
     return out
 
 
+def pages(documents, mirror):
+    """The `pages` rows that end each document's pages shown without a crop."""
+    return [(key, document, json.dumps({"page_only": False})) for document in sorted(documents) for key, in mirror.execute(
+        "SELECT p.key FROM pages p JOIN books b ON b.id=p.book WHERE b.key=? ORDER BY p.id", (document,)).fetchall()]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("output", type=Path)
@@ -53,6 +61,8 @@ def main():
     db = sqlite3.connect(args.output)
     db.execute(f"CREATE TABLE units({','.join(COLUMNS)})")
     db.executemany(f"INSERT INTO units VALUES({','.join('?' * len(COLUMNS))})", found)
+    db.execute("CREATE TABLE pages(id, document, data)")
+    db.executemany("INSERT INTO pages VALUES(?,?,?)", pages(withdrawn.documents(), mirror))
     db.commit()
     books = len({r[9] for r in found})
     print(f"{len(found)} crops of {books} of {len(withdrawn.documents())} withdrawn documents -> {args.output}", flush=True)

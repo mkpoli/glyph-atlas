@@ -35,6 +35,7 @@ import sys
 import unicodedata
 from pathlib import Path
 
+import static_runs
 from build import OUT, PAGE
 from publish import SUSPECT, graphemes_of, logical_sql
 
@@ -219,7 +220,7 @@ def ngrams(moved, mirror, atlas, runs):
         return text_of.get(cid)
     out = []
     for first in firsts:
-        for r in runs.execute("SELECT r.*, t.text FROM runs r LEFT JOIN run_text t ON t.first=r.first AND t.size=r.size WHERE r.first=?", (first,)):
+        for r in runs.execute("SELECT * FROM labelled_runs WHERE first=?", (first,)):
             members = [m for m in (r["first"], r["second"], r["third"]) if m is not None]
             heads, written = graphemes_of(r["graphemes"]), graphemes_of(r["text"]) if r["text"] else None
             if any(len(parts) != len(members) for parts in (heads, written) if parts):
@@ -393,6 +394,13 @@ def main():
     mirror, atlas, runs = (sqlite3.connect(f"file:{OUT / name}?mode=ro", uri=True)
                            for name in ("mirror.sqlite", "atlas.sqlite", "atlas-runs.sqlite"))
     atlas.row_factory = runs.row_factory = sqlite3.Row
+    overlay = static_runs.current(OUT)
+    if overlay and overlay.exists():
+        static_runs.attach(runs, overlay)
+        runs.execute("CREATE TEMP VIEW runs AS SELECT * FROM effective_runs")
+        runs.execute("CREATE TEMP VIEW labelled_runs AS SELECT * FROM effective_forms")
+    else:
+        runs.execute("CREATE TEMP VIEW labelled_runs AS SELECT r.*, t.text FROM main.runs r LEFT JOIN run_text t USING(first,size)")
     if args.refold:
         rows, corpus, left = [], [], {}
         moved, was = refolded(atlas, runs)

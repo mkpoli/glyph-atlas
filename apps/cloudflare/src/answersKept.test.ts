@@ -58,3 +58,16 @@ it('a read the pointer moves away from answers and is not kept', async () => {
   expect(await late).toEqual({ key: at(OLD) });
   expect([...held.keys()]).toEqual([at(NEW)]);
 });
+
+it('a read the pointer leaves and comes back to is kept alone', async () => {
+  let end!: () => void;
+  const pub = { now: OLD }, { env } = bucket(pub, { [at(OLD)]: new Promise<void>(resolve => { end = resolve; }) }), held = new Map<string, any>();
+  await point(env, pub, OLD);
+  const slow = answer(env, OLD, 'x.json.gz', held);
+  await point(env, pub, NEW);
+  await answer(env, NEW, 'x.json.gz', held);
+  await point(env, pub, OLD);
+  end();
+  await slow;
+  expect([...held.keys()]).toEqual([at(OLD)]);
+});

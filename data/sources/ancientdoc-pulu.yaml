@@ -1,7 +1,7 @@
 id: ancientdoc-pulu
 corpus: ancientdoc-pulu
 prefix: ad-pl
-name: AncientDoc古籍語料・譜錄類（ByteDance/AncientDoc，哈佛燕京圖書館藏善本）
+name: AncientDoc古籍語料・譜錄類（ByteDance/AncientDoc）
 publisher: ByteDance / AncientDoc (Hugging Face Datasets)
 holder: Harvard-Yenching Library / ByteDance AncientDoc
 kind: transcription-corpus
@@ -19,7 +19,9 @@ genre:
 works:
   文房十二友:
     short_id: wenfangshieryou
-    title: 文房十二友（AncientDoc 哈佛藏刻本）
+    title: 文房十二友（AncientDoc 資料集）
+    holder: ByteDance AncientDoc
+    attribution: ByteDance/AncientDoc (CC0 1.0)
     work: 文房十二友
   文房圖贊:
     short_id: wenfangtuzan
@@ -51,13 +53,16 @@ works:
     work: 硯譜
   花史左编:
     short_id: huashizuobian
-    title: 花史左編（AncientDoc 哈佛藏刻本）
+    title: 花史左編（AncientDoc 資料集）
+    holder: ByteDance AncientDoc
+    attribution: ByteDance/AncientDoc (CC0 1.0)
     work: 花史左編
   香乘:
     short_id: xiangcheng
     title: 香乘（AncientDoc 哈佛藏刻本）
     work: 香乘
 notes:
+  - "Works that name ByteDance AncientDoc as holder show no Harvard-Yenching seal and no edition evidence that ties them to a Harvard record (checked 2026-12-28)."
   - "Category 谱录类 (151 pages across 10 books) from ByteDance/AncientDoc (CC0-1.0)."
   - "Character boxes detected on GPU (models/detector/artifacts/detector.onnx @ 1.5x) and aligned to label.csv OCR text using models/classifier/artifacts/classifier.onnx with align-v1 equivalence."
   - "All detected boxes are kept under the keep-all-cuts policy; unmatched or low-confidence boxes remain unlabelled."

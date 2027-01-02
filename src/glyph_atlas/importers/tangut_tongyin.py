@@ -16,7 +16,9 @@ crops (`glyph_atlas.ngrams`). Only the places graded `ok` become
 units: one that matched its glyph poorly, whose box is far from the folio's usual size, that holds
 little ink, or that stands in a half-folio where most places failed to match may sit on the wrong
 ink, and a wrong box under a character's name is worse than a missing one. Those places stay in the
-table with their scores.
+table with their scores. If several positions favour a neighbouring row or column, eligible units
+keep their boxes with the proposed reading in review metadata. Their line retains the transcription
+in metadata too, outside the searchable text fields.
 
 The volume is not online. The page images are read from a directory of scans and must be the files
 `pages.tsv` pins by checksum; they are registered in the image cache under `file:` keys, as the
@@ -29,13 +31,16 @@ import csv
 import hashlib
 import json
 import os
+from collections import defaultdict
 from datetime import date
 from pathlib import Path
 from typing import Any
 
 import yaml
+from PIL import Image
 
 from .. import images, registry, tables
+from ..neighbour_check import TANGUT, ShapeReader, column_shift
 from ..schema import (
     Box,
     Classification,
@@ -130,6 +135,10 @@ def collect(
         "lines": len(lines),
         "units": len(units),
         "characters": characters,
+        "neighbours": {
+            "font": TANGUT.name if TANGUT.is_file() else None,
+            "held": sum("neighbour_conflict" in unit.meta for unit in units),
+        },
         "left_out": dict(sorted(left_out.items())),
     }
     manifest = {
@@ -153,6 +162,11 @@ def _exemplar(config: dict[str, Any], volume: dict[str, Any], item: dict[str, An
 
     document = _document(config, volume, item)
     pages: list[Page] = []
+    reader = ShapeReader([TANGUT])
+    by_page = defaultdict(list)
+    for place in character_rows:
+        by_page[int(place["page"])].append(place)
+    holds = {}
     for row in page_rows:
         file = scans / row["file"]
         if not file.is_file():
@@ -162,6 +176,8 @@ def _exemplar(config: dict[str, Any], volume: dict[str, Any], item: dict[str, An
         held = images.register(file, f"file:{file.resolve().as_posix()}", root=cache)
         if (held.width, held.height) != (int(row["width"]), int(row["height"])):
             raise TongyinSourceError(f"{file}: {held.width} x {held.height}, pinned {row['width']} x {row['height']}")
+        with Image.open(file) as scan:
+            holds.update(_check_page(reader, scan, by_page[int(row["page"])]))
         pages.append(Page(
             id=_page_id(volume, row["page"]),
             document_id=document.id,
@@ -186,10 +202,11 @@ def _exemplar(config: dict[str, Any], volume: dict[str, Any], item: dict[str, An
         box=_box(row),
         vertical=True,
         role=LineRole.MAIN,
-        text_raw=row["text"],
-        text=row["text"],
+        text_raw="" if place_id(row) in holds else row["text"],
+        text="" if place_id(row) in holds else row["text"],
         match_method="rule-lines",
         meta={"folio": int(row["folio"]), "side": row["side"], "column": int(row["column"]),
+              **({"candidate_text": row["text"]} if place_id(row) in holds else {}),
               "text_scope": "head characters; the notes beside them are not transcribed"},
     ) for seq, row in enumerate(row for row in column_rows if (row["folio"], row["side"]) in found)]
     line_ids = {line.id for line in lines}
@@ -204,6 +221,10 @@ def _exemplar(config: dict[str, Any], volume: dict[str, Any], item: dict[str, An
         line_id = f"{document.id}:{place_id({**row, 'position': ''})}"
         if line_id not in line_ids:
             raise TongyinSourceError(f"{place_id(row)}: its column is not in columns.tsv")
+        witness = holds.get(place_id({**row, "position": ""}))
+        meta = {"tongyin": place_id(row)}
+        if witness:
+            meta.update(candidate_char=row["char"], unlabelled_reason="neighbour_conflict", neighbour_conflict=witness)
         units.append(Unit(
             id=f"{document.id}:{place_id(row)}",
             document_id=document.id,
@@ -211,17 +232,41 @@ def _exemplar(config: dict[str, Any], volume: dict[str, Any], item: dict[str, An
             line_id=line_id,
             seq=None,
             box=_box(row),
-            text_source=row["char"],
-            unicode=row["codepoint"],
-            classification=Classification.IDENTIFIED,
+            text_source=None if witness else row["char"],
+            unicode=None if witness else row["codepoint"],
+            classification=Classification.UNIDENTIFIED if witness else Classification.IDENTIFIED,
             script=Script.TANGUT,
             method="detect-align",
             confidence=Confidence(text=float(row["score"]), model=MODEL),
             review=ReviewState.MACHINE,
             upstream={TABLE_ID: f"{item['places']} {place_id(row)}"},
-            meta={"tongyin": place_id(row)},
+            meta=meta,
         ))
     return document, pages, lines, units, len(character_rows), left_out
+
+
+def _check_page(reader: ShapeReader, image: Image.Image, rows: list[dict[str, str]]) -> dict:
+    """Use the whole grid to assess displacement, with support from an eligible head.
+
+    Requiring every vote to come from an accepted box would conceal precisely
+    those shifts where the assigned label scored poorly throughout the column.
+    """
+    labels = {(r["folio"], r["side"], int(r["column"]), int(r["position"])): r["char"] for r in rows}
+    evidence = defaultdict(list)
+    support = defaultdict(set)
+    for row in rows:
+        f, s, c, j = row["folio"], row["side"], int(row["column"]), int(row["position"])
+        near = {name: labels.get((f, s, c + dc, j + dj)) for name, dc, dj in
+                (("up", 0, -1), ("down", 0, 1), ("prev", -1, 0), ("next", 1, 0))}
+        box = _box(row)
+        crop = image.crop((box.x, box.y, box.x + box.w, box.y + box.h))
+        scores = reader.scores(crop, [row["char"], *near.values()])
+        key = place_id({**row, "position": ""})
+        evidence[key].append((row["char"], near, scores))
+        if row["quality"] == "ok" and row["char"] in scores:
+            support[key].update(d for d, c in near.items() if c in scores and scores[c] > scores[row["char"]])
+    return {key: hit for key, group in evidence.items()
+            if (hit := column_shift(group)) and hit["direction"] in support[key]}
 
 
 def _page_id(volume: dict[str, Any], printed_page: str) -> str:

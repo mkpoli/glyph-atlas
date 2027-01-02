@@ -1,6 +1,6 @@
 import { yaoSpelling } from '../../../cloudflare/src/idsOperators.ts'
 import { drawnForm } from './drawnForms.js'
-import { arity, descriptionEnd, isDescription, isPart, isTianComponent, units } from './ids.js'
+import { arity, descriptionEnd, isDescription, isPart, isSingle, isTianComponent, units } from './ids.js'
 import { graphemeText } from './reviewRounds.js'
 
 /** A transcription bucket cannot identify the character written in its image. */
@@ -136,6 +136,27 @@ export const claimedGrapheme = item => FILING.has(item?.grapheme_claim?.status) 
 export const graphemeState = item => FILING.has(item?.grapheme_claim?.status) ? item.grapheme_claim.values.find(v => v.state)?.state ?? null : null
 /** Whether a holding claim marks the crop's grapheme itself as unknown. */
 export const isGraphemeUnknown = item => graphemeState(item) === UNRESOLVED
+/**
+ * Determine which grapheme chip (or the unknown `？` chip) should be highlighted as current in the
+ * crop grapheme picker. While disputed, highlights the signed-in reviewer's own standing choice so
+ * they can see their active selection and toggle it; if they have not claimed one, highlights none.
+ */
+export function graphemeSelection(claim, ownCodePoint = null, me = null) {
+  const values = claim?.values ?? []
+  const disputed = claim?.status === 'disputed'
+  const actorIds = typeof me === 'string' ? [me] : me ? [...me].filter(Boolean) : []
+  const byMe = by => Boolean(actorIds.length && by?.some(id => actorIds.includes(id)))
+  const mineUnknown = Boolean(values.some(v => v.state === UNRESOLVED && byMe(v.by)))
+  const myGrapheme = values.find(v => v.grapheme && byMe(v.by))?.grapheme ?? null
+  if (disputed) {
+    if (mineUnknown) return { current: null, unknownCurrent: true }
+    if (myGrapheme) return { current: myGrapheme, unknownCurrent: false }
+    return { current: null, unknownCurrent: false }
+  }
+  const unknownCurrent = values.length === 1 && values[0].state === UNRESOLVED
+  const current = unknownCurrent ? null : values.length ? values[0].grapheme ?? ownCodePoint ?? null : ownCodePoint ?? null
+  return { current, unknownCurrent }
+}
 /** `crop` with its grapheme slot `claim`, filed under the grapheme the claim holds, or `own`, its
  *  character's, once none does. */
 export function withGraphemeClaim(crop, claim, own = null) {
@@ -153,8 +174,6 @@ export function readAs(item) {
 
 export { cropPixels } from './cropPixels.js'
 
-const isSingleChar = text => [...graphemes.segment(String(text ?? ''))].length === 1
-
 /**
  * Single-character wrong-character candidates to offer inside the top grapheme picker,
  * deduplicated and excluding the crop's own label and any characters already shown as grapheme chips.
@@ -166,7 +185,7 @@ export function graphemeSuggestions({ result = null, contextResult = null, label
   const tangut = script === 'tangut' || ((!script || script === 'unknown') && Boolean(label) && scriptInfo(label).key === 'tangut')
   for (const cand of [...(result?.candidates ?? []), ...(contextResult?.candidates ?? [])]) {
     const text = cand?.text
-    if (!text || !isSingleChar(text) || skip.has(text) || seen.has(text)) continue
+    if (!text || !isSingle(text) || skip.has(text) || seen.has(text)) continue
     if (tangut && scriptInfo(text, cand.script ?? '').key !== 'tangut') continue
     seen.add(text)
     out.push({ text, script: cand.script ?? '' })
@@ -222,7 +241,7 @@ export function dedupeGraphemeItems(items) {
  */
 export function defaultFormForGraphemeClaim(chosenChar, claim, currentChar = '') {
   if (!claim) return null
-  const picked = (chosenChar && isSingleChar(chosenChar) ? chosenChar : null) ?? claim.char ?? null
+  const picked = (chosenChar && isSingle(chosenChar) ? chosenChar : null) ?? claim.char ?? null
   if (!picked || picked === currentChar) return null
   return picked
 }

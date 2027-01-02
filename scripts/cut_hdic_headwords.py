@@ -15,6 +15,10 @@ pages placed by `glyph_atlas.hdic.place` on the frame's two page grids, one page
 `OUTPUT` becomes a dataset of the frames with a kept headword: one document per NDL volume, one
 line per entry holding its kept headword characters, one unit per character. `--volumes` (NDL pids)
 and `--frames` bound a run; `--report` writes each page's counts.
+
+Before assigning labels, compare each placement with nearby table heads using the classifier's
+visual features. A strong rival puts the whole printed column in review. Every affected unit keeps
+its cut, with proposed text and witness in metadata. The report counts crops without usable comparisons.
 """
 from __future__ import annotations
 
@@ -32,6 +36,7 @@ from glyph_atlas import align, hdic, images, tables
 from glyph_atlas.classify import Classifier
 from glyph_atlas.detect import Detector
 from glyph_atlas.importers.honkoku_data import canvas_page, canvases, clone_revision, fetch_manifest
+from glyph_atlas.neighbour_check import HanReader
 from glyph_atlas.registry import SOURCES
 from glyph_atlas.review.suggestions import Recognizer, classifier_path, decode, preprocess
 from glyph_atlas.schema import Box, Classification, Document, Line, Page, ReviewState, Script, Unit
@@ -72,6 +77,17 @@ def union(boxes: list[Box]) -> Box:
     return Box(x=x0, y=y0, w=x1 - x0, h=y1 - y0)
 
 
+def column(entry: hdic.Entry):
+    return entry.volume, entry.page, entry.line
+
+
+def transcription(entries):
+    """Read across tiers by printed address, independent of the input file order."""
+    for entry in sorted(entries, key=lambda e: (*column(e), e.segment, e.order, e.location)):
+        for slot, glyph in enumerate(entry.glyphs):
+            yield f"{entry.entry_id}:{slot}", column(entry), glyph.text
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("dictionary", choices=sorted(hdic.DICTIONARIES))
@@ -80,6 +96,7 @@ def main() -> int:
     parser.add_argument("--volumes", help="comma-separated NDL pids of the volumes to cut")
     parser.add_argument("--frames", help="comma-separated NDL frame numbers within the volumes")
     parser.add_argument("--report", type=Path)
+    parser.add_argument("--reference-dir", type=Path, help="fallback shape references named SHA256(UTF-8 text).png")
     args = parser.parse_args()
 
     dictionary = hdic.DICTIONARIES[args.dictionary]
@@ -117,6 +134,10 @@ def main() -> int:
     run = align.load_run(RUN)
     detector = Detector(run.detector, score=run.score, nms=run.nms, providers=["CUDAExecutionProvider"])
     classifier = Classifier(classifier_path(), providers=["CUDAExecutionProvider"])
+    guard = HanReader(
+        transcription(entries),
+        classifier.features, sparse=False, references=args.reference_dir,
+    )
     known = set(classifier.classes)
     # NDLkotenOCR reads characters the classifier has no class for.
     reader = Recognizer()
@@ -198,28 +219,39 @@ def main() -> int:
             kept_here += [p for p in result.pairs if p.kept]
         if kept_here or here:
             pages.append(page)
+        holds = guard.check(image, (
+            (f"{p.entry.entry_id}:{p.slot}", column(p.entry), p.box) for p in kept_here if p.glyph.readable
+        ))
+        if holds:
+            report[page.id]["held_columns"] = len(holds)
         by_entry: dict[str, list[hdic.Pair]] = defaultdict(list)
         for pair in kept_here:
             by_entry[pair.entry.entry_id].append(pair)
         for seq, (entry_id, kept) in enumerate(sorted(by_entry.items(), key=lambda kv: kv[1][0].entry.location)):
             entry = kept[0].entry
             line_id = f"{dictionary.name}:{entry_id}"
+            witness = holds.get(column(entry))
             written = "".join(g.text for g in entry.glyphs)
             lines.append(Line(
                 id=line_id, page_id=page.id, seq=seq, vertical=True, box=union([p.box for p in kept]),
-                text_raw=written, text=written, match_method="hdic-cells",
-                meta={"source": corpus, "entry_id": entry_id, "volume": entry.volume, **entry.meta}))
+                text_raw="" if witness else written, text="" if witness else written, match_method="hdic-cells",
+                meta=({"source": corpus, "candidate_entry_id": entry_id, "candidate_text": written} if witness else
+                      {"source": corpus, "entry_id": entry_id, "volume": entry.volume, **entry.meta})))
             for pair in kept:
                 if not pair.glyph.readable:
                     continue  # HDIC does not name this character
                 code = hdic.encoded(pair.glyph)
                 meta = {"segmentation": described, "classifier_top5": pair.top5, "classifier_agrees": pair.classifier,
                         "ndl_reading": pair.second, "read": pair.verdict}
-                if pair.glyph.standard:
+                if witness:
+                    code = None
+                    meta.update(candidate_char=pair.glyph.text, unlabelled_reason="neighbour_conflict",
+                                neighbour_conflict=witness)
+                elif pair.glyph.standard:
                     meta["standard_form"] = pair.glyph.standard
                 units.append(Unit(
                     id=f"{dictionary.name}:{entry_id}:{pair.slot}", document_id=page.document_id, page_id=page.id,
-                    line_id=line_id, seq=pair.slot, box=pair.box, text_source=pair.glyph.text,
+                    line_id=line_id, seq=pair.slot, box=pair.box, text_source=None if witness else pair.glyph.text,
                     unicode=code, classification=Classification.IDENTIFIED if code else Classification.UNIDENTIFIED,
                     script=Script.HAN, method="detect-align", review=ReviewState.MACHINE,
                     upstream={"source": corpus, "entry_id": entry_id,
@@ -235,10 +267,10 @@ def main() -> int:
     tables.write(args.output / "lines.parquet", lines, Line)
     tables.write(args.output / "units.parquet", units, Unit, command=command)
     if args.report:
-        args.report.write_text(json.dumps({"unmapped": dict(unmapped), "conflicting": dict(conflicting), "pages": report},
+        args.report.write_text(json.dumps({"neighbours": guard.report(), "unmapped": dict(unmapped), "conflicting": dict(conflicting), "pages": report},
                                           ensure_ascii=False, indent=1))
     verdicts = [u.meta.get("read") for u in units if not u.id.endswith(":seal")]
-    print(json.dumps({"frames": len(by_frame), "pages": len(pages), "entries": len(lines), "units": len(units),
+    print(json.dumps({"neighbours": guard.report(), "frames": len(by_frame), "pages": len(pages), "entries": len(lines), "units": len(units),
                       "seals": len(units) - len(verdicts), "read": verdicts.count(True), "unread": verdicts.count(None),
                       "unmapped_entries": sum(unmapped.values()), "conflicting_entries": sum(conflicting.values())},
                      ensure_ascii=False))

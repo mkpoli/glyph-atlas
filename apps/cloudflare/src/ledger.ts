@@ -9,6 +9,7 @@ import { publicId } from './atlas3';
 import { catalogueStamps, headsKey } from './atlas3Stamps';
 import { idsCharacter } from './category';
 import { single } from './input';
+import { units } from './idsOperators';
 import { FORM_LONGEST, FORM_TEXT_LONGEST, drawnForm, isSequence } from './representation';
 
 type Json = Record<string, any>;
@@ -359,9 +360,9 @@ const keyOf = (text: string) => [...text].map(c => 'U+' + c.codePointAt(0)!.toSt
 export const graphemeKey = (key: unknown): key is string => {
   if (typeof key !== 'string' || !GRAPHEME_KEY.test(key)) return false;
   const points = key.split(' ');
-  if (points.length > FORM_LONGEST || !points.every(scalar)) return false;
+  if (!points.every(scalar)) return false;
   const text = keyText(key);
-  return keyOf(text) === key && (points.length <= 4 || idsCharacter(text));
+  return units(text).length <= FORM_LONGEST && keyOf(text) === key && (points.length <= 4 || idsCharacter(text));
 };
 /** Whether `text` may be added as a new grapheme: one grapheme cluster or a well-formed IDS,
  *  with no control, format, surrogate, or whitespace characters and no leading combining mark. */

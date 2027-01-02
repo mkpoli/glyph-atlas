@@ -17,6 +17,7 @@
   import FieldProvenance from './FieldProvenance.svelte'
   import { formSaved, setForm } from '../lib/cropForms.js'
   import { characterNamed, namingReview } from '../lib/formChoice.js'
+  import ScriptText from './ScriptText.svelte'
   import ZiLink from './ZiLink.svelte'
   import RareLink from './RareLink.svelte'
   import { isDescription } from '../lib/ids.js'
@@ -29,11 +30,12 @@
   import FavouriteButton from './FavouriteButton.svelte'
   import FeedbackButton from './FeedbackButton.svelte'
   import { onMount, untrack, tick } from 'svelte'
+  import { outgrewCut, pendingCropWindow } from '../lib/cropPaint.js'
   import { cropPixels, mergeCrops, reopenCrop, request, suggestionsBoth, undoMerge } from '../lib/client.js'
   import { MERGE_MAX_CROPS, buildMergePayload, evaluateMergeSelection } from '../lib/cropMerge.js'
   import { forgetCrop, readCrop } from '../lib/cropCache.js'
   import { keepCurrentRecord } from '../lib/inspectQueue.js'
-  import { decision, isSingle, offersSuggestions, greetSuggestions, toggleIssue } from '../lib/issues.js'
+  import { decision, isSingle, offersSuggestions, flaggedChoices, flaggedIssues, flaggedText, greetSuggestions, toggleIssue } from '../lib/issues.js'
   import { t } from '../lib/i18n.svelte.js'
   import { cropAddress, useInspector } from '../lib/inspector.svelte.js'
   import CropContext from './CropContext.svelte'
@@ -75,7 +77,9 @@
   const targetNext = $derived(advanceNext === undefined ? next : advanceNext)
   const advancing = $derived(!onskip && session.state.advance && Boolean(targetNext))
   let dialog, data = $state(first), error = $state(''), busy = $state(false)
-  let issues = $state([]), noneSelected = $state(false), correction = $state(null)
+  // A crop flagged by a person opens with its problems chosen, from the server's render on.
+  const held = untrack(() => flaggedChoices(first))
+  let issues = $state(held?.issues ?? []), noneSelected = $state(false), correction = $state(held?.correction ?? null)
   // The main problem chosen; a bad crop can stand beside it.
   const issue = $derived(issues[0] ?? null)
   const badCrop = $derived(issues.includes('crop'))
@@ -122,9 +126,10 @@
   // The other crops of the run the reader is reading this one in, on the page.
   let runBoxes = $state.raw([])
   let suggestions = $state(null), suggesting = $state(false), loaded = $state(false), imageFailed = $state(false)
-  // The decision this page already saved for the crop, restored when the reader steps back to it. While
-  // the choices on screen are still that decision, the save button shows it chosen and only moves on.
-  let kept = $state(null)
+  // The decision the crop holds: this page's own, restored when the reader steps back to it, or the flag a
+  // person left. While the choices on screen are still that decision, the save button shows it chosen and
+  // only moves on.
+  let kept = $state(held)
   const choicesNow = () => ({ issues, correction: issue ? correction : null, noneSelected, written: writtenDirty ? written : null })
   const stands = $derived(Boolean(kept) && JSON.stringify(choicesNow()) === JSON.stringify(kept))
   const settled = $derived(stands && box == null && form == null && !drafted && style == null)
@@ -146,7 +151,14 @@
   })() : '')
   // NDL reads lines, so a confident reading longer than one character hints at a merged crop.
   // Results stored before votes were recorded carry NDL's reading only among the candidates.
-  const lineReading = $derived([...(suggestions?.votes || []), ...(suggestions?.candidates || [])].find(vote => vote.engine === 'NDLkotenOCR'))
+  // What the readers made of the crop. They read the published image, so a box drawn well away from it
+  // since, saved or not, leaves only what is known without the pixels.
+  const outgrown = $derived(Boolean(data) && outgrewCut(data, box))
+  const cropReadings = $derived(outgrown ? (suggestions ? { ...suggestions, candidates: [], votes: [] } : null)
+    : suggestions?.candidates?.length || suggestions?.votes?.length ? suggestions : data?.suggestions?.length ? { candidates: data.suggestions } : suggestions)
+  const lineReading = $derived(outgrown ? null : [...(suggestions?.votes || []), ...(suggestions?.candidates || [])].find(vote => vote.engine === 'NDLkotenOCR'))
+  // A flag a publication set is a proposal until a person presses its card.
+  const proposed = $derived(data?.flag?.proposed ? flaggedIssues(data) : [])
   const suggestedIssue = $derived(lineReading && lineReading.score >= .65 && !isSingle(lineReading.text) ? 'merged' : null)
   let replaced = $state(false), swapped = false
   async function load(target, preloaded = null) {
@@ -182,10 +194,12 @@
       if (keepCurrentRecord(data, result, fresh)) return
       if (result.image !== data?.image) loaded = false
       data = result; fresh = true
-      kept = standing(result)
+      const own = standing(result)
+      kept = own ?? flaggedChoices(result)
       if (kept) { issues = kept.issues; correction = kept.correction; noneSelected = kept.noneSelected }
       written = kept?.written ?? charOf(result); writtenDirty = kept?.written != null
-      if (opening && !kept) reopen(opening)
+      // A round's own choices take the place of the crop's flag.
+      if (opening && !own) { issues = []; correction = null; reopen(opening) }
     } catch (e) {
       if (closed || current !== generation) return
       replaced = false
@@ -401,8 +415,11 @@
       busy = false
       return
     }
-    // A form that names no other character is claimed alone, then the crop is reviewed.
-    if (form != null && named == null) {
+    // A form that names no other character is claimed alone, then the crop is reviewed. A claim holds on the
+    // box it was made on, so a crop redrawn here is reviewed with its new box first and takes the form after.
+    const after = fixed && named == null ? form : null
+    const decisionStands = stands
+    if (form != null && named == null && after == null) {
       try {
         const formed = await setForm(data, form)
         changed?.(target, formed.crop, data)
@@ -413,7 +430,8 @@
         }
         data = { ...data, ...formed.crop }; form = null
         // A crop with no character, or read as a grapheme that has none of its own, has none to confirm.
-        if ((unassigned || apart) && !issue) { await finish(target, formed.crop, was, { decided, wanted, current }); busy = false; return }
+        // Nor is a decision already saved sent again: the form was chosen after it, or could not be saved with it.
+        if ((unassigned || apart) && !issue || decisionStands && !box) { await finish(target, formed.crop, was, { decided, wanted, current }); busy = false; return }
       } catch (e) { if (!closed && current === generation) error = e.message; busy = false; return }
     }
     const correctingCharacter = writtenDirty && Boolean(written) && (unassigned || written !== (data.written_character ?? data.label))
@@ -443,30 +461,37 @@
       await unread(data, named ?? naming, current)
       const result = await request(route, { id, ...payload })
       if (claimed != null) formSaved(was, claimed)
-      await finish(target, result, was, { decided, wanted, current })
+      await finish(target, result, was, { decided, wanted, formed: after, current })
     } catch (e) { if (!closed && current === generation) error = e.message }
     finally { busy = false }
   }
   /**
-   * What a save that decided the crop leaves: the decision is kept, the style chosen beside it is given to
-   * the crop as the decision left it, and the dialog moves on. A style that could not be saved keeps the
-   * dialog on the crop, where the style still stands chosen.
+   * What a save that decided the crop leaves: the decision is kept, the form (`formed`) and the style chosen
+   * beside it are given to the crop as the decision left it, and the dialog moves on. One that could not be
+   * saved keeps the dialog on the crop, where it still stands chosen.
    */
-  async function finish(target, result, was, { decided, wanted, current }) {
+  async function finish(target, result, was, { decided, wanted, formed = null, current }) {
     inspector.remember(target, { choices: decided })
     // A save that lands after the dialog closed or moved on still decided its crop.
     const here = () => !closed && current === generation
-    let styled = null
-    if (wanted != null) {
+    let styled = null, claimed = null
+    if (wanted != null || formed != null) {
       forgetCrop(target)
-      try { styled = await setStyle(await readCrop(target), wanted) }
-      catch (e) {
+      try {
+        let record = await readCrop(target)
+        if (formed != null) {
+          claimed = (await setForm(record, formed)).crop
+          record = { ...record, ...claimed }
+          changed?.(target, claimed, was)
+        }
+        if (wanted != null) styled = await setStyle(record, wanted)
+      } catch (e) {
         reviewed?.(target, result, was)
         if (!here()) return
         error = e.message
         const record = await readCrop(target).catch(() => null)
         if (here() && record) {
-          data = record; form = null; box = null; kept = standing(record)
+          data = record; box = null; if (claimed || formed == null) form = null; kept = standing(record) ?? flaggedChoices(record)
           issues = decided.issues; correction = decided.correction; noneSelected = decided.noneSelected
           written = decided.written ?? charOf(record); writtenDirty = decided.written != null
         }
@@ -508,7 +533,7 @@
     }
   }
   const titleSuggestions = $derived(graphemeSuggestions({
-    result: suggestions?.candidates?.length || suggestions?.votes?.length ? suggestions : data?.suggestions?.length ? { candidates: data.suggestions } : suggestions,
+    result: cropReadings,
     contextResult: contextSuggestions,
     label: data?.written_character ?? data?.label ?? '',
     script: data?.script && data.script !== 'unknown' ? data.script : (data?.category ?? ''),
@@ -525,7 +550,9 @@
     for (const entry of result.results) reviewed?.(entry.target_id, entry)
     const record = await readCrop(target)
     if (closed || data?.id !== target) return
-    data = record; issues = []; correction = null; noneSelected = false; form = null; kept = null; submission = null
+    // A problem the line left open stands chosen again.
+    data = record; kept = flaggedChoices(record); issues = kept?.issues ?? []; correction = kept?.correction ?? null
+    noneSelected = false; form = null; submission = null
     written = charOf(record); writtenDirty = false
   }
   /** Leave the editing, keeping the box, with the focus on what follows it. */
@@ -683,7 +710,7 @@
       </div>
       <div class="inspector-right">
         <div class="inspector-production">{#if productionLabel(data)}<ProductionBadge item={data} />{/if}</div>
-        <div class="inspector-title">{#if naming || !isUnassigned(data)}<CropTitle char={naming ?? data.written_character ?? data.label} script={data.script} />{#if !isGraphemeUnknown(data) || naming}<ZiLink character={naming ?? readAs(data)?.char ?? data.written_character ?? data.label} /><RareLink character={typeof form === 'string' && isDescription(form) ? form : (naming ?? data.written_character ?? data.label)} cropId={data.id} grapheme={readAs(data)?.char ?? ''} />{/if}{:else}<h2 class="unassigned-title copyable">{t('corpus.unassigned')}{#if graphemeChar(data) && !isGraphemeUnknown(data)}<span class="title-grapheme" title={t('chips.grapheme')}><ScriptText {...labelParts(graphemeChar(data))} titled={false} /></span><CopyValue value={graphemeChar(data)} /><ZiLink character={graphemeChar(data)} />{/if}</h2>{/if}{#if data.repair?.reason}<span class="repair-note" title={data.repair.reason}>{data.repair.withheld ? t('repair.withheld') : data.repair.verified ? t('repair.checked') : t('repair.machine')}</span>{:else if repairOf(data)?.label === 'no-class'}<span class="repair-note" title={t('repair.reason.noClass')}>{t('repair.noClass')}</span>{/if}{#if data.box_pending}<ReviewState tone="waiting" text={t('character.crop.pending')} />{/if}{#if naming}{:else if data.needs_segmentation}<ReviewState tone="waiting" text={t('corpus.state.needsSplitting')} />{:else if data.state === 'checked' || repairOf(data)?.kind === 'verified'}<ReviewState tone="checked" text={t('state.checked')} />{:else if data.state === 'flagged'}<ReviewState tone="flagged" text={t('state.flagged')} />{:else if data.state === 'hard'}<ReviewState tone="waiting" text={t('state.hard')} />{:else if data.state === 'stale'}<ReviewState tone="waiting" text={t('corpus.state.sourceChanged')} />{:else}<ReviewState text={t('state.unchecked')} />{/if}
+        <div class="inspector-title">{#if naming || !isUnassigned(data)}<CropTitle char={naming ?? data.written_character ?? data.label} script={data.script} />{#if !isGraphemeUnknown(data) || naming}<ZiLink character={naming ?? readAs(data)?.char ?? data.written_character ?? data.label} /><RareLink character={typeof form === 'string' && isDescription(form) ? form : (naming ?? data.written_character ?? data.label)} cropId={data.id} grapheme={readAs(data)?.char ?? ''} />{/if}{:else}<h2 class="unassigned-title copyable">{t('corpus.unassigned')}{#if graphemeChar(data) && !isGraphemeUnknown(data)}<span class="title-grapheme" title={t('chips.grapheme')}><ScriptText {...labelParts(graphemeChar(data))} titled={false} /></span><CopyValue value={graphemeChar(data)} /><ZiLink character={graphemeChar(data)} />{/if}</h2>{/if}{#if data.repair?.reason}<span class="repair-note" title={data.repair.reason}>{data.repair.withheld ? t('repair.withheld') : data.repair.verified ? t('repair.checked') : t('repair.machine')}</span>{:else if repairOf(data)?.label === 'no-class'}<span class="repair-note" title={t('repair.reason.noClass')}>{t('repair.noClass')}</span>{/if}{#if data.box_pending}<ReviewState tone="waiting" text={t('character.crop.pending')} />{/if}{#if naming}{:else if data.needs_segmentation}<ReviewState tone="waiting" text={t('corpus.state.needsSplitting')} />{:else if data.state === 'checked' || repairOf(data)?.kind === 'verified'}<ReviewState tone="checked" text={t('state.checked')} />{:else if data.state === 'flagged'}<ReviewState tone="flagged" text={flaggedText(data)} title={data.flag?.note ?? null} />{:else if data.state === 'hard'}<ReviewState tone="waiting" text={t('state.hard')} />{:else if data.state === 'stale'}<ReviewState tone="waiting" text={t('corpus.state.sourceChanged')} />{:else}<ReviewState text={t('state.unchecked')} />{/if}
           {#if data.damage_revision != null}
             <button type="button" class="damage-toggle" role="switch" aria-checked={insect}
               disabled={busy || !fresh || unavailable} onclick={toggleDamage}>
@@ -699,11 +726,11 @@
           {#key data.id + ':' + data.crop_version}<CropReading item={data} outlined={boxes => runBoxes = boxes} disabled={busy || !fresh || unavailable} working={value => busy = value} saved={fieldSaved} />{/key}
         </div>{/if}
         {#if data.origin !== 'corpus' && (issue === 'character' || badCrop)}<LineStrip id={data.id} ready={fresh && loaded} disabled={busy || !fresh} working={value => busy = value} saved={relined} />{/if}
-        {#snippet formBar()}{#if !needsSplit && (!unassigned || graphemeChar(data) || naming) && (!isGraphemeUnknown(data) || naming)}<CropForm bind:this={formBarElement} bind:drafted crop={data} {naming} bind:unformed chosen={form ?? naming} onchoose={chooseForm} disabled={busy || !fresh || unavailable} />{/if}<StyleField item={data} chosen={style} onchoose={value => style = value} disabled={busy || !fresh || unavailable} />{/snippet}
-        <CropReview forms={formBar} {issues} onissue={chooseIssue} suggested={suggestedIssue} disabled={busy || !fresh} issuesDisabled={unavailable} onskip={skip}
-          skipNote={reopens ? t('character.skip.reopens') : null} targetId={data.id} imageUrl={unavailable ? '' : data.image} bind:element={suggestionsElement} {noneSelected} result={suggestions?.candidates?.length || suggestions?.votes?.length ? suggestions : data?.suggestions?.length ? { candidates: data.suggestions } : suggestions} loading={suggesting || !suggestionsAsked && !unavailable && !imageFailed && !error} contextResult={contextSuggestions} contextLoading={contextSuggesting} label={data.written_character ?? data.label} value={issue === 'character' ? (writtenDirty ? written : null) : correction} onchoose={chooseSuggestion} />
+        {#snippet formBar()}{#if !needsSplit && (!unassigned || graphemeChar(data) || naming) && (!isGraphemeUnknown(data) || naming)}<CropForm bind:this={formBarElement} bind:drafted crop={data} {outgrown} {naming} bind:unformed chosen={form ?? naming} onchoose={chooseForm} disabled={busy || !fresh || unavailable} />{/if}<StyleField item={data} chosen={style} onchoose={value => style = value} disabled={busy || !fresh || unavailable} />{/snippet}
+        <CropReview forms={formBar} {issues} {proposed} onissue={chooseIssue} suggested={suggestedIssue} disabled={busy || !fresh} issuesDisabled={unavailable} onskip={skip}
+          skipNote={reopens ? t('character.skip.reopens') : null} targetId={data.id} imageUrl={unavailable ? '' : data.image} cropWindow={pendingCropWindow(data, box)} {outgrown} bind:element={suggestionsElement} {noneSelected} result={cropReadings} loading={suggesting || !suggestionsAsked && !unavailable && !imageFailed && !error} contextResult={contextSuggestions} contextLoading={contextSuggesting} label={data.written_character ?? data.label} value={issue === 'character' ? (writtenDirty ? written : null) : correction} onchoose={chooseSuggestion} />
         {#if badCrop && redrawable(data) && (box || !editingBox)}<div class="crop-change">{#if box}{t('character.crop.adjusted')}<button type="button" disabled={busy} onclick={() => { box = null; tick().then(() => contextView?.reset()) }}>{t('common.reset')}</button>{:else}<button type="button" class="quiet-link adjust-crop" disabled={busy || editingBox} onclick={beginCrop}>{t('character.crop.adjust')}</button>{/if}</div>{/if}
-        <SimilarCrops id={data.id} label={data.written_character ?? data.label} ready={fresh && (loaded || unavailable)} />
+        {#if !outgrown}<SimilarCrops id={data.id} label={data.written_character ?? data.label} ready={fresh && (loaded || unavailable)} />{/if}
       </div>
       <div class="credit-after"><SourceCredit item={data} /><FieldProvenance provenance={data?.field_provenance} status={data?.field_status} /><CropChanges changes={data?.changes} /></div>
     {:else if !error}<div class="inspector-page"><div class="inspector-figure shimmer"></div></div><div class="inspector-right"><div class="inspector-skeleton"></div></div>{/if}

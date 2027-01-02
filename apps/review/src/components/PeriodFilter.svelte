@@ -18,13 +18,35 @@
   const undated = $derived((counts ?? []).filter(([decade]) => decade === null).reduce((sum, [, n]) => sum + n, 0))
   const total = $derived((counts ?? []).reduce((sum, [, n]) => sum + n, 0))
   const range = start => `${start}-${start + 99}`
-  // A range the chips do not name (a decade an axis linked to, or one this gallery has nothing in).
-  const other = $derived.by(() => {
-    const found = /^(-?\d+)-(-?\d+)$/.exec(value)
-    if (!found || hundreds.some(([start]) => range(start) === value)) return null
-    return dateLabel({ start: Number(found[1]), end: Number(found[2]), precision: 'years' })
+  const selectedTokens = $derived(new Set(String(value || '').split(',').map(s => s.trim()).filter(Boolean)))
+  const knownRanges = $derived(new Set(hundreds.map(([start]) => range(start))))
+  // Any custom range the chips do not name (e.g. a decade an axis linked to).
+  const others = $derived.by(() => {
+    const out = []
+    for (const token of selectedTokens) {
+      if (token === 'undated' || knownRanges.has(token)) continue
+      const found = /^(-?\d+)-(-?\d+)$/.exec(token)
+      if (found) out.push({ token, label: dateLabel({ start: Number(found[1]), end: Number(found[2]), precision: 'years' }) })
+    }
+    return out
   })
   const label = start => dateLabel({ start, end: start + 99, precision: 'years' })
+  function togglePeriod(token) {
+    const next = new Set(selectedTokens)
+    if (next.has(token)) next.delete(token)
+    else next.add(token)
+    const available = [...hundreds.map(([s]) => range(s)), ...(undated ? ['undated'] : [])]
+    if (!next.size || (available.length > 1 && available.every(k => next.has(k)) && !others.length)) {
+      onchange('')
+      return
+    }
+    const ordered = [
+      ...hundreds.map(([s]) => range(s)).filter(r => next.has(r)),
+      ...others.map(o => o.token).filter(r => next.has(r)),
+      ...(next.has('undated') ? ['undated'] : []),
+    ]
+    onchange(ordered.join(','))
+  }
 </script>
 
 <div class="period-filter">
@@ -49,18 +71,21 @@
     {/if}
   </div>
   <nav class="periods" aria-label={t('period.label')} aria-busy={!counts}>
-    <button class:active={!value} aria-pressed={!value} onclick={() => onchange('')}>
+    <button class:active={!selectedTokens.size} aria-pressed={!selectedTokens.size} onclick={() => onchange('')}>
       <span>{t('period.all')}</span>{#if counts?.length}<small>{formatNumber(total)}</small>{/if}
     </button>
     {#if !counts}{#each [88, 96, 92] as width, i (i)}<span class="period-skeleton shimmer" style:inline-size="{width}px" aria-hidden="true"></span>{/each}{/if}
     {#each hundreds as [start, n] (start)}
-      <button class:active={value === range(start)} aria-pressed={value === range(start)} onclick={() => onchange(range(start))}>
+      {@const key = range(start)}
+      <button class:active={selectedTokens.has(key)} aria-pressed={selectedTokens.has(key)} onclick={() => togglePeriod(key)}>
         <span>{label(start)}</span><small>{formatNumber(n)}</small>
       </button>
     {/each}
-    {#if other}<button class="active" aria-pressed="true" onclick={() => onchange('')}><span>{other}</span></button>{/if}
-    {#if undated || value === 'undated'}
-      <button class:active={value === 'undated'} aria-pressed={value === 'undated'} onclick={() => onchange('undated')}>
+    {#each others as item (item.token)}
+      <button class="active" aria-pressed="true" onclick={() => togglePeriod(item.token)}><span>{item.label}</span></button>
+    {/each}
+    {#if undated || selectedTokens.has('undated')}
+      <button class:active={selectedTokens.has('undated')} aria-pressed={selectedTokens.has('undated')} onclick={() => togglePeriod('undated')}>
         <span>{t('date.noYear')}</span><small>{formatNumber(undated)}</small>
       </button>
     {/if}

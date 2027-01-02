@@ -1,7 +1,7 @@
 id: ancientdoc-yishu
 corpus: ancientdoc-yishu
 prefix: ad-ys
-name: AncientDoc古籍語料・藝術類（ByteDance/AncientDoc，哈佛燕京圖書館藏善本）
+name: AncientDoc古籍語料・藝術類（ByteDance/AncientDoc）
 publisher: ByteDance / AncientDoc (Hugging Face Datasets)
 holder: Harvard-Yenching Library / ByteDance AncientDoc
 kind: transcription-corpus
@@ -35,7 +35,9 @@ works:
     work: 墨池編
   芥子图画传:
     short_id: jiezituhuachuan
-    title: 芥子圖畫傳（AncientDoc 哈佛藏刻本）
+    title: 芥子圖畫傳（AncientDoc 資料集）
+    holder: ByteDance AncientDoc
+    attribution: ByteDance/AncientDoc (CC0 1.0)
     work: 芥子圖畫傳
   定本正续书谱:
     short_id: dingbenzhengxushupu
@@ -43,7 +45,9 @@ works:
     work: 定本正續書譜
   画鉴:
     short_id: huajian
-    title: 畫鑑（AncientDoc 哈佛藏刻本）
+    title: 畫鑑（AncientDoc 資料集）
+    holder: ByteDance AncientDoc
+    attribution: ByteDance/AncientDoc (CC0 1.0)
     work: 畫鑑
   画继:
     short_id: huaji
@@ -54,6 +58,7 @@ works:
     title: 歷代名畫記（AncientDoc 哈佛藏刻本）
     work: 歷代名畫記
 notes:
+  - "Works that name ByteDance AncientDoc as holder show no Harvard-Yenching seal and no edition evidence that ties them to a Harvard record (checked 2026-12-28)."
   - "Category 艺术类 (209 pages across 9 books) from ByteDance/AncientDoc (CC0-1.0)."
   - "Character boxes detected on GPU (models/detector/artifacts/detector.onnx @ 1.5x) and aligned to label.csv OCR text using models/classifier/artifacts/classifier.onnx with align-v1 equivalence."
   - "All detected boxes are kept under the keep-all-cuts policy; unmatched or low-confidence boxes remain unlabelled."
