@@ -13,10 +13,11 @@ const singleChar = value => {
 }
 
 /** Build the `/api/unencoded` request URL for the given filters and optional keyset cursor. */
-export function unencodedQueryUrl({ sightings = 'all', reviewed = 'all', prefix = '', after = '', limit = PAGE_LIMIT } = {}) {
+export function unencodedQueryUrl({ sightings = 'all', reviewed = 'all', evidence = 'all', prefix = '', after = '', limit = PAGE_LIMIT } = {}) {
   const q = new URLSearchParams()
   if (sightings && sightings !== 'all') q.set('sightings', sightings)
   if (reviewed && reviewed !== 'all') q.set('reviewed', reviewed)
+  if (evidence && evidence !== 'all') q.set('evidence', evidence)
   const cleanPrefix = typeof prefix === 'string' ? prefix.trim() : ''
   if (cleanPrefix) q.set('prefix', cleanPrefix)
   if (after) q.set('after', after)

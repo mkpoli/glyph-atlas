@@ -9,6 +9,8 @@ import {
   encodedUnicodeOf,
   nextPrefix,
   normalizeIdsRadicals,
+  evidenceOf,
+  unencodedBooksQuery,
   unencodedCountsQuery,
   unencodedForms,
   unencodedGraphemesQuery,
@@ -154,6 +156,22 @@ describe('/api/unencoded', () => {
 
     const topBottom = await unencodedForms(env, new URLSearchParams({ prefix: '⿱' }), undefined, { wsIndex });
     expect(topBottom.items.map(i => i.ids)).toEqual(['⿱艹𠂉']);
+  });
+
+  it('filters by kind of evidence and shows a crop of that kind', async () => {
+    const { db, env, wsIndex } = setup();
+    expect(['irg-ws2024:evidence', 'irg-ws-archive', 'rare-compendium:sightings', 'hdic-krm:1'].map(evidenceOf)).toEqual(['proposal', 'proposal', 'rare', 'book']);
+    db.exec("INSERT INTO books(id, key) VALUES (3, 'irg-ws2024:evidence'), (4, 'rare-compendium:sightings')");
+    const insert = db.prepare('INSERT INTO crops(id, kind, book, char, style, state, quiz, year, shuffle) VALUES (?, 0, ?, ?, 0, 0, 1, NULL, 1)');
+    insert.run(cropId(3, 0), 3, 2);
+    insert.run(cropId(4, 0), 4, 4);
+    const of = async (evidence: string) => (await unencodedForms(env, new URLSearchParams({ evidence }), undefined, { wsIndex })).items;
+    expect((await of('proposal')).map(i => [i.ids, i.total_count, i.sample?.id])).toEqual([['⿰⺘⿱翟又', 4, publicId(cropId(3, 0))]]);
+    expect((await of('rare')).map(i => i.ids)).toEqual(['⿰⺩叻']);
+    expect((await of('book')).map(i => i.ids)).toEqual(['⿰⺘⿱翟又', '⿰⺩叻', '⿱艹𠂉']);
+    await expect(of('web')).rejects.toMatchObject({ status: 422 });
+    const plan = db.query('EXPLAIN QUERY PLAN ' + unencodedBooksQuery()).all('[2]') as { detail: string }[];
+    expect(plan.some(step => step.detail.includes('COVERING INDEX crop_char_book'))).toBe(true);
   });
 
   it('supports keyset pagination, U+31EF (㇯) forms, and long IDS cursors (>128 UTF-16 units)', async () => {

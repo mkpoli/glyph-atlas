@@ -8,10 +8,12 @@
   import { filterByRcc, formatBatchTsv, IDC_PREFIXES, resolveRccBatch, unencodedQueryUrl } from '$lib/unencoded.js'
   import { t, locale, localize, formatNumber } from '$lib/i18n.svelte.js'
 
+  const EMPTY_STRETCHES = 6
   const pointOf = ch => 'U+' + ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')
 
   let sightings = $state('all')
   let reviewed = $state('all')
+  let evidence = $state('all')
   let rccFilter = $state('all')
   let prefix = $state('')
 
@@ -71,12 +73,17 @@
     }
 
     try {
-      const url = unencodedQueryUrl({ sightings, reviewed, prefix, after: append ? next : '' })
-      const response = await fetch(url, { headers: { accept: 'application/json' } })
-      if (!response.ok) throw new Error(String(response.status))
-      const data = await response.json()
-      if (seq !== requestSeq) return
-      const incoming = Array.isArray(data.items) ? data.items : []
+      let after = append ? next : '', data, incoming
+      // A narrow filter can leave a stretch of the list empty; the next ones are read until some match.
+      for (let tries = 0; tries < EMPTY_STRETCHES; tries++) {
+        const response = await fetch(unencodedQueryUrl({ sightings, reviewed, evidence, prefix, after }), { headers: { accept: 'application/json' } })
+        if (!response.ok) throw new Error(String(response.status))
+        data = await response.json()
+        if (seq !== requestSeq) return
+        incoming = Array.isArray(data.items) ? data.items : []
+        after = data.next
+        if (incoming.length || !after) break
+      }
       items = append ? [...items, ...incoming] : incoming
       next = data.next ?? null
       startRccLookup(incoming)
@@ -176,6 +183,16 @@
         <option value="all">{t('unencoded.reviewed.all')}</option>
         <option value="unchecked">{t('unencoded.reviewed.unchecked')}</option>
         <option value="checked">{t('unencoded.reviewed.checked')}</option>
+      </select>
+    </label>
+
+    <label class="control">
+      <span>{t('unencoded.filter.evidence')}</span>
+      <select bind:value={evidence} onchange={applyFilter}>
+        <option value="all">{t('unencoded.sightings.all')}</option>
+        <option value="proposal">{t('unencoded.evidence.proposal')}</option>
+        <option value="rare">{t('hierarchy.rulings.rare')}</option>
+        <option value="book">{t('unencoded.evidence.book')}</option>
       </select>
     </label>
 
@@ -358,7 +375,10 @@
 
   .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
   .control { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); }
-  .control select { padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font-size: 13px; }
+  .control select { appearance: none; max-width: 100%; min-height: 34px; padding: 6px 28px 6px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); font-size: 13px;
+    background: linear-gradient(45deg, transparent 50%, currentColor 50%) right 14px center / 5px 5px no-repeat, linear-gradient(-45deg, transparent 50%, currentColor 50%) right 10px center / 5px 5px no-repeat, var(--bg); cursor: pointer; }
+  .control select:hover { border-color: var(--line-strong); }
+  .control select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
   .idc-bar { display: flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }
   .idc-btn { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font-size: 15px; cursor: pointer; }

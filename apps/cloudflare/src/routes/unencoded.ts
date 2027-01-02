@@ -10,6 +10,8 @@ const SUBTRACT_START = '\u31EF';
 const SUBTRACT_END = '\u31F0';
 const UNENCODED_CHUNK = 64;
 const UNENCODED_MAX_CHUNKS = 5;
+// A kind of evidence leaves few rows of a chunk, and sorts them out before the costlier checks.
+const EVIDENCE_CHUNK = 256;
 const UNENCODED_MAX_LIMIT = 48;
 const MAX_CURSOR_LEN = 512;
 
@@ -85,6 +87,15 @@ const integer = (q: URLSearchParams, name: string, fallback: number, max: number
 export type SightingsFilter = 'all' | '1' | '2plus';
 export type ReviewedFilter = 'all' | 'checked' | 'unchecked';
 
+/** Where a form is attested: a document sent to the IRG, a record of the Rare Character Compendium, or a book. */
+export type Evidence = 'proposal' | 'rare' | 'book';
+export type EvidenceFilter = 'all' | Evidence;
+const EVIDENCE_VALUES = new Set<EvidenceFilter>(['all', 'proposal', 'rare', 'book']);
+
+/** The kind of evidence a book's key stands for. */
+export const evidenceOf = (bookKey: string): Evidence =>
+  /^irg-/.test(bookKey) ? 'proposal' : /^rare-compendium\b/.test(bookKey) ? 'rare' : 'book';
+
 const SIGHTINGS_VALUES = new Set<SightingsFilter>(['all', '1', '2plus']);
 const REVIEWED_VALUES = new Set<ReviewedFilter>(['all', 'checked', 'unchecked']);
 
@@ -123,6 +134,14 @@ export const unencodedCountsQuery = () => `SELECT char,
   WHERE char IN (SELECT value FROM json_each(?)) AND kind<2 AND quiz=1
   GROUP BY char`;
 
+/** The books each grapheme was sighted in, with a sample crop from each, over the covering index `crop_char_book`. */
+export const unencodedBooksQuery = () => `SELECT c.char,b.key,
+  MIN(CASE WHEN c.state=1 THEN c.id END) AS checked_sample_id,
+  MIN(c.id) AS sample_id
+  FROM crops c JOIN books b ON b.id=c.book
+  WHERE c.char IN (SELECT value FROM json_each(?)) AND c.kind<2 AND c.quiz=1
+  GROUP BY c.char,c.book`;
+
 export type UnencodedSample = {
   id: string;
   image: string | null;
@@ -157,6 +176,7 @@ export type UnencodedItem = {
 export type UnencodedResponse = {
   sightings: SightingsFilter;
   reviewed: ReviewedFilter;
+  evidence: EvidenceFilter;
   prefix: string;
   items: UnencodedItem[];
   next: string | null;
@@ -198,6 +218,9 @@ export async function unencodedForms(
   if (!SIGHTINGS_VALUES.has(sightings)) throw new Problem(422, 'Invalid sightings filter.');
   const reviewed = (q.get('reviewed') || 'all') as ReviewedFilter;
   if (!REVIEWED_VALUES.has(reviewed)) throw new Problem(422, 'Invalid reviewed filter.');
+  const evidence = (q.get('evidence') || 'all') as EvidenceFilter;
+  if (!EVIDENCE_VALUES.has(evidence)) throw new Problem(422, 'Invalid evidence filter.');
+  const chunkSize = evidence === 'all' ? UNENCODED_CHUNK : EVIDENCE_CHUNK;
   const limit = integer(q, 'limit', 24, UNENCODED_MAX_LIMIT);
 
   const rawPrefix = (q.get('prefix') ?? '').trim();
@@ -233,7 +256,7 @@ export async function unencodedForms(
   for (let chunk = 0; chunk < UNENCODED_MAX_CHUNKS && matched.length < limit && rangeIdx < ranges.length; chunk++) {
     const [lo, hi] = ranges[rangeIdx];
     const rows = (await env.ATLAS.prepare(unencodedGraphemesQuery(cursor !== null))
-      .bind(cursor ?? lo, hi, UNENCODED_CHUNK)
+      .bind(cursor ?? lo, hi, chunkSize)
       .all<{ id: number; text: string; head: string | null }>()).results;
 
     if (!rows.length) {
@@ -243,9 +266,26 @@ export async function unencodedForms(
       continue;
     }
 
+    const described = rows.filter(row => idsCharacter(row.text));
+    // The sample of a form is a crop of the kind asked for, a checked one first.
+    const attested = new Map<number, { checked: number | null; any: number }>();
+    if (evidence !== 'all' && described.length) {
+      const books = (await env.ATLAS.prepare(unencodedBooksQuery())
+        .bind(JSON.stringify(described.map(row => row.id)))
+        .all<{ char: number; key: string; checked_sample_id: number | null; sample_id: number }>()).results;
+      for (const book of books) {
+        if (evidenceOf(book.key) !== evidence) continue;
+        const held = attested.get(book.char);
+        attested.set(book.char, {
+          checked: held?.checked ?? book.checked_sample_id,
+          any: Math.min(held?.any ?? book.sample_id, book.sample_id),
+        });
+      }
+    }
+
     const valid: typeof rows = [];
-    for (const row of rows) {
-      if (!idsCharacter(row.text)) continue;
+    for (const row of described) {
+      if (evidence !== 'all' && !attested.has(row.id)) continue;
       // Filter out already-encoded Unicode IDS BEFORE aggregating crop sightings in D1.
       if (await encodedUnicodeOf(row.text)) continue;
       valid.push(row);
@@ -267,7 +307,8 @@ export async function unencodedForms(
       if (sightings === '2plus' && stats.total_count < 2) continue;
       if (reviewed === 'checked' && stats.checked_count < 1) continue;
       if (reviewed === 'unchecked' && stats.checked_count > 0) continue;
-      const sampleId = stats.checked_sample_id ?? stats.sample_id;
+      const sample = attested.get(row.id);
+      const sampleId = sample ? sample.checked ?? sample.any : stats.checked_sample_id ?? stats.sample_id;
       if (sampleId === null) continue;
 
       matched.push({
@@ -279,7 +320,7 @@ export async function unencodedForms(
         sample_id: sampleId,
       });
       if (matched.length >= limit) {
-        const hasMoreInRange = i + 1 < rows.length || rows.length === UNENCODED_CHUNK;
+        const hasMoreInRange = i + 1 < rows.length || rows.length === chunkSize;
         next = hasMoreInRange || rangeIdx + 1 < ranges.length ? row.text : null;
         filled = true;
         break;
@@ -287,7 +328,7 @@ export async function unencodedForms(
     }
     if (filled) break;
 
-    if (rows.length < UNENCODED_CHUNK) {
+    if (rows.length < chunkSize) {
       rangeIdx++;
       cursor = null;
       next = rangeIdx < ranges.length ? rows[rows.length - 1].text : null;
@@ -348,5 +389,5 @@ export async function unencodedForms(
     };
   });
 
-  return { sightings, reviewed, prefix: rawPrefix, items, next };
+  return { sightings, reviewed, evidence, prefix: rawPrefix, items, next };
 }
