@@ -475,7 +475,8 @@
   .member .use{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
   .checked{color:light-dark(#2e6b4c,var(--good));font-weight:500}.flagged{color:var(--wrong);font-weight:500}.count-sep{margin:0 2px}
   .count-tip{position:absolute;bottom:calc(100% + 5px);left:50%;transform:translateX(-50%) translateY(2px);opacity:0;pointer-events:none;white-space:nowrap;z-index:20;padding:2px 7px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface);color:light-dark(#52504a,var(--muted));font-size:11px;line-height:1.4;font-weight:400;font-variant-numeric:tabular-nums;box-shadow:0 2px 8px rgb(0 0 0 / 12%);transition:opacity 120ms ease,transform 120ms ease}
-  .member:is(:hover,:focus-visible) .count-tip,.variant:is(:hover,:focus-visible) .count-tip{opacity:1;transform:translateX(-50%) translateY(0)}
+  :is(.member,.variant):is(:hover,:focus-visible,:global(:has(:focus-visible))) .count-tip{opacity:1;transform:translateX(-50%) translateY(0)}
+  :is(.member,.variant):is(:global([data-card-above]),:global(:has([data-card-above]))) .count-tip{top:calc(100% + 5px);bottom:auto}
   @media(prefers-reduced-motion:reduce){.count-tip{transition:none}}
   .variant small{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
   .active,.member[aria-current],.variant[aria-current]{color:var(--accent);border-color:var(--accent);background:var(--accent-light)}
