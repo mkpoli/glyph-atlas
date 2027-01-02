@@ -69,7 +69,7 @@ names:
 
 `scripts/atlas3/copy-plan/waiting-packs.txt.gz` names packs of books not yet published, which are always copied
 whole. `dropped-packs.txt.gz` names packs the image map does not know that are left out. The run ends with an
-error when its plan leaves out anything on a list.
+error when its plan leaves out anything on a list, or a picture on a page file either store received since.
 
 `glyph-atlas/pack-moves/` in B2 says where each picture of a new pack came from. The image map still names the
 old packs in R2, so they must stay until it names the new ones. Before any of them is removed, the plan has to be

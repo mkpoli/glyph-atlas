@@ -79,6 +79,7 @@ jobs:
           python3 scripts/atlas3/copy_plan.py plan site plan.sqlite --checkout . \
             --hold scripts/atlas3/copy-plan/waiting-packs.txt.gz \
             --drop scripts/atlas3/copy-plan/dropped-packs.txt.gz | tee plan.txt
+          python3 scripts/atlas3/copy_plan.py verify site plan.sqlite | tee -a plan.txt
           { echo '```json'; cat plan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the plan

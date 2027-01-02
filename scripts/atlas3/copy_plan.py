@@ -80,6 +80,28 @@ def rclone(*args: str) -> bytes:
     return subprocess.run(["rclone", *args, "--s3-no-check-bucket"], check=True, stdout=subprocess.PIPE).stdout
 
 
+def bundles_in(remote: str) -> list[tuple[str, datetime]]:
+    listed = json.loads(rclone("lsjson", f"{remote}/v3/pages", "--files-only", "--use-server-modtime", "--no-mimetype", "--fast-list"))
+    return [(f["Path"], datetime.fromisoformat(f["ModTime"])) for f in listed]
+
+
+def verify(site: Path, plan_file: Path, stores: list[str]) -> dict[str, int]:
+    """Look for the newest bundle of each page in every store by itself, and check the pictures of those the plan
+    never read (published since, or missed) against the finished plan."""
+    held = {store: bundles_in(store) for store in stores}
+    now = datetime.now(UTC)
+    wanted = newest({name: (name, written) for found in held.values() for name, written in found}.values(), now)
+    missed = sorted(set(wanted) - set((site / "bundles.txt").read_text().split()))
+    shown = Shown()
+    for name in missed:
+        store = next(store for store in stores if any(name == other for other, _ in held[store]))
+        shown.text(plain(rclone("cat", f"{store}/v3/pages/{name}")))
+    lists = {"page files the plan did not read": shown.sorted()}
+    checked = check(site / "v3/media", plan_file, lists, {})["page files the plan did not read"]
+    return {**{f"page files in {store}": len(found) for store, found in held.items()}, "newest": len(wanted),
+            "not read": len(missed), "pictures left out": checked["left_out"]}
+
+
 def fetch(site: Path, remote: str, source: str) -> None:
     """The site's files from both stores, since new ones go to B2, and the sizes of the packs to copy."""
     site.mkdir(parents=True, exist_ok=True)
@@ -87,8 +109,7 @@ def fetch(site: Path, remote: str, source: str) -> None:
            "--transfers", "32", "--fast-list")
     for folder in ("stemma", "changelog"):
         rclone("copy", f"{remote}/{folder}", str(site / folder), "--checksum", "--transfers", "16")
-    listed = json.loads(rclone("lsjson", f"{remote}/v3/pages", "--files-only", "--use-server-modtime", "--no-mimetype", "--fast-list"))
-    names = newest(((f["Path"], datetime.fromisoformat(f["ModTime"])) for f in listed), datetime.now(UTC))
+    names = newest(bundles_in(remote), datetime.now(UTC))
     chosen = site / "bundles.txt"
     chosen.write_text("".join(f"{name}\n" for name in names))
     rclone("copy", f"{remote}/v3/pages", str(site / "v3/pages"), "--files-from-raw", str(chosen), "--no-traverse",
@@ -256,6 +277,10 @@ def main(argv: list[str] | None = None, read: Read | None = None) -> int:
     stages = parser.add_subparsers(dest="stage", required=True)
     get = stages.add_parser("fetch")
     get.add_argument("site", type=Path)
+    look = stages.add_parser("verify", help="check a finished plan against the newest page files of each store")
+    look.add_argument("site", type=Path)
+    look.add_argument("plan", type=Path)
+    look.add_argument("--store", action="append", help="repeatable, in the site's order (default: R2, then B2)")
     make = stages.add_parser("plan")
     make.add_argument("site", type=Path)
     make.add_argument("out", type=Path)
@@ -272,6 +297,13 @@ def main(argv: list[str] | None = None, read: Read | None = None) -> int:
     args = parser.parse_args(argv)
     if args.stage == "fetch":
         fetch(args.site, args.remote, args.source)
+        return 0
+
+    if args.stage == "verify":
+        found = verify(args.site, args.plan, args.store or ["r2:glyph-atlas", "b2:glyph-atlas"])
+        print(json.dumps(found, indent=1))
+        if found["pictures left out"]:
+            sys.exit("pages published since the plan show pictures it leaves out; fetch and plan again")
         return 0
 
     shown, lists = Shown(), {}

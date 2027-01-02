@@ -236,3 +236,59 @@ def test_a_pack_that_is_not_what_its_name_says_stops_the_copy(monkeypatch):
     with pytest.raises(RuntimeError, match="something else"):
         copy_packs.whole_pack(f"{key('a')}.bin")
     assert copy_packs.whole_pack("pack-10013.bin") == b"other"
+
+
+class Folders:
+    """Two stores and the union over them, as folders behind `rclone`."""
+
+    def __init__(self, root: Path, monkeypatch):
+        self.root = root
+        monkeypatch.setattr(copy_plan, "rclone", self)
+
+    def folders(self, remote: str) -> list[Path]:
+        store, _, path = remote.partition(":glyph-atlas")
+        return [self.root / name / path.strip("/") for name in (("r2", "b2") if store == "atlasfiles" else (store,))]
+
+    def __call__(self, verb: str, source: str, *args: str) -> bytes:
+        folders = self.folders(source)
+        if verb == "cat":
+            return next(folder.read_bytes() for folder in folders if folder.exists())
+        files = {path.relative_to(folder): path for folder in reversed(folders) for path in folder.rglob("*") if path.is_file()}
+        if verb == "lsjson":
+            return json.dumps([{"Path": str(name), "Size": path.stat().st_size, "ModTime": "2026-01-01T00:00:00Z"} for name, path in files.items()]).encode()
+        wanted = set(Path(args[args.index("--files-from-raw") + 1]).read_text().split()) if "--files-from-raw" in args else None
+        for name, path in files.items():
+            if str(name) in wanted if wanted is not None else name.parts[0] != "pages":
+                (Path(args[0]) / name).parent.mkdir(parents=True, exist_ok=True)
+                (Path(args[0]) / name).write_bytes(path.read_bytes())
+        return b""
+
+
+@pytest.fixture
+def stores(tmp_path, monkeypatch):
+    """R2 with a page that shows `old`, and B2 with its newer bundle, which shows `new`."""
+    site = Site(tmp_path / "r2", {"a": ["old"], "b": ["new"]}, ["old"])
+    (tmp_path / "r2/packs").mkdir()
+    for name, raw in site.raw.items():
+        (tmp_path / "r2" / name).write_bytes(raw)
+    (tmp_path / "b2/v3/pages").mkdir(parents=True)
+    held = Folders(tmp_path, monkeypatch)
+    site.bundle("7-4", ["new"], [])
+    (tmp_path / "r2/v3/pages/7-4.json.gz").rename(tmp_path / "b2/v3/pages/7-4.json.gz")
+    return held
+
+
+def test_a_page_file_in_b2_alone_counts(stores, run, tmp_path, capsys):
+    copy_plan.main(["fetch", str(tmp_path / "copy")])
+    assert (tmp_path / "copy/bundles.txt").read_text() == "7-4.json.gz\n"
+    assert set(json.loads((tmp_path / "copy/packs.json").read_text())) == {pack("a"), pack("b"), pack("records")}
+
+
+def test_verify_finds_a_page_file_the_plan_did_not_read(stores, run, tmp_path, capsys):
+    site = Site(tmp_path / "read", {"a": ["old"], "b": ["new"]}, ["old"])
+    (site.root / "bundles.txt").write_text("7-3.json.gz\n")
+    _, becomes, _ = run(site)
+    assert becomes[pack("b")] == "left"
+    with pytest.raises(SystemExit, match="plan again"):
+        copy_plan.main(["verify", str(site.root), str(tmp_path / "plan.sqlite")])
+    assert '"not read": 1' in capsys.readouterr().out
