@@ -917,6 +917,7 @@ def embed_pending(store: Path, atlas_out: Path, *, checkpoint: Path, work_root: 
             laps.lap("decode")
 
             db.executemany("UPDATE crops SET image_key=? WHERE crop_id=?", [(key, cid) for cid, key in found.items()])
+            laps.lap("write")
             if ok_cids:
                 vecs_parts = []
                 for b in range(0, len(ok_arrays), batch_size):
@@ -1184,7 +1185,7 @@ def update_neighbours(store: Path, *, k: int = NEIGHBOURS, block: int = 1024, ga
         queries = np.flatnonzero(waiting)
         done = saved = reverse_updated = 0
 
-        laps.lap("read the store")
+        laps.lap("prepare")
 
         def save() -> None:
             nonlocal saved
@@ -1474,8 +1475,9 @@ def tick(store: Path, atlas_out: Path, *, checkpoint: Path, legacy_dirs: list[Pa
     if "skipped" in snap:
         return {"snapshot": snap}
 
-    boot = _in_child(bootstrap_legacy, store, legacy_dirs or [], encoder=encoder) if legacy_dirs else {"reused": 0, "remaining": 0}
     laps.lap("snapshot")
+    boot = _in_child(bootstrap_legacy, store, legacy_dirs or [], encoder=encoder) if legacy_dirs else {"reused": 0, "remaining": 0}
+    laps.lap("bootstrap")
     emb = embed_pending(store, atlas_out, checkpoint=checkpoint, work_root=work_root, max_embed=max_embed,
                         deadline=until(1 / 2))
     laps.lap("embedding")
