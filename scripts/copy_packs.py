@@ -11,7 +11,7 @@ error, and the next run copies it again.
 
 With `--plan` (`scripts/atlas3/copy_plan.py`) the packs it leaves out stay behind. Once the whole packs are
 there, those to be written anew are read one by one from R2, and the pictures still shown go into new packs of
-B2. Beside them, `glyph-atlas/pack-moves/<sha256>.jsonl.gz` says where each picture of a new pack came from and
+B2. Beside them, `glyph-atlas/pack-moves/<sha256>-<digest>.jsonl.gz` says where each picture of a new pack came from and
 where it lies now; the next run goes on from these lists. The image map still names the old packs in R2.
 """
 
@@ -110,11 +110,11 @@ def within(waiting: dict[str, list[reclaim.LiveEntry]], limit: int) -> dict[str,
     return taken
 
 
-def held_moves(folder: Path) -> dict[str, str]:
-    """Each picture already carried over, with the pack it came from."""
+def held_moves(folder: Path, target: dict) -> dict[str, str]:
+    """Each picture already carried over into a pack B2 holds, with the pack it came from."""
     rclone("copy", f"b2:{MOVES}", str(folder), "--size-only", "--transfers", "16")
     moves = (json.loads(line) for path in sorted(folder.glob("*.jsonl.gz")) for line in gzip.decompress(path.read_bytes()).splitlines())
-    return {move["key"]: move["old"] for move in moves}
+    return {move["key"]: move["old"] for move in moves if move["new"].removeprefix("packs/") in target}
 
 
 def whole_pack(name: str) -> bytes:
@@ -138,8 +138,10 @@ def write_anew(packs: dict[str, list[reclaim.LiveEntry]], folder: Path, read=who
 
     def send(obj: str, path: Path, moves: list[dict]) -> None:
         rclone("copyto", str(path), f"b2:{BUCKET}/{obj}", "--ignore-times", "--s3-upload-cutoff", "200M")
-        listed = path.with_suffix(".jsonl.gz")
-        listed.write_bytes(gzip.compress("".join(json.dumps(move) + "\n" for move in moves).encode(), mtime=0))
+        lines = "".join(json.dumps(move) + "\n" for move in moves).encode()
+        # Two packs of the same bytes can hold pictures of different names, so the list has a digest of its own.
+        listed = path.with_name(f"{path.stem}-{hashlib.sha256(lines).hexdigest()[:12]}.jsonl.gz")
+        listed.write_bytes(gzip.compress(lines, mtime=0))
         rclone("copyto", str(listed), f"b2:{MOVES}/{listed.name}", "--ignore-times")
         path.unlink()
         listed.unlink()
@@ -168,7 +170,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as folder:
         anew: dict[str, list[reclaim.LiveEntry]] = {}
         if plan:
-            waiting = plan.waiting(everything, held_moves(Path(folder) / "moves"))
+            waiting = plan.waiting(everything, held_moves(Path(folder) / "moves", target))
             # The whole packs go first, so a stopped copy still has every pack that needs no change.
             anew = within(waiting, limit - figures["copied_bytes"]) if len(names) == len(left) else {}
             figures |= {"left_out_packs": sum(plan.becomes.get(n) == "left" for n in everything),

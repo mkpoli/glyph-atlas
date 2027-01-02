@@ -72,4 +72,6 @@ whole. `dropped-packs.txt.gz` names packs the image map does not know that are l
 error when its plan leaves out anything on a list.
 
 `glyph-atlas/pack-moves/` in B2 says where each picture of a new pack came from. The image map still names the
-old packs in R2, so they must stay until it names the new ones. `-f everything=true` copies every pack whole.
+old packs in R2, so they must stay until it names the new ones. Before any of them is removed, the plan has to be
+checked against the page revisions in the database: it goes by the newest bundle of each page in the bucket, and a
+publication that stopped half-way leaves a newer bundle there than the one the site serves. `-f everything=true` copies every pack whole.

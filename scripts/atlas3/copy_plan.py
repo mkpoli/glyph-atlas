@@ -80,10 +80,10 @@ def rclone(*args: str) -> bytes:
 
 def fetch(site: Path, remote: str) -> None:
     site.mkdir(parents=True, exist_ok=True)
-    rclone("copy", f"{remote}/v3", str(site / "v3"), "--exclude", "/pages/**", "--exclude", "/votes/**", "--size-only",
+    rclone("copy", f"{remote}/v3", str(site / "v3"), "--exclude", "/pages/**", "--exclude", "/votes/**", "--checksum",
            "--transfers", "32", "--fast-list")
     for folder in ("stemma", "changelog"):
-        rclone("copy", f"{remote}/{folder}", str(site / folder), "--size-only", "--transfers", "16")
+        rclone("copy", f"{remote}/{folder}", str(site / folder), "--checksum", "--transfers", "16")
     listed = json.loads(rclone("lsjson", f"{remote}/v3/pages", "--files-only", "--use-server-modtime", "--no-mimetype", "--fast-list"))
     names = newest(((f["Path"], datetime.fromisoformat(f["ModTime"])) for f in listed), datetime.now(UTC))
     chosen = site / "bundles.txt"
@@ -135,9 +135,13 @@ def record_keys(pack: str, places: list[tuple[int, int]], read: Read) -> array:
     return found
 
 
-def among(rests: list[str], prefix: str, held: np.ndarray) -> np.ndarray:
-    """Which keys of a shard stand in the sorted array `held`."""
-    asked = np.array([int((prefix + rest)[:16], 16) for rest in rests], np.uint64)
+def numbers(rests: list[str], prefix: str) -> np.ndarray:
+    """`short` for the keys of a shard, which lack its prefix."""
+    return np.frombuffer(bytes.fromhex("".join(prefix + rest[:16 - len(prefix)] for rest in rests)), ">u8").astype(np.uint64)
+
+
+def among(asked: np.ndarray, held: np.ndarray) -> np.ndarray:
+    """Which of these numbers stand in the sorted array `held`."""
     if not len(held):
         return np.zeros(len(asked), bool)
     at = np.minimum(np.searchsorted(held, asked), len(held) - 1)
@@ -161,7 +165,7 @@ def plan(media: Path, out: Path, shown: np.ndarray, sizes: dict[str, int], recor
     count: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0, 0])
     for prefix, shard in reclaim.iter_shards(media):
         rests = list(shard["keys"])
-        for rest, kept in zip(rests, among(rests, prefix, shown), strict=True):
+        for rest, kept in zip(rests, among(numbers(rests, prefix), shown), strict=True):
             place = shard["keys"][rest]
             held = count[shard["objects"][place[0]]]
             held[0 if kept else 2] += 1
@@ -184,7 +188,7 @@ def plan(media: Path, out: Path, shown: np.ndarray, sizes: dict[str, int], recor
     pick, seen, taken = random.Random(1), 0, []
     for prefix, shard in reclaim.iter_shards(media):
         rests, rows = list(shard["keys"]), []
-        for rest, kept in zip(rests, among(rests, prefix, shown), strict=True):
+        for rest, kept in zip(rests, among(numbers(rests, prefix), shown), strict=True):
             place = shard["keys"][rest]
             pack = shard["objects"][place[0]]
             if kept and becomes[pack] == "anew":
@@ -210,11 +214,12 @@ def check(media: Path, plan_file: Path, lists: dict[str, np.ndarray], packs: dic
     found = {name: {"listed": len(keys), "held": 0, "left_out": 0} for name, keys in lists.items()}
     for prefix, shard in reclaim.iter_shards(media):
         rests = list(shard["keys"])
-        carried = among(rests, prefix, entries)
+        keys_here = numbers(rests, prefix)
+        carried = among(keys_here, entries)
         for at, rest in enumerate(rests):
             carried[at] |= becomes.get(shard["objects"][shard["keys"][rest][0]]) == "whole"
         for name, keys in lists.items():
-            asked = among(rests, prefix, keys)
+            asked = among(keys_here, keys)
             found[name]["held"] += int(asked.sum())
             found[name]["left_out"] += int((asked & ~carried).sum())
     for name, listed in packs.items():
@@ -279,6 +284,8 @@ def main(argv: list[str] | None = None, read: Read | None = None) -> int:
                 shown.keys.extend(found)
     if args.checkout:
         done = subprocess.run(["git", "-C", str(args.checkout), "grep", "-hIoE", "[0-9a-f]{64}"], capture_output=True, check=False)
+        if done.returncode not in (0, 1):  # 1: no match
+            sys.exit(f"cannot search {args.checkout}: {done.stderr.decode().strip()}")
         shown.keys.extend(short(done.stdout.split()))
     lists["the site"] = shown.sorted()
     for site, base in outside_uses.SITES.items():

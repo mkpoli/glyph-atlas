@@ -201,6 +201,21 @@ def test_the_copy_follows_the_plan_and_goes_on(run, tmp_path, monkeypatch, capsy
         assert held[move["new"]][move["offset"]:move["offset"] + move["size"]] == f"{picture:<10}".encode()
 
 
+def test_a_move_counts_only_while_its_pack_is_there(tmp_path, monkeypatch):
+    stores = Stores({})
+    move = {"key": key("a"), "old": pack("old"), "new": pack("new")}
+    stores.held["b2"]["pack-moves/x.jsonl.gz"] = gzip.compress(json.dumps(move).encode())
+    monkeypatch.setattr(copy_packs, "rclone", stores)
+    assert copy_packs.held_moves(tmp_path / "moves", {}) == {}
+    assert copy_packs.held_moves(tmp_path / "moves", {f"{key('new')}.bin": (1, "")}) == {key("a"): pack("old")}
+
+
+def test_a_checkout_that_cannot_be_searched_stops_the_plan(run, tmp_path):
+    site = Site(tmp_path / "site", {"gone": ["a"]}, ["x"])
+    with pytest.raises(SystemExit, match="cannot search"):
+        run(site, "--checkout", str(tmp_path / "nowhere"))
+
+
 def test_a_pack_that_is_not_what_its_name_says_stops_the_copy(monkeypatch):
     monkeypatch.setattr(copy_packs.subprocess, "run", lambda *_, **__: type("Done", (), {"stdout": b"other"}))
     with pytest.raises(RuntimeError, match="something else"):
