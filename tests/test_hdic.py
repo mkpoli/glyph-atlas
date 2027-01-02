@@ -479,3 +479,14 @@ def test_ktb_seal_records_are_unencoded_seal_forms() -> None:
     assert cut_hdic_headwords.seal_records(seals, page, lines, units) == 1
     assert (units[0].unicode, units[0].script, units[0].style, units[0].meta["label_scope"]) == (
         "U+7949", Script.SEAL, "seal", "grapheme")
+
+
+def test_import_neighbours_follow_printed_tiers():
+    import runpy
+
+    cut = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/cut_hdic_headwords.py"))
+    first = hdic.Entry("a", "v", "leaf", 1, 1, 1, "1", (Glyph("乙"), Glyph("丙")))
+    second = dataclasses.replace(first, entry_id="b", segment=2, glyphs=(Glyph("丁"),))
+    assert list(cut["transcription"]([second, first])) == [
+        ("a:0", ("v", "leaf", 1), "乙"), ("a:1", ("v", "leaf", 1), "丙"), ("b:0", ("v", "leaf", 1), "丁"),
+    ]
