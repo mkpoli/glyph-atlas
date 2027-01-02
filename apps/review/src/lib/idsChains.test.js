@@ -4,6 +4,7 @@ import { STROKE_CHAINS } from 'han-compose/src/tree.js'
 import strokeNames from '../../../../data/vocab/stroke-names.json'
 import { isStrokeChain } from '../../../cloudflare/src/idsOperators.ts'
 import { isDescription, parse, unalias } from './ids.js'
+import { scriptParts } from './identity.js'
 
 const WAVE = '#(-◟-◞◜◝-◟-◞)'
 
@@ -11,6 +12,11 @@ test('a stroke chain is one part of a description', () => {
   expect(parse(`⿱⿰力乚${WAVE}`)).toEqual({ tree: { op: '⿱', parts: [{ op: '⿰', parts: ['力', '乚'] }, WAVE] } })
   for (const chain of ['#(-㇀)', '#(HS)', '#(HS一)', `#(${'一'.repeat(45)})`]) expect(isDescription(`⿰木${chain}`)).toBe(true)
   expect(parse('⿰木#(口一)')).toEqual({ problem: 'component' })
+})
+
+test('a description holding a chain is shown as one drawing', () => {
+  for (const text of ['#(HS一)', `⿱⿰力乚${WAVE}`, `⿰木#(${'一'.repeat(60)})`]) expect(scriptParts(text).map(part => part.text)).toEqual([text])
+  expect(scriptParts('#(木)').length).toBeGreaterThan(1)
 })
 
 test('the letters of a chain are no operator names', () => {

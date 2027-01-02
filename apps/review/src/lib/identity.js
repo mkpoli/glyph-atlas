@@ -1,4 +1,4 @@
-import { yaoSpelling } from '../../../cloudflare/src/idsOperators.ts'
+import { isStrokeChain, yaoSpelling } from '../../../cloudflare/src/idsOperators.ts'
 import { drawnForm } from './drawnForms.js'
 import { arity, descriptionEnd, isDescription, isPart, isSingle, isTianComponent, units } from './ids.js'
 import { graphemeText } from './reviewRounds.js'
@@ -105,9 +105,11 @@ function segments(text) {
       k = next === -1 ? all.length : next
       continue
     }
-    const chars = arity(segment) || (named && yaoSpelling(named)) ? [...text.slice(index)] : []
+    const chain = segment === '#' && text.slice(index).match(/^#\([^)]+\)/u)?.[0]
+    const chars = arity(segment) || (chain && isStrokeChain(chain)) || (named && yaoSpelling(named)) ? [...text.slice(index)] : []
     const end = chars.length ? descriptionEnd(chars, 0) : -1
-    const length = end > 0 && end <= 64 ? chars.slice(0, end).join('').length : 0
+    const described = end > 0 ? chars.slice(0, end).join('') : ''
+    const length = units(described).length <= 64 ? described.length : 0
     const next = length ? all.findIndex(item => item.index >= index + length) : -1
     const boundary = length && (next === -1 ? index + length === text.length : all[next].index === index + length)
     if (boundary) {

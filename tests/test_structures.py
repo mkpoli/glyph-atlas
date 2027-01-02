@@ -131,6 +131,7 @@ def test_a_stroke_chain_stays_whole_wherever_it_stands():
     # apps/cloudflare/src/structureCanon.test.ts holds the same labels.
     for text in ("#(-◟-◞◜◝-◟-◞)", "⿰木#(HS一)", "⿰木#(㇀x1丿)", "⿰#(HS一)木"):
         assert structures.for_ids(text).label == text
+    assert structures.for_ids("⿰木#(-丨𠃍-一z)").id == structures.for_ids("⿰木口").id
     assert structures.for_ids("⿱⿰力乚#(-◟-◞◜◝-◟-◞)").label == "⿱劜#(-◟-◞◜◝-◟-◞)"
 
 

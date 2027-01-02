@@ -26,6 +26,7 @@ describe('deriving a structure from a written description', () => {
     for (const text of ['#(-◟-◞◜◝-◟-◞)', '⿰木#(HS一)', '⿰木#(㇀x1丿)', '⿰#(HS一)木']) {
       expect(await structureOfDescription(text, SOURCE)).toEqual({ id: await structureId(text, SOURCE.scheme, SOURCE.policy), label: text });
     }
+    expect(await structureOfDescription('⿰木#(-丨𠃍-一z)', SOURCE)).toEqual(await structureOfDescription('⿰木口', SOURCE));
     expect((await structureOfDescription('⿱⿰力乚#(-◟-◞◜◝-◟-◞)', SOURCE))?.label).toBe('⿱劜#(-◟-◞◜◝-◟-◞)');
   });
 

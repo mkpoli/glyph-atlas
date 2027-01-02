@@ -6,6 +6,7 @@ import { arity } from './idsOperators';
 import { formProblem, isSequence } from './representation';
 import { STRUCTURE_CANON_BASE64, STRUCTURE_CANON_META } from './structureCanonData';
 import { structureId } from './structureId';
+import { normaliseParts } from './customParts';
 import { CUSTOM_PART_NAMES } from './customPartsData';
 
 type Tree = string | { op: string; parts: Tree[] };
@@ -51,8 +52,10 @@ const key = (char: string, position: string | null) => `${char}\0${position ?? '
 let loading: Promise<Compiled> | null = null;
 let babelParts: Map<string, string> | null = null;
 
-// The BabelStone number of each custom part identifier that has one: &X-00018; is {18}.
-export function babelstoneParts(sequence: string): string {
+// The BabelStone number of each custom part identifier that has one: &X-00018; is {18}. A stroke chain
+// that names a part or a character is read as what it names.
+export function babelstoneParts(written: string): string {
+  const sequence = written.replace(/#\([^)]+\)/g, normaliseParts);
   if (!sequence.includes('&X-')) return sequence;
   babelParts ??= new Map(Object.entries(CUSTOM_PART_NAMES)
     .filter(([name]) => /^\{\d+\}$/.test(name))
