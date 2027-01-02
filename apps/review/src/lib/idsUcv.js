@@ -1,6 +1,6 @@
 // IRG UCV/NUCV component forms and frame-specific part choices for the IDS composer,
 // matching ids-input's `src/core/ucv.js`, `src/core/forms.js`, and `src/core/ucv-parts.js`.
-import { fullFormFamilies } from 'han-compose/full-forms'
+import { fullForms } from './fullForms.js'
 import { compatibilityIdeograph } from 'han-compose/variants'
 import ucvPartsTable from './ucvParts.json'
 import spellings from './ucvSpellings.json'
@@ -160,14 +160,16 @@ for (const row of ucvPartRows) {
 
 const FRAME_PLACES = { '⿰': ['L', 'R'], '⿲': ['L', '', 'R'], '⿱': ['T', 'B'], '⿳': ['T', '', 'B'] }
 const positionalGroup = new Map(
-  fullFormFamilies.flatMap(group =>
+  fullForms.flatMap(group =>
     [...group.subjects, ...group.forms.filter(form => form.kind === 'character').map(form => form.text)]
       .map(member => [`${group.place}\t${member}`, group.id])
   )
 )
 
+// 辶 in its form of one dot or two stands in a frame as 辶 does.
+const inFrame = part => namedPartText(part).replace(/[⻌⻍]/g, '辶')
 const alikeInPlace = (a, b, place) =>
-  namedPartText(a) === namedPartText(b) ||
+  inFrame(a) === inFrame(b) ||
   (place !== '' && positionalGroup.get(`${place}\t${a}`) !== undefined &&
     positionalGroup.get(`${place}\t${a}`) === positionalGroup.get(`${place}\t${b}`))
 

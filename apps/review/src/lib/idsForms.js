@@ -2,6 +2,8 @@
 // variation sequences, its registered figures, the UCV and NUCV entries it stands in, and the forms
 // the frame around it allows. The dropdown on a part and the list under the tree both show this family.
 
+import { WALK_BENT_FIGURE, WALK_FORMS } from './idsVariations.js'
+
 /**
  * @param {string} bare the component without a selector, or the text of a part of several
  * @param {object} from
@@ -29,4 +31,12 @@ export function ownFamily(bare, { families = [], sequences = [], figures = [], e
   for (const form of frame) add(form.to, `UCV ${form.entry}`)
   for (const form of added) if (!forms.has(form.char) && !listed.has(form.char)) forms.set(form.char, { id: form.char, text: form.char, ...(form.base ? { added: true } : {}) })
   return [...forms.keys()].some(text => text !== written) ? { id: 'forms', label: bare, own: true, forms: [...forms.values()] } : null
+}
+
+/** The forms of the walking radical, each once: one dot, two dots and bent, then what else is listed for it. 辶 itself,
+ *  drawn as one of them, is what the chosen form goes back to when it is pressed again. */
+export function walkFamily(own) {
+  const plain = text => /^[辶\uFA66][\uFE00-\uFE0F\u{E0100}-\u{E01EF}]?$/u.test(text)
+  const forms = WALK_FORMS.map(text => ({ id: text, text }))
+  return { id: 'forms', label: '辶', own: true, reset: '辶', forms: [...forms, ...(own?.forms ?? []).filter(form => !plain(form.text) && ![WALK_BENT_FIGURE, ...WALK_FORMS].includes(form.text))] }
 }

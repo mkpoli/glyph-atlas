@@ -10,7 +10,7 @@ import { siFamily } from 'han-compose/si-catalogue'
 import { suiOccurrences, selectSui } from 'han-compose/sui-occurrences'
 import { suiFamily } from 'han-compose/sui-catalogue'
 import { rateFormsFor } from 'han-compose/rate-forms'
-import { fullFormFamilies } from 'han-compose/full-forms'
+import { fullForms } from './fullForms.js'
 import { assimilationFamiliesFor } from 'han-compose/assimilation-forms'
 import { compatibilityIdeograph, grassIVS, grassShape, partKey } from 'han-compose/variants'
 import silkBottomIcons from './silkBottomIcons.json'
@@ -50,6 +50,15 @@ const GRASS_FORM_TEXT = {
   inward: grassIVS.inward,
 }
 const GRASS_SHAPE_ID = { '艹': 'connected', '⺿': 'split', '⻀': 'inward' }
+
+/** The walking radical with one dot, with two and bent, as the Unicode chart shows U+2ECC, U+2ECD and U+2ECE. Each
+ *  typeface draws 辶 itself as one of them. */
+export const WALK_FORMS = ['⻌', '⻍', '⻎']
+/** UCV 245 shows the bent form by this GlyphWiki drawing. */
+export const WALK_BENT_FIGURE = '&GW-u8fb6-t;'
+const SELECTORS = /[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu
+/** 辶 for the walking radical in any of its forms, whose choices are then one list, and '' for another part. */
+export const walkRadical = part => typeof part === 'string' && ['辶', '\uFA66', WALK_BENT_FIGURE, ...WALK_FORMS].includes(part.replace(SELECTORS, '')) ? '辶' : ''
 
 const XIAO_FORMS = [
   { id: 'small', text: '小', glyph: '小', outline: silkBottomIcons.small },
@@ -326,7 +335,7 @@ const withinPath = (path, prefix) => prefix.length <= path.length && prefix.ever
 
 const positionalIndex = (() => {
   const index = new Map()
-  for (const family of fullFormFamilies) {
+  for (const family of fullForms) {
     const place = PLACE_NAMES[family.place]
     const component = family.subjects[0]
     if (!place || !component) continue
@@ -618,6 +627,7 @@ export function hasReviewedForms(text) {
     gaoOccurrences(parsed.tree).length ||
     shiOccurrences(parsed.tree).length ||
     youOccurrences(parsed.tree).length ||
-    zheOccurrences(parsed.tree).length
+    zheOccurrences(parsed.tree).length ||
+    leaves(parsed.tree).some(leaf => WALK_FORMS.includes(leaf.char))
   )
 }

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createUcvIndex, partChoices, ucvComponentForms } from '../src/lib/idsUcv.js'
-import { coveredEntries, chooseVariation, hasReviewedForms, placeAt, variationFamiliesOfPart, variationOutline } from '../src/lib/idsVariations.js'
+import { coveredEntries, chooseVariation, hasReviewedForms, placeAt, variationFamiliesOfPart, variationOutline, WALK_FORMS, walkRadical } from '../src/lib/idsVariations.js'
 import { isComponent, isDescription, parse, write } from '../src/lib/ids.js'
+import { ownFamily, walkFamily } from '../src/lib/idsForms.js'
 
 const ucvData = JSON.parse(readFileSync(new URL('../static/palette/ucv.json', import.meta.url), 'utf8'))
 const ucv = createUcvIndex(ucvData)
@@ -148,3 +149,34 @@ for (const [text, kind, form, expected] of [['⿰方攵', 'sui', 'sui-hooked', '
   assert.ok(isDescription(expected), expected)
 }
 console.log('PASS ids-variations')
+
+// The walking radical in any of its forms opens one list: one dot, two dots, bent.
+{
+  for (const walked of ['辶', '⻌', '⻍', '⻎', '辶\u{E0101}', '辶\uFE00', '\uFA66', '&GW-u8fb6-t;']) {
+    assert.equal(walkRadical(walked), '辶', walked)
+    assert.ok(!variationFamiliesOfPart(walked).length, walked)
+  }
+  for (const other of ['廴', '⿺辶首', '造', null]) assert.equal(walkRadical(other), '')
+  const list = written => walkFamily(ownFamily('辶', { written, sequences: [{ char: '辶\u{E0101}' }], added: [{ char: '⿺乚首', base: '辶' }],
+    entries: ['⻌', '⻎', '&GW-u8fb6-t;'].map(char => ({ char, entry: '245', unifiable: true })) }))
+  // Each form once, without 辶 itself, and with what readers added.
+  for (const written of ['辶', '⻌', '⻍']) assert.deepEqual(list(written).forms.map(form => [form.text, form.tag]), [['⻌', undefined], ['⻍', undefined], ['⻎', undefined], ['⿺乚首', undefined]])
+  assert.equal(list('⻍').reset, '辶')
+  assert.deepEqual(walkFamily(null).forms.map(form => form.text), WALK_FORMS)
+  // The full form of the left radical keeps the choices of the part beside it.
+  const beside = left => partChoices(parse(`⿰${left}⿱今云`, { open: true }).tree, [1]).map(choice => choice.to)
+  assert.deepEqual(beside('阜'), beside('阝'))
+  assert.ok(beside('阜').length)
+  // So do the forms of 辶, which open as themselves.
+  const within = walk => partChoices(parse(`⿺${walk}手`, { open: true }).tree, [1]).map(choice => choice.to)
+  assert.ok(within('辶').length)
+  for (const walk of ['⻌', '⻍']) { assert.deepEqual(within(walk), within('辶')); assert.ok(hasReviewedForms(walk)) }
+}
+
+// 忄 and the left 阝 offer their full forms, as 氵 does; the right 阝 is 邑.
+{
+  const forms = (part, place) => variationFamiliesOfPart(part, { place }).flatMap(f => f.forms.map(form => form.text))
+  assert.deepEqual(forms('忄', 'left'), ['忄', '心'])
+  assert.deepEqual(forms('阝', 'left'), ['阝', '阜'])
+  assert.deepEqual(forms('阝', 'right'), ['阝', '邑'])
+}

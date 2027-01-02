@@ -17,8 +17,8 @@
   import { isFigure } from '../lib/mjFigures.js'
   import { idsCard } from '../lib/idsCard.js'
   import { loadUcvIndex, partChoices, ucvComponentForms } from '../lib/idsUcv.js'
-  import { coveredEntries, chooseVariation, hasReviewedForms, namedCharacter, placeAt, variationFamiliesOfPart, variationOutline } from '../lib/idsVariations.js'
-  import { ownFamily } from '../lib/idsForms.js'
+  import { coveredEntries, chooseVariation, hasReviewedForms, namedCharacter, placeAt, variationFamiliesOfPart, variationOutline, walkRadical } from '../lib/idsVariations.js'
+  import { ownFamily, walkFamily } from '../lib/idsForms.js'
   import { addedFormsOf, loadAddedForms } from '../lib/addedForms.svelte.js'
   import { signedInUser } from '../lib/session.svelte.js'
   import AddForm from './AddForm.svelte'
@@ -121,7 +121,7 @@
     const groups = families.map(family => group(family, [], text(part), id => applyFamily(family, id, path)))
     if (!path) return groups
     const own = ownForms(part, families, path)
-    if (own) groups.unshift(group(own, [], text(part), form => applyOwn(form, path)))
+    if (own) groups.unshift(group(own, [], text(part), form => applyOwn(own.reset && form === text(part) ? own.reset : form, path)))
     for (const item of nestedFamilies(part, describe, componentFamilies)) {
       for (const family of item.families) groups.push({ ...group(family, item.trail, item.text, id => applyInside(item, family, id, path)), key: [...item.path, family.id].join('.') })
     }
@@ -130,11 +130,13 @@
   function ownForms(part, families, path = null) {
     // A named form (&VR-544A-02;) lists its character's forms (告); a UCV shape has its entry's.
     const written = text(part)
-    part = namedCharacter(part) || part
+    const walk = walkRadical(part)
+    part = walk || namedCharacter(part) || part
     const single = typeof part === 'string' && !/^[&#]./.test(part), bare = single && !isPart(part) ? lookupChar(part) || part : text(part)
     const own = ownFamily(bare, { written, families, sequences: formsFor(part), figures: single && path ? figures[bare] ?? [] : [],
       entries: ucvFormsFor(part, families).filter(item => path || item.unifiable),
       frame: path?.length ? partChoices(tree, path, source || char || null) : [], added: written === bare ? addedFormsOf(bare) : [...addedFormsOf(bare), ...addedFormsOf(written)] })
+    if (walk) return walkFamily(own)
     // The plain character alone is left to a family that resets to it.
     if (own && written !== text(part) && own.forms.every(form => form.text === bare) && families.some(family => familyResetForm(family) === bare)) return null
     return own && isPart(bare) ? { ...own, label: own.forms.find(form => [...form.text].length === 1)?.text ?? bare } : own
@@ -394,6 +396,7 @@
     return own ? [own, ...families] : families
   }
   function applyInside(item, family, formId, path) {
+    if (family.reset && item.text === formId) formId = family.reset
     if (disabled || draftBlocked() || family.own && item.text === formId) return
     const form = family.own ? readForm(formId) : chooseVariation(item.part, family, formId)
     const part = partAt(tree, path)
