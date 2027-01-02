@@ -361,7 +361,7 @@ export async function groupStats(env: Env, ctx: ExecutionContext, url: URL): Pro
 export async function graphemeCounts(env: Env, ctx: ExecutionContext, url: URL): Promise<{ text: string; tag: string }> {
   const [pointer, stamps] = await Promise.all([currentPointer(env), catalogueStamps(env)]), { pub, through_gen } = pointer, version = catalogueKey(stamps);
   const span = keptFor(env, stamps, pub);
-  const key = new Request(`${url.origin}/atlas/graphemes/counts?s=2&v=${encodeURIComponent(span ?? `${pub}:${version}`)}`);
+  const key = new Request(`${url.origin}/atlas/graphemes/counts?s=3&v=${encodeURIComponent(span ?? `${pub}:${version}`)}`);
   const cached = await caches.default.match(key);
   if (cached) return { text: await cached.text(), tag: cached.headers.get('etag')! };
   const shared = { pointer, deltas: tallyDeltas(env, pub, through_gen, version) };
@@ -1576,7 +1576,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   // may deal (named, not withheld) and, naming a grapheme, only its members'; narrowed to a book, only that book's.
   const counted: Filter = { chars: members ? new Set(members.ids) : null, book: review ? book : null, books: review ? books : null, category: null,
     excludeCategory: review ? excludeCategory : null, styles: review ? styles : null, styleCodes: review ? exactStyleCodes : null, state: null, withheld, productions, named: review };
-  const facetsKey = review ? null : new Request(`${url.origin}/atlas/facets?s=2&pub=${encodeURIComponent(pub)}&production=${encodeURIComponent(production)}&withheld=${
+  const facetsKey = review ? null : new Request(`${url.origin}/atlas/facets?s=3&pub=${encodeURIComponent(pub)}&production=${encodeURIComponent(production)}&withheld=${
     withheld ? 'show' : 'hide'}&v=${encodeURIComponent(version)}`);
   const hit = facetsKey ? await caches.default.match(facetsKey) : undefined;
   const facets: { counts: Record<StateName, number>; categories: Category[]; documents: Book[] } = hit ? await hit.json()

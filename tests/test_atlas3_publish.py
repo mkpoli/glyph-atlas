@@ -322,9 +322,18 @@ def test_migrate_gives_a_database_the_list_of_touched_crops_and_its_snapshot(lay
     assert remote.query("glyph-atlas-v3", "SELECT stamp FROM imports WHERE stamp LIKE 'migration:001_'") == [{"stamp": "migration:0018"}]
 
 
+def remove_run_outbox(db):
+    """Remove migration 0065 before dropping site or crops.bumps, which its triggers read."""
+    triggers = db.execute("SELECT name FROM sqlite_schema WHERE type='trigger' AND sql LIKE '%run_review_outbox%'").fetchall()
+    for (name,) in triggers:
+        db.execute(f'DROP TRIGGER "{name}"')
+    db.execute("DROP TABLE run_review_outbox")
+
+
 def test_a_database_that_took_an_earlier_0016_gains_its_new_columns_under_a_stamp_of_their_own(layout, monkeypatch):
     root, publish, remote = layout
     for db in (remote.dbs["glyph-atlas-v3"], sqlite3.connect(root / "out" / "atlas.sqlite")):
+        remove_run_outbox(db)
         db.executescript("ALTER TABLE crops DROP COLUMN bumps; ALTER TABLE events DROP COLUMN published;")
         db.commit()
     # As publish.py stamps the whole migration when it applies one.

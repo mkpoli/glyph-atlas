@@ -91,7 +91,11 @@ several graphemes (后 for 後 and 后) and a scribe's slip (one character writt
 as the grapheme the reviewer names. While an asserted, accepted or adjudicated claim holds on the
 crop's cut as its inspector reads it, a family gallery and its counts leave the crop out of its
 character's family and list it under the family the claimed grapheme is filed under now
-(`familyClaims`, `atlas3Gallery.ts`); the character's own gallery keeps it. Its runs are filed under
+(`familyClaims`, `atlas3Gallery.ts`); the character's own gallery keeps it. That gallery
+can be narrowed to one of the graphemes its crops are read as, or to the crops no claim names one for
+(`grapheme=U+67D0`, `grapheme=unassigned`), and states how many each holds (`attributions`); it reads the
+character's own crops for their claims (`characterClaims`). A crop without a claim is counted as
+unassigned there, and is never given a grapheme from its shape. Its runs are filed under
 that grapheme as the claim is saved or taken back (`refileRuns`, `routes/runs.ts`), so a run search
 finds 后日 written for 後日 under 後日. A disputed or rejected slot names none, and a crop cut again
 waits for a claim on its new cut.

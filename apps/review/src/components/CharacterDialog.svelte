@@ -17,6 +17,7 @@
   import FieldProvenance from './FieldProvenance.svelte'
   import { formSaved, setForm } from '../lib/cropForms.js'
   import { characterNamed, namingReview } from '../lib/formChoice.js'
+  import ScriptText from './ScriptText.svelte'
   import ZiLink from './ZiLink.svelte'
   import RareLink from './RareLink.svelte'
   import { isDescription } from '../lib/ids.js'
