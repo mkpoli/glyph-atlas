@@ -235,7 +235,8 @@
     <p class="status-msg" role="alert">{t('unencoded.failed')}</p>
     <button type="button" class="btn-subtle" onclick={() => load({ append: false })}>{t('common.retry')}</button>
   {:else if !visible.length}
-    <p class="status-msg">{t('unencoded.empty')}</p>
+    <!-- With more of the list to read, nothing is known to be missing yet. -->
+    {#if !next}<p class="status-msg">{t('unencoded.empty')}</p>{/if}
   {:else}
     <div class="table-wrap">
       <table>
