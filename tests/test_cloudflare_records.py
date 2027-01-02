@@ -515,7 +515,7 @@ def test_an_export_finds_and_drops_the_glyphs_of_lines_aligned_in_the_old_detect
         assert [r[0] for r in db.execute("SELECT id FROM corpus_units")] == ["read:1"]
 
 
-def test_an_export_drops_the_glyphs_of_two_lines_that_hold_one_box(scripts, tmp_path):
+def test_an_export_holds_only_the_two_units_that_share_a_box(scripts, tmp_path):
     import pyarrow as pa
     import pyarrow.dataset as ds
     import pyarrow.parquet as pq
@@ -531,4 +531,39 @@ def test_an_export_drops_the_glyphs_of_two_lines_that_hold_one_box(scripts, tmp_
                  "box": {"x": 200, "y": 90, "w": 30, "h": 28}, "method": "detect-align", "kind": "char"})
     pq.write_table(pa.Table.from_pylist(rows), tmp_path / "units.parquet")
     stale = export.stale_units(ds.dataset(tmp_path / "units.parquet"), {"right": True, "left": True, "apart": True})
-    assert stale == {f"right:{seq}" for seq in range(1, 4)} | {f"left:{seq}" for seq in range(1, 5)}
+    assert stale == {"right:3", "left:4"}
+
+
+def test_shared_tips_do_not_hide_a_title_or_clear_an_unordered_line(scripts):
+    import pyarrow as pa
+    import pyarrow.dataset as ds
+
+    export = importlib.import_module("export_cloudflare_corpus")
+    rows = []
+
+    def place(line, seq, x, y, w, h, page="p"):
+        rows.append({"id": f"{line}:{seq}", "page_id": page, "line_id": line, "seq": seq,
+                     "box": {"x": x, "y": y, "w": w, "h": h}, "method": "detect-align"})
+
+    for i in range(5):
+        place("title", i, 740, 236 + i * 32, 29, 30)
+    place("title", 5, 767, 749, 6, 53)
+    place("text", 0, 775, 492, 25, 29)
+    place("text", 1, 769, 719, 26, 72)
+    place("elsewhere", 0, 769, 719, 26, 72, page="q")
+    for i, y in enumerate((90, 10, 130, 50)):
+        place("unordered", i, 100, y, 30, 28)
+    place("other", 0, 100, 90, 30, 28)
+    place("other", 1, 100, 170, 30, 28)
+    # A repaired unit has relinquished its box to the title.
+    place("repaired", None, 740, 236, 29, 30)
+    # Removing the conflict must not let a reversed pair escape MIN_UNITS.
+    for i, y in enumerate((90, 50, 10)):
+        place("reverse", i, 200, y, 30, 28)
+    place("adjacent", 0, 200, 10, 30, 28)
+    stale = export.stale_units(ds.dataset(pa.Table.from_pylist(rows)), {"unordered": True, "reverse": True})
+    assert stale == (
+        {"title:5", "text:1", "other:0", "adjacent:0"}
+        | {f"unordered:{i}" for i in range(4)}
+        | {f"reverse:{i}" for i in range(3)}
+    )
