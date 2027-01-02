@@ -4,6 +4,7 @@ import importlib
 import json
 import sqlite3
 import sys
+from contextlib import closing
 
 import pytest
 from test_atlas3_publish import (  # noqa: F401 -- the fixture
@@ -57,16 +58,24 @@ def test_a_withdrawal_names_every_crop_on_the_documents_pages_at_its_revision(la
         write(withdraw, monkeypatch, path)
 
 
-def test_a_withdrawn_crop_leaves_the_site_with_its_record_runs_and_images(layout, withdraw, monkeypatch, tmp_path):  # noqa: F811
+@pytest.mark.parametrize("flags", [(), ("--with-runs",)], ids=["static", "with-runs"])
+def test_a_withdrawn_crop_leaves_the_site_with_its_record_runs_and_images(layout, withdraw, monkeypatch, tmp_path, flags):  # noqa: F811
     root, publish, remote = layout
     k1, k2, kb1, keep = media_key("ex:a1"), media_key("ex:a2"), media_key("ex:b1"), media_key("keep")
     publish.media_map.merge([(k1, PACK, 0, 10, "image/webp"), (k2, PACK, 10, 10, "image/webp"),
                              (keep, PACK, 20, 10, "image/webp")])
     publish.media_map.send(remote.upload)
-    run(publish, monkeypatch, write(withdraw, monkeypatch, tmp_path / "w.sqlite"))
+    before = remote.query("glyph-atlas-v3-runs", "SELECT * FROM runs")
+    assert [row["graphemes"] for row in before] == ["あい"]
+    grid = root / "out" / "runs-answers" / "grid-2.json.gz"
+    with closing(publish.Answers()) as answers:
+        answers.grids()
+    assert [row[0] for row in json.loads(gzip.decompress(grid.read_bytes()))] == ["あい"]
+    run(publish, monkeypatch, write(withdraw, monkeypatch, tmp_path / "w.sqlite"), *flags)
     gone = {ids(root)[i] for i in ("ex:a1", "ex:a2", "ex:b1")}
     assert not gone & set(crops(remote)) and ids(root)["codh:g1"] in crops(remote)
-    assert remote.query("glyph-atlas-v3-runs", "SELECT * FROM runs") == []
+    assert json.loads(gzip.decompress(grid.read_bytes())) == []
+    assert remote.query("glyph-atlas-v3-runs", "SELECT * FROM runs") == ([] if flags else before)
     assert entry_of(root, "ex:a2") == {"slot": 1, "id": "ex:a2", "retired": True, "withdrawn": True, "cut": 0}
     for key in (k1, k2):
         shard = json.loads(gzip.decompress((root / "out" / "media" / f"{key[:3]}.json.gz").read_bytes()))
@@ -76,7 +85,7 @@ def test_a_withdrawn_crop_leaves_the_site_with_its_record_runs_and_images(layout
     assert json.loads((max((root / "out" / "publish").glob("*-w")) / "unmapped.json").read_text()) == sorted([k1, k2, kb1])
     # Run again, the same withdrawal finds nothing to change.
     uploaded = list(remote.uploaded)
-    run(publish, monkeypatch, write(withdraw, monkeypatch, tmp_path / "again.sqlite"))
+    run(publish, monkeypatch, write(withdraw, monkeypatch, tmp_path / "again.sqlite"), *flags)
     assert remote.uploaded == uploaded
 
 
