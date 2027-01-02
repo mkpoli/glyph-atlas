@@ -1510,7 +1510,7 @@ describe('the queries', () => {
     const base: Filter = { chars: null, book: null, category: null, state: null, withheld: false, productions: new Set([2, 4]), named: false };
     for (const [filter, kind, index, tier] of [[base, 0, 'crop_listing_style', false], [{ ...base, category: 2 }, 0, 'crop_listing_style', false],
       [{ ...base, state: 1, named: true }, 0, 'crop_listing_style', false], [{ ...base, chars: new Set([1, 2]) }, 0, 'crop_deal', false],
-      [{ ...base, chars: new Set([1]), state: 0, named: true }, 1, 'crop_deal', true], [{ ...base, book: 1 }, 0, 'crop_book_style', false],
+      [{ ...base, chars: new Set([1]), state: 0, named: true }, 1, 'crop_char', true], [{ ...base, book: 1 }, 0, 'crop_book_style', false],
       [{ ...base, book: 3 }, 0, 'crop_book_style', false],
       [{ ...base, books: new Set([1, 2]) }, 0, 'crop_book_style', false],
       [{ ...base, books: new Set([1, 2]), style: 'formal' }, 0, 'crop_book_style', false],
@@ -1527,7 +1527,8 @@ describe('the queries', () => {
         ...(filter.chars ? ([[true, null], [false, null], [false, false], [false, true], [null, false], [null, true]] as const)
           .flatMap(([marked, agreed]) => ranges(filter, kind, [2, 3, 5], [0, 1, 2], tier, false, { marked, agreed, texts })) : [])]) for (const [side, after] of [['>=', false], ['<', true], ['>=', true]] as const) {
         const detail = plan(sideQuery(range, side, after), [...range.values, 0, ...(after ? [5, 9] : []), 10]);
-        expect(detail).toContain(`USING COVERING INDEX ${index}`);
+        if (index === 'crop_char') expect(detail).toMatch(/USING (?:COVERING )?INDEX crop_char/);
+        else expect(detail).toContain(`USING COVERING INDEX ${index}`);
         expect(detail).not.toContain('TEMP B-TREE');
         expect(detail).not.toMatch(/SCAN crops(?! USING)/);
       }
@@ -1574,6 +1575,26 @@ describe('the queries', () => {
     // `skips` keeps 90 days of rounds' skips and is read whole for others' skips; every other table by key.
     expect(plan(othersSkipsQuery(), ['u1'])).toMatch(/SCAN k/);
     expect(REVIEWED_IN_INSPECTOR).toContain('e.crop=c.id');
+  });
+
+  it('plans kind=0 deal queries cleanly against pre-0066 WHERE kind < 2 indexes for zero-downtime rollout', async () => {
+    const { db } = await setup();
+    db.exec('DROP INDEX IF EXISTS crop_deal');
+    db.exec('CREATE INDEX crop_deal ON crops(char, kind, priority, shuffle, id, quiz, state, production) WHERE kind < 2 AND char IS NOT NULL');
+    db.exec('DROP INDEX IF EXISTS crop_deal_style');
+    db.exec(`CREATE INDEX crop_deal_style ON crops(char, kind, ${STYLE_GROUP_EXPR}, shuffle, id, quiz, state, production, book, category, style) WHERE kind < 2 AND char IS NOT NULL`);
+    const plan = (sql: string, values: unknown[]) => (db.query(`EXPLAIN QUERY PLAN ${sql}`).all(...(values as any[])) as { detail: string }[]).map(r => r.detail).join(' | ');
+    const base: Filter = { chars: null, book: null, category: null, state: null, withheld: false, productions: new Set([2, 4]), named: false };
+    for (const [filter, idx] of [
+      [{ ...base, chars: new Set([1]) }, 'crop_deal'],
+      [{ ...base, chars: new Set([1]), style: 'cursive' }, 'crop_deal_style'],
+    ] as [Filter, string][]) {
+      for (const range of ranges(filter, 0, [2, 3, 5], [0, 1, 2])) {
+        const detail = plan(sideQuery(range, '>=', false), [...range.values, 0, 10]);
+        expect(detail).toContain(`USING COVERING INDEX ${idx}`);
+        expect(detail).not.toContain('TEMP B-TREE');
+      }
+    }
   });
 
   it('deal several ranges as one, from the seed’s point round past the highest, each page after the last', async () => {

@@ -5,6 +5,7 @@
 // file it lacks stays missing: that answer is kept at the edge too, for five minutes. Only the
 // versions `typefaceVersions.ts` names are served. Sealie, the small seal label font
 // (`scripts/build_seal_font.py`), is a build of its own with its files under `seal/`.
+import { edgeCopy } from './edgeCopy';
 import { StorageUnavailable } from './busy';
 import { FONT_VERSIONS } from './typefaceVersions';
 
@@ -30,6 +31,6 @@ export async function typefaceFile(env: Env, path: string, request?: Request, ct
     'content-length': String(object.size), etag: object.httpEtag,
     'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff',
   } }) : Response.json({ detail: 'No such font file.' }, { status: 404, headers: { 'cache-control': 'public, max-age=300' } });
-  if (cache && key && ctx) ctx.waitUntil(cache.put(key, response.clone()));
+  if (cache && key && ctx) ctx.waitUntil(cache.put(key, edgeCopy(response)));
   return response;
 }

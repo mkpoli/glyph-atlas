@@ -158,8 +158,9 @@ async function readGzipJson<T>(env: Env, r2Key: string, ctx?: ExecutionContext, 
   }
 }
 
+const NO_PAGES: Record<string, number> = {};
 export async function corpusPageIndex(env: Env, ctx?: ExecutionContext): Promise<Record<string, number>> {
-  return (await readGzipJson<Record<string, number>>(env, corpusIndexKey(), ctx)) ?? {};
+  return (await readGzipJson<Record<string, number>>(env, corpusIndexKey(), ctx)) ?? NO_PAGES;
 }
 
 export async function corpusBookPages(env: Env, bookKey: string, ctx?: ExecutionContext): Promise<CorpusBookBundle | null> {

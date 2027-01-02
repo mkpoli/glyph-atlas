@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import json
+import re
 import warnings
 from collections.abc import Callable, Hashable, Iterable, Mapping
 from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
 
 import numpy as np
@@ -137,6 +140,64 @@ def table_order(entries: Iterable[Entry], *, sparse: bool) -> dict[str, tuple[st
     return result
 
 
+REFERENCE_HELP = (
+    "Optional fallback drawings. Supply SHA256(UTF-8 text).png and a matching .json (see neighbour_check)."
+)
+
+
+def _complete_drawing(data: object, text: str) -> bool:
+    if not isinstance(data, dict) or data.get("text") != text:
+        return False
+    if any(data.get(field) != [] for field in ("missing", "slots", "pua")):
+        return False
+    parts = data.get("parts")
+    if not isinstance(parts, list):
+        return False
+    visible = False
+    for part in parts:
+        if not isinstance(part, dict) or any(
+            not isinstance(part.get(key, False), bool) for key in ("cut", "operandOnly")
+        ):
+            return False
+        if part.get("operandOnly"):
+            continue
+        path = part.get("d")
+        if not isinstance(path, str) or not re.match(r"^\s*[Mm]\s*[-+.0-9]", path):
+            return False
+        if not part.get("cut"):
+            visible = True
+    return visible
+
+
+def _fallback(directory: Path, text: str) -> Image.Image | None:
+    """Read a PNG and its same-stem JSON from the same composition.
+
+    Export from the drawing before flattening, using the final encoded PNG bytes::
+
+        const {missing, slots, pua = [], parts} = drawing
+        const png_sha256 = createHash("sha256").update(png).digest("hex")
+        writeFileSync(stem + ".json", JSON.stringify({text, png_sha256, missing, slots, pua, parts}))
+
+    Replacing the PNG invalidates the old component check.
+    """
+    path = directory / (sha256(text.encode()).hexdigest() + ".png")
+    try:
+        data = json.loads(path.with_suffix(".json").read_bytes())
+        if not _complete_drawing(data, text):
+            return None
+        raw = path.read_bytes()
+        if data.get("png_sha256") != sha256(raw).hexdigest():
+            return None
+        with Image.open(BytesIO(raw), formats=["PNG"]) as im:
+            rgba = im.convert("RGBA")
+            paper = Image.new("L", im.size, 255)
+            paper.paste(rgba.convert("L"), mask=rgba.getchannel("A"))
+            low, high = paper.getextrema()
+            return paper if low < high else None
+    except (OSError, ValueError, Image.DecompressionBombError):
+        return None
+
+
 class HanReader:
     def __init__(
         self,
@@ -173,12 +234,10 @@ class HanReader:
             return None
         if text and text not in self.cache:
             ref = self.anchor(text if len(text) == 1 else encoded_for_ids(text))
-            if ref is None and self.references:
-                path = self.references / (sha256(text.encode()).hexdigest() + ".png")
-                if path.is_file():
-                    with Image.open(path) as im:
-                        ref = self.features(im.convert("L"))
-                        self.fallback.add(text)
+            if ref is None and self.references and (drawing := _fallback(self.references, text)) is not None:
+                ref = self.features(drawing)
+                if ref is not None:
+                    self.fallback.add(text)
             self.cache[text] = ref
         return self.cache.get(text)
 

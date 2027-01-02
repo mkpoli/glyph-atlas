@@ -6,10 +6,10 @@
 -- picks, wrapping round past the highest, so each seed shows a different but stable order that an index
 -- serves as it stands.
 
--- One character's collected crops or corpus glyphs: a browse page of a character or grapheme reads one
--- range per character, and a review round one per character, kind and priority, the collected crops
--- first. Corpus glyphs no one has read have no character and are never dealt, so they have no entry.
-CREATE INDEX crop_deal ON crops(char, kind, priority, shuffle, id, quiz, state, production) WHERE kind < 2 AND char IS NOT NULL;
+-- One character's collected crops (`kind = 0`): a browse page of a character or grapheme reads one
+-- range per character, and a review round one per character and priority. Corpus glyphs (`kind = 1`)
+-- read from `crop_char` or `crop_char_book` instead so corpus imports do not write deal-index rows.
+CREATE INDEX IF NOT EXISTS crop_deal ON crops(char, kind, priority, shuffle, id, quiz, state, production) WHERE kind = 0 AND char IS NOT NULL;
 
 -- The Flagged view: every collected crop flagged or hard to read (state 2 or 4), withheld or not.
 CREATE INDEX crop_flagged ON crops(shuffle, id) WHERE kind = 0 AND state IN (2, 4);

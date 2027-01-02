@@ -5,6 +5,7 @@
 // too, for five minutes. Only the versions `composerVersions.ts` names are served. A path is any file
 // of the export, in folders as deep as it nests them. Any site may read it: the export is public and
 // read-only, and a read sends no credentials.
+import { edgeCopy } from './edgeCopy';
 import { StorageUnavailable } from './busy';
 import { COMPOSER_VERSIONS } from './composerVersions';
 
@@ -39,6 +40,6 @@ export async function composerFile(env: Env, path: string, request?: Request, ct
     'content-length': String(object.size), etag: object.httpEtag,
     'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff', ...SHARED,
   } }) : Response.json({ detail: 'No such composer file.' }, { status: 404, headers: { 'cache-control': 'public, max-age=300', ...SHARED } });
-  if (cache && key && ctx) ctx.waitUntil(cache.put(key, response.clone()));
+  if (cache && key && ctx) ctx.waitUntil(cache.put(key, edgeCopy(response)));
   return response;
 }

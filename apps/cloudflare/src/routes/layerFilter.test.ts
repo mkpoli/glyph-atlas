@@ -174,12 +174,13 @@ describe('composable layer filter (/atlas/filter)', () => {
         }
         expect(ranges.length).toBeGreaterThan(0);
         for (const range of ranges) {
-          expect(range.index).toBe(scope.expectedIndex);
+          const allowed = scope.expectedIndex === 'crop_deal_style' ? ['crop_deal_style', 'crop_char'] : [scope.expectedIndex];
+          expect(allowed).toContain(range.index);
           for (const cursor of [null, { shuffle: 100, id: 1 }]) {
             const rq = cropRangePageQuery(range, layers, scope.filter, scope.state, outerExtra, cursor, 1000, 61);
             const plan = db.query(`EXPLAIN QUERY PLAN ${rq.sql}`).all(...rq.values) as { detail: string }[];
             const details = plan.map(r => r.detail);
-            expect(details.some(d => d.includes(`USING INDEX ${scope.expectedIndex}`) || d.includes(`USING COVERING INDEX ${scope.expectedIndex}`))).toBe(true);
+            expect(details.some(d => d.includes(`USING INDEX ${range.index}`) || d.includes(`USING COVERING INDEX ${range.index}`))).toBe(true);
             expect(details.some(d => /\bSCAN crops\b/.test(d) && !d.includes('USING INDEX') && !d.includes('USING COVERING INDEX'))).toBe(false);
             expect(details.some(d => d.includes('USE TEMP B-TREE FOR ORDER BY'))).toBe(false);
           }

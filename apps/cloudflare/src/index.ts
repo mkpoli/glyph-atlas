@@ -1,4 +1,5 @@
 // Catalogue snapshots are published offline. All online review mutations use D1 transactions.
+import { toSite } from './edgeCopy';
 import { body, canonical, integer, literal, single, text } from './input';
 export { canonical, compose, literal, single } from './input';
 export { recordRanges } from './records';
@@ -566,7 +567,7 @@ export default {
     const isPublicApi=new URL(request.url).pathname.startsWith('/api/v1/');
     const scoped=!isPublicApi&&wroteLately(request.headers.get('cookie'))?markFreshEnv({...env,CATALOGUE_LAG:'0' as string} as Env):env;
     const outcome=await retried(()=>routes.fetch(request,scoped,ctx),read?READ_BUDGET:0);
-    if('value' in outcome)return read||isPublicApi?outcome.value:markWriter(outcome.value,Number(env.CATALOGUE_LAG),browse.KEPT_SECONDS);
+    if('value' in outcome)return read||isPublicApi?toSite(outcome.value):markWriter(outcome.value,Number(env.CATALOGUE_LAG),browse.KEPT_SECONDS);
     const path=new URL(request.url).pathname,open=openHeaders(path);
     const busy=transient(outcome.error);
     console.error(JSON.stringify({event:'request_failed',path,method:request.method,busy,attempts:outcome.attempts,...described(outcome.error)}));
