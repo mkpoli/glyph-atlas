@@ -100,11 +100,11 @@ class Plan:
 
 
 def within(waiting: dict[str, list[reclaim.LiveEntry]], limit: int) -> dict[str, list[reclaim.LiveEntry]]:
-    """The packs to write anew now, in name order, until their pictures make up `limit` bytes."""
+    """The packs to write anew now, in name order, until their pictures make up `limit` bytes; one at least."""
     taken, total = {}, 0
     for name, entries in waiting.items():
         total += sum(entry.size for entry in entries)
-        if total > limit:
+        if total > limit and (taken or limit <= 0):
             break
         taken[name] = entries
     return taken

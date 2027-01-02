@@ -63,7 +63,7 @@ def plain(raw: bytes) -> bytes:
 
 
 def newest(bundles: Iterable[tuple[str, datetime]], now: datetime) -> list[str]:
-    """The newest bundle of each page, and the one before while the newest may not be served everywhere."""
+    """The newest bundle of each page, and those before it while the one that replaced them may not be served everywhere."""
     pages: dict[str, list[tuple[int, str, datetime]]] = defaultdict(list)
     for name, written in bundles:
         if match := BUNDLE.fullmatch(name):
@@ -71,7 +71,8 @@ def newest(bundles: Iterable[tuple[str, datetime]], now: datetime) -> list[str]:
     taken: list[str] = []
     for held in pages.values():
         held.sort(reverse=True)
-        taken += [name for _, name, _ in held[:2 if now - held[0][2] < SETTLED else 1]]
+        # A bundle counts until the one after it has settled.
+        taken += [name for at, (_, name, _) in enumerate(held) if at == 0 or now - held[at - 1][2] < SETTLED]
     return sorted(taken)
 
 
@@ -79,7 +80,8 @@ def rclone(*args: str) -> bytes:
     return subprocess.run(["rclone", *args, "--s3-no-check-bucket"], check=True, stdout=subprocess.PIPE).stdout
 
 
-def fetch(site: Path, remote: str) -> None:
+def fetch(site: Path, remote: str, source: str) -> None:
+    """The site's files from both stores, since new ones go to B2, and the sizes of the packs to copy."""
     site.mkdir(parents=True, exist_ok=True)
     rclone("copy", f"{remote}/v3", str(site / "v3"), "--exclude", "/pages/**", "--exclude", "/votes/**", "--checksum",
            "--transfers", "32", "--fast-list")
@@ -91,7 +93,7 @@ def fetch(site: Path, remote: str) -> None:
     chosen.write_text("".join(f"{name}\n" for name in names))
     rclone("copy", f"{remote}/v3/pages", str(site / "v3/pages"), "--files-from-raw", str(chosen), "--no-traverse",
            "--size-only", "--transfers", "32")
-    packs = json.loads(rclone("lsjson", f"{remote}/packs", "--files-only", "--no-modtime", "--no-mimetype", "--fast-list"))
+    packs = json.loads(rclone("lsjson", f"{source}/packs", "--files-only", "--no-modtime", "--no-mimetype", "--fast-list"))
     (site / "packs.json").write_text(json.dumps({f"packs/{f['Path']}": f["Size"] for f in packs}))
 
 
@@ -264,10 +266,12 @@ def main(argv: list[str] | None = None, read: Read | None = None) -> int:
     make.add_argument("--share", type=float, default=SHARE)
     make.add_argument("--records-in-keep", action="store_true", help="the --keep lists cover the corpus records; do not read them")
     for stage in (get, make):
-        stage.add_argument("--remote", default="r2:glyph-atlas")
+        stage.add_argument("--remote", default=f"{os.environ.get('ATLAS_BOTH_REMOTE', 'atlasfiles')}:glyph-atlas",
+                           help="both stores, in the site's order (docs/file-storage.md)")
+    get.add_argument("--source", default="r2:glyph-atlas", help="the store whose packs are to be copied")
     args = parser.parse_args(argv)
     if args.stage == "fetch":
-        fetch(args.site, args.remote)
+        fetch(args.site, args.remote, args.source)
         return 0
 
     shown, lists = Shown(), {}

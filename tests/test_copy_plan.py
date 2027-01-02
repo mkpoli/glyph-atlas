@@ -143,6 +143,12 @@ def test_a_folder_without_records_is_refused(tmp_path):
         copy_plan.main(["plan", str(tmp_path), str(tmp_path / "plan.sqlite")])
 
 
+def test_every_bundle_replaced_lately_counts():
+    now = datetime(2027, 1, 2, tzinfo=UTC)
+    held = [(f"7-{rev}.json.gz", now - timedelta(hours=hours)) for rev, hours in ((9, 90), (10, 80), (11, 2), (12, 1))]
+    assert copy_plan.newest(held, now) == ["7-10.json.gz", "7-11.json.gz", "7-12.json.gz"]
+
+
 def test_the_bundle_before_counts_while_the_newest_is_fresh():
     now = datetime(2027, 1, 2, tzinfo=UTC)
     old = now - timedelta(days=9)
