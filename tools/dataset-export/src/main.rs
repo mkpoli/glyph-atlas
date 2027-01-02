@@ -25,10 +25,13 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::Instant;
 use store::{Bucket, Database, Files};
+use tokio::sync::Semaphore;
 
 const REQUESTS_AT_ONCE: usize = 512;
 /// Far more than the network needs: R2 can hold back a pack it has not served lately for minutes, and these waits must overlap.
 const PACKS_AT_ONCE: usize = 512;
+/// Records whose images may be in memory at a time, about 4 KB each.
+const RECORDS_AT_ONCE: usize = 400_000;
 /// The most records of one pack read together.
 const BATCH: usize = 4_000;
 /// One crop in this many may be missing from its page's file; more than that is a fault and not a page being republished.
@@ -108,15 +111,19 @@ async fn main() -> Result<()> {
             _ => batches.push(vec![record]),
         }
     }
+    let room = Arc::new(Semaphore::new(RECORDS_AT_ONCE));
     let mut read = stream::iter(batches.into_iter().map(|records| {
-        let images = images.clone();
-        tokio::spawn(async move { images.read(&records).await.map(|images| Batch { records, images }) })
+        let (images, room) = (images.clone(), room.clone());
+        tokio::spawn(async move {
+            let _room = room.acquire_many_owned(records.len() as u32).await?;
+            images.read(&records).await.map(|images| (Batch { records, images }, _room))
+        })
     }))
     .buffered(PACKS_AT_ONCE);
     let mut failed = None;
     while let Some(batch) = read.next().await {
         match batch.map_err(Into::into).and_then(|b| b) {
-            Ok(batch) => {
+            Ok((batch, _room)) => {
                 if !tokio::task::block_in_place(|| writer.write(batch)) {
                     break;
                 }

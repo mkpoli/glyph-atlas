@@ -105,6 +105,8 @@ async fn answer_to(request: reqwest::RequestBuilder, range: Option<(u64, u64)>, 
                 let short = wanted.map_or(0, |wanted| wanted - held.len());
                 return if short == 0 { Answer::Whole } else { Answer::Again(None, anyhow!("sent {short} bytes too few")) };
             }
+            // All is there, only the end of the answer is not.
+            Err(_) if wanted == Some(held.len()) => return Answer::Whole,
             Err(error) => {
                 let part = range.map_or(String::new(), |(start, end)| format!(" of bytes {start}-{}", end - 1));
                 return Answer::Again(None, anyhow::Error::from(error).context(format!("stopped after {} bytes{part}, ray {ray}", held.len() - before)));
@@ -223,10 +225,12 @@ impl Files {
             if let Some(found) = self.get_from(group, key, range).await? {
                 // A bucket that only stood in for a stalled one is not remembered.
                 if range.is_some() && !found.stood_in {
-                    let holder = *self.held_by.lock().unwrap().entry(key.to_owned()).or_insert(found.index);
-                    // Ranges are read side by side: the first answer decides the bucket, and another one's bytes are not taken.
-                    if holder != found.index && !addressed(key) {
-                        return Ok(None);
+                    let mut held_by = self.held_by.lock().unwrap();
+                    if addressed(key) {
+                        held_by.insert(key.to_owned(), found.index);
+                    } else if *held_by.entry(key.to_owned()).or_insert(found.index) != found.index {
+                        // Ranges are read side by side, and two buckets may hold different packs of this name.
+                        bail!("{key} came from two buckets");
                     }
                 }
                 return Ok(Some(found.body));
@@ -257,8 +261,10 @@ impl Files {
             let rest = range.map(|(start, end)| (start + before as u64, end));
             let answer = self.ask(&self.buckets[index], key, rest, &mut held).await?;
             let brought = held.len() - before;
-            if matches!(answer, Answer::Again(..)) && !(continued && rest.is_some_and(|(start, end)| (brought as u64) < end - start)) {
-                held.clear();
+            match answer {
+                Answer::Again(..) if !continued => held.clear(),
+                Answer::Refused(_) => held.truncate(before),
+                _ => {}
             }
             // Slow is not stuck: the count of attempts begins again when one brought something that is kept.
             let tries = if continued && brought >= PROGRESS { 1 } else { tries };
@@ -500,7 +506,7 @@ mod tests {
         let files = two(first, second);
         let range = || files.get("pack-10001.bin", Some((0, 4)));
         let (one, other) = tokio::join!(range(), range());
-        assert_eq!([one, other].into_iter().filter(|body| body.as_ref().unwrap().is_some()).count(), 1);
+        assert_eq!([one, other].into_iter().filter(|body| matches!(body, Ok(Some(_)))).count(), 1);
     }
 
     #[tokio::test]
@@ -527,6 +533,18 @@ mod tests {
         // A numbered pack is read again from the start.
         let (body, _) = read("pack-10001.bin", vec![stalled()[0], whole()[0]].leak(), &[LACKS]).await;
         assert_eq!(body.unwrap().unwrap(), b"ink!");
+    }
+
+    #[tokio::test]
+    async fn bytes_of_a_refused_answer_are_not_kept() {
+        const CHUNKED: &str = "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-3/9\r\nTransfer-Encoding: chunked\r\n\r\n";
+        let pack = format!("packs/{}.bin", "a".repeat(64));
+        let long = vec![&*format!("{CHUNKED}2\r\nno\r\n5\r\nnever\r\n0\r\n\r\n").leak()].leak();
+        assert_eq!(read(&pack, long, whole()).await.0.unwrap().unwrap(), b"ink!");
+        // All bytes of the range are there and only the end of the answer is missing.
+        let open = vec![&*format!("{CHUNKED}4\r\nink!\r\n").leak()].leak();
+        let (body, asked) = read(&pack, open, &[LACKS]).await;
+        assert_eq!((body.unwrap().unwrap(), asked), (b"ink!".to_vec(), [1, 0]));
     }
 
     #[tokio::test]
