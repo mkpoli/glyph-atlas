@@ -294,9 +294,12 @@ def snapshot(store: Path, atlas_out: Path, *, encoder: str, now: float | None = 
         _set_meta(db, "encoder", encoder)
 
         known_pages = dict(db.execute("SELECT page_id, rev FROM pages"))
-        # A store from before moved records were followed reads every page once more.
-        follows = _get_meta(db, "follows_records") == "1" or not known_pages
-        changed_pages = [(pid, rev) for pid, rev in live_pages.items() if not follows or known_pages.get(pid) != rev]
+        # A store from before moved records were followed reads every page once more, in the order of their ids.
+        # `reread_to` is the last of them already read, so that a stopped reading goes on from there.
+        follows = _get_meta(db, "follows_records") == "1"
+        reread_to = int(_get_meta(db, "reread_to", "0") or 0)
+        changed_pages = [(pid, rev) for pid, rev in sorted(live_pages.items())
+                         if known_pages.get(pid) != rev or not follows and pid > reread_to]
         existing_count = db.execute("SELECT count(*) FROM crops").fetchone()[0]
         bulk_mode = existing_count == 0 and len(changed_pages) > 1000
         if bulk_mode:
@@ -405,10 +408,14 @@ def snapshot(store: Path, atlas_out: Path, *, encoder: str, now: float | None = 
                         updates_place,
                     )
                 db.executemany("INSERT OR REPLACE INTO pages(page_id, rev) VALUES(?, ?)", batch)
+                if not follows:
+                    reread_to = max(reread_to, batch_pids[-1])
+                    _set_meta(db, "reread_to", str(reread_to))
                 db.commit()
                 if len(changed_pages) >= page_batch and ((start + len(batch)) % (page_batch * 2) == 0 or start + len(batch) == len(changed_pages)):
                     _log(f"snapshot: {start + len(batch)}/{len(changed_pages)} pages ({added} added, {time.time() - t0:.1f}s)")
         _set_meta(db, "follows_records", "1")
+        db.execute("DELETE FROM meta WHERE key='reread_to'")
         db.commit()
 
         # Reconcile label changes / retirements / additions on unchanged pages (skipped on empty initial load).
