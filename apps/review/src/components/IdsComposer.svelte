@@ -60,15 +60,15 @@
     const entry = synced[pathKey(path)]
     return entry && write(part) === entry.written ? entry.base : null
   }
-  function withSync(path, entry) {
+  function withSync(path, entry, from = synced) {
     const key = pathKey(path)
     if (!entry) {
-      if (!(key in synced)) return synced
-      const next = { ...synced }
+      if (!(key in from)) return from
+      const next = { ...from }
       delete next[key]
       return next
     }
-    return { ...synced, [key]: entry }
+    return { ...from, [key]: entry }
   }
   let field = $state(null), slot = $state(null), root = $state(null), treeEl = $state(null), undoBtn = $state(null), redoBtn = $state(null)
   let past = $state.raw([]), future = $state.raw([]), typing = false, run = false
@@ -427,19 +427,24 @@
     const part = partAt(tree, path)
     const next = form === null ? null : replaceNested(part, item.path, form, describe)
     if (next === null) return
-    const base = syncBaseFor(part, path) ?? (typeof part === 'string' ? part : null)
-    if (base) {
-      const place = path ? placeAt(tree, path) : null
-      const bigOwn = ownForms(base, variationFamiliesOfPart(base, { place }), path)
-      const matched = bigOwn ? matchBigForm(next, bigOwn.forms, describe) : null
-      if (matched) {
-        change(replaceAt(tree, path, readForm(matched.text)), path, { synced: withSync(path, null) })
-        return
-      }
-      change(replaceAt(tree, path, next), path, { synced: withSync(path, { base: lookupChar(base) || base, written: write(next) }) })
-      return
+    settle(next, path, syncBaseFor(part, path) ?? (typeof part === 'string' ? part : null))
+  }
+  /**
+   * Puts `next` at `path`. Where it changes the inside of a composite part, `base` or the nearest one around it
+   * that an earlier pick took apart, the result is written as the form of that part it equals, or kept as a
+   * combination of its own beside those forms.
+   */
+  function settle(next, path, base = null, from = synced) {
+    let at = path, part = next
+    for (let n = path.length - 1; !base && n >= 0; n--) {
+      base = syncBaseFor(partAt(tree, path.slice(0, n)), path.slice(0, n))
+      if (base) { at = path.slice(0, n); part = partAt(replaceAt(tree, path, next), at) }
     }
-    change(replaceAt(tree, path, next), path)
+    if (!base) { change(replaceAt(tree, path, next), path, { synced: from }); return }
+    const own = ownForms(base, variationFamiliesOfPart(base, { place: placeAt(tree, at) }), at)
+    const landed = matchBigForm(part, [...own?.forms ?? [], { id: base, text: base }], describe)
+    change(replaceAt(tree, at, landed ? readForm(landed.text) : part), landed ? at : path,
+      { synced: withSync(at, landed ? null : { base: lookupChar(base) || base, written: write(part) }, from) })
   }
   /** A form's text as the part it writes. */
   function readForm(form) {
@@ -448,7 +453,7 @@
   }
   function applyOwn(form, path) {
     if (disabled || draftBlocked() || text(partAt(tree, path)) === form) return
-    change(replaceAt(tree, path, readForm(form)), path, { synced: withSync(path, null) })
+    settle(readForm(form), path, null, withSync(path, null))
   }
   const pickedGroups = $derived(formGroups(activePart, chosen))
   // The components readers can add a form to: the chosen part, without a selector, then those inside it.
@@ -484,7 +489,8 @@
     const path = targetPath ?? []
     const current = path.length ? partAt(tree, path) : tree
     const next = chooseVariation(current, family, formId)
-    if (next !== null) change(replaceAt(tree, path, next), targetPath)
+    if (next === null) return
+    if (targetPath) settle(next, path, syncBaseFor(current, path)); else change(replaceAt(tree, path, next), targetPath)
   }
   const grassLabel = id => id === 'connected' ? t('form.ids.grass.connected') : id === 'split' ? t('form.ids.grass.split') : t('form.ids.grass.inward')
   const familyLabel = family => family.occurrence?.kind === 'grass' ? `${t('form.ids.grass.head')} · UCV ${family.ucv}` : family.label ?? family.subjects?.[0] ?? ''
