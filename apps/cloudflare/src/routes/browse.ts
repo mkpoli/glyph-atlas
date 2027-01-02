@@ -1576,7 +1576,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   // may deal (named, not withheld) and, naming a grapheme, only its members'; narrowed to a book, only that book's.
   const counted: Filter = { chars: members ? new Set(members.ids) : null, book: review ? book : null, books: review ? books : null, category: null,
     excludeCategory: review ? excludeCategory : null, styles: review ? styles : null, styleCodes: review ? exactStyleCodes : null, state: null, withheld, productions, named: review };
-  const facetsKey = review ? null : new Request(`${url.origin}/atlas/facets?s=2&pub=${encodeURIComponent(pub)}&production=${encodeURIComponent(production)}&withheld=${
+  const facetsKey = review ? null : new Request(`${url.origin}/atlas/facets?s=3&pub=${encodeURIComponent(pub)}&production=${encodeURIComponent(production)}&withheld=${
     withheld ? 'show' : 'hide'}&v=${encodeURIComponent(version)}`);
   const hit = facetsKey ? await caches.default.match(facetsKey) : undefined;
   const facets: { counts: Record<StateName, number>; categories: Category[]; documents: Book[] } = hit ? await hit.json()

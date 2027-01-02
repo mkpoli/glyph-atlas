@@ -201,9 +201,9 @@ export function sourceWhere(source: Source, kind: 0 | 1): { where: string[]; val
 
 // The statuses of a grapheme slot that file its crop.
 export const FILING = ['asserted', 'accepted', 'adjudicated'];
-// The claims in force are read a page of this many at a time, and at most this many in all: some four
-// times what the collection holds. Past it the claims beyond are not applied, which the log says.
-export const FILED_PAGE = 10_000, FILED_MAX = 100_000;
+// The claims in force are read a page of this many at a time, and at most this many in all: some twice
+// what the collection holds. Past it the claims beyond are not applied, which the log says.
+export const FILED_PAGE = 10_000, FILED_MAX = 60_000;
 // The crops a grapheme claim files, on each crop's effective cut (the next one while a redrawn box waits
 // in `reviews`, as the inspector reads the slot), with what their counts are kept by: one range of
 // `current_claim_object` (every crop read as some grapheme), in its order from the claim after the bound
@@ -237,7 +237,12 @@ const CLAIMS_TTL_MS = 3600_000;
 // At the edge each claim is the list of its values in this order, which is under half the size of named ones.
 const FILED_FIELDS = ['id', 'grapheme', 'head', 'char', 'family', 'kind', 'book', 'production', 'category', 'shuffle', 'style', 'state', 'quiz', 'visual_group', 'decade'] as const satisfies readonly (keyof FiledAt)[];
 const packed = (rows: FiledAt[]) => rows.map(row => FILED_FIELDS.map(field => row[field]));
-const unpacked = (rows: unknown[][]) => rows.map(row => Object.fromEntries(FILED_FIELDS.map((field, i) => [field, row[i]])) as FiledAt);
+// Each list gives way to its claim in place, so the two are never both held for every claim.
+function unpacked(rows: unknown[][]): FiledAt[] {
+  const out = rows as unknown[];
+  for (let at = 0; at < rows.length; at++) out[at] = Object.fromEntries(FILED_FIELDS.map((field, i) => [field, rows[at][i]]));
+  return out as FiledAt[];
+}
 let claimsSeq = 0;
 // Keep only settled values (never in-flight promises, which belong to their request in workerd).
 const claimsMemory = new WeakMap<D1Database, { key: string; rows: FiledAt[]; seq: number; until: number }>();
@@ -272,12 +277,12 @@ export async function filedClaimsKept(env: Env, version: string, now = Date.now(
 /** Every crop a grapheme claim files, with the key of the head of the family it files it under now. */
 export async function filedClaims(env: Env): Promise<FiledAt[]> {
   const rows: Filed[] = [], seen = new Set<number>();
-  for (let after: [string, string] = ['', '']; ;) {
+  for (let after: [string, string] = ['', ''], read = 0; ;) {
     const page = (await env.ATLAS.prepare(filedClaimsQuery()).bind(...after).all<Filed & { subject: string }>()).results;
     // A claim rewritten between two pages can be met under both its graphemes; the first holds.
     for (const { subject: _, ...row } of page) if (!seen.has(row.id)) { seen.add(row.id); rows.push(row) }
     if (page.length < FILED_PAGE) break;
-    if (rows.length >= FILED_MAX) { console.warn(JSON.stringify({ event: 'grapheme_claims_capped', read: rows.length })); break }
+    if ((read += page.length) >= FILED_MAX) { console.warn(JSON.stringify({ event: 'grapheme_claims_capped', read })); break }
     const last = page[page.length - 1];
     after = [last.grapheme, last.subject];
   }
