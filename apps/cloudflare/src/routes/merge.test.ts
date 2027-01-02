@@ -175,6 +175,19 @@ describe('merging split crops on the site (#1487)', () => {
     expect(restoredShi.n).toBe(2);
   });
 
+  it('reads the grapheme claims again once a claimed crop is retired, and once it is back', async () => {
+    const { db, post, a0, a1 } = setup();
+    db.exec(`INSERT INTO current_claims(subject,predicate,scope,slot,crop,cut,status,object,members,supporting,claims,resolver,at)
+      VALUES('c','has_grapheme','','',${a1},0,'asserted','U+5343','[]','[]','[]','r','t')`);
+    const rev = () => Number((db.query(`SELECT value FROM site WHERE key='claims_rev'`).get() as { value: string } | null)?.value ?? 0);
+    const merge = async (id: string, target: number, source: number) => (await post('/atlas/merges', { id, target: publicId(target), sources: [publicId(source)],
+      character: '千', revisions: { [publicId(target)]: 0, [publicId(source)]: 0 } }))?.status;
+    expect(await merge('22222222-2222-4222-8222-222222222222', a0, a1)).toBe(200);
+    expect(rev()).toBe(1);
+    expect((await post('/atlas/rounds/22222222-2222-4222-8222-222222222222/undo', {}))?.status).toBe(200);
+    expect(rev()).toBe(2);
+  });
+
   it('computes the union box by default and follows chained merge redirects', async () => {
     const { env, post, a0, a1, a2 } = setup();
     const res1 = await post('/atlas/merges', {
