@@ -90,10 +90,16 @@ export function inferFormGrapheme(found) {
   return ''
 }
 
+/** Whether a gallery lists and counts no crop at all. A corpus that did not answer is not an empty one.
+ *  The card of an unencoded description carries no counts of its own, so only its gallery tells. */
+const isEmpty = gallery => !gallery.corpusFault
+  && ![gallery.total, gallery.available, gallery.withheld, gallery.corpusTotal, gallery.local.length, gallery.corpus.length].some(Boolean)
+
 /**
  * Server loader of a described form's page: reuses the same gallery shape as grapheme, character
  * and structure pages, keeping the grapheme header intact with the form highlighted while showing
  * only the crops carrying that form. A sequence that names no described form is shown as a character.
+ * One with no crops, in another spelling than the site's own (`typed`), leads to the page of that spelling.
  */
 export async function loadFormGallery({ fetch, params, url }) {
   const decoded = decodeGlyphSlug(params.id)
@@ -104,17 +110,28 @@ export async function loadFormGallery({ fetch, params, url }) {
   const rawGrapheme = url.searchParams.get('grapheme') ?? ''
   const askedGrapheme = rawGrapheme ? (unslug(rawGrapheme) ?? rawGrapheme) : ''
   // A sequence with no described form is still a character of its own (an unencoded IDS with crops): its page is its gallery.
+  const spelling = decoded && isSequence(decoded.text) ? typed(decoded.text) : null
+  const spelled = spelling?.scheme === 'ids' && spelling.value !== decoded.text ? spelling.value : ''
   let found
   try {
     found = await formGlyphs(decoded ? decoded.text : params.id, { fetch })
   } catch (e) {
     if (e.status !== 404 || !decoded || !isSequence(decoded.text)) throw refused(e)
-    const spelled = typed(decoded.text)
-    if (typeof spelled === 'object' && spelled.scheme === 'ids' && spelled.value !== decoded.text) {
-      found = await formGlyphs(spelled.value, { fetch }).catch(err => (err.status === 404 ? null : refused(err)))
+    if (spelled) {
+      found = await formGlyphs(spelled, { fetch }).catch(err => (err.status === 404 ? null : refused(err)))
     }
   }
-  if (!found) return loadGallery('character', { fetch, params: { ...params, code: params.id }, url })
+  if (!found) {
+    const at = { fetch, params: { ...params, code: params.id } }
+    const shown = await loadGallery('character', { ...at, url })
+    if (spelled && isEmpty(shown.gallery)) {
+      // The address may narrow the page, so what stands there is asked for whole, withheld crops included.
+      const whole = await loadGallery('character', { ...at, url: new URL('?withheld=show', url) })
+      // Crops can be put back under the old spelling, so the address is not moved for good.
+      if (isEmpty(whole.gallery)) redirect(307, localize(formAddress('', '', {}, spelled), params.lang) + url.search)
+    }
+    return shown
+  }
   if (/^fm:/i.test(params.id) && found.scheme !== 'unicode' && found.form) {
     const [path, query] = formAddress(found.id, rawGrapheme, {}, found.form).split('?')
     const extra = new URLSearchParams(url.searchParams)
