@@ -119,6 +119,10 @@
   const crops = v => (v.count ?? 0) + (v.corpus_count ?? 0)
   // What a chip's number counts: the crops filed under it here and the corpus glyphs recorded for it.
   const glyphCount = v => crops(v) ? t('explore.meta.glyphs', { count: crops(v) }) : undefined
+  // A form some of whose examples are read as this grapheme opens with those, and says how many of all its examples they are.
+  const readHere = v => crops(v.read_here ?? {})
+  const readAddress = v => characterAddress(v.code_point, readHere(v) ? { grapheme: grapheme?.code_point ?? card.code_point } : {})
+  const readTitle = v => readHere(v) ? `${t('grapheme.readAs', { char: v.char, grapheme: grapheme?.char ?? card.char })}: ${t('readAs.share', { count: readHere(v), total: v.read_here.total })}\n` : ''
   const shareLabel = v => writers.has(v.code_point) ? t('chips.alsoOther') : t('chips.alsoWritten', { char: card.char })
   // The 構形 of the grapheme's 字体, each with the characters and described forms that share it (峰 and
   // 峯 are two, 說 and 説 one, and ⿰月兊 sits with 脫), its small seal characters last in theirs and
@@ -249,6 +253,8 @@
   {#if crops(member)}<small class="use">{formatNumber(crops(member))}</small>{/if}
 {/snippet}
 
+{#snippet uses(v)}{#if readHere(v)}<b class="read-here">{formatNumber(readHere(v))}</b>/{formatNumber(v.read_here.total)}{:else}{formatNumber(crops(v))}{/if}{/snippet}
+
 {#snippet head()}<ScriptText {...labelParts(grapheme.char)} titled={false} />{#if crops(grapheme)}<small>{formatNumber(crops(grapheme))}</small>{/if}{/snippet}
 
 {#snippet choice(member)}
@@ -271,7 +277,7 @@
               {:else}<a class="variant" href={localize(graphemeAddress(grapheme.code_point, grapheme.char, narrowed))} title={glyphCount(grapheme)}>{@render head()}</a>{/if}</div>
           {/if}
           {#each writes as v (v.code_point)}
-            <a class="variant" href={localize(graphemeAddress(v.code_point, v.char))} title={glyphCount(v) ? `${shareLabel(v)}\n${glyphCount(v)}` : shareLabel(v)}><ScriptText {...labelParts(v.char)} titled={false} />{#if shared}<small class="share">{t('chips.shared')}</small>{/if}{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</a>
+            <a class="variant" href={localize(readHere(v) ? readAddress(v) : graphemeAddress(v.code_point, v.char))} title={readTitle(v) + (glyphCount(v) ? `${shareLabel(v)}\n${glyphCount(v)}` : shareLabel(v))}><ScriptText {...labelParts(v.char)} titled={false} />{#if shared}<small class="share">{t('chips.shared')}</small>{/if}{#if crops(v) || readHere(v)}<small>{@render uses(v)}</small>{/if}</a>
           {/each}
         </div>
       </div>
@@ -334,8 +340,8 @@
             </svelte:element>
           {:else if entry.kind === 'written'}
             {@const v = entry.item}
-            <a class="variant" href={localize(characterAddress(v.code_point))} title={relationTitle(v)}
-              {@attach decomposable(v.char) ? idsCard(idsTextOf(v), { char: v.char, script: v.script || 'han', lang: 'zh' }) : idsCard('')}><ScriptText text={v.char} script={v.script} lang="zh" titled={false} />{#if named(v)}<small class="code">{v.code_point}</small>{/if}{#if sharedWriters.has(v.code_point)}<small class="share">{t('chips.shared')}</small>{/if}<small>{#if !v.widens}{mainRelation(v)}{#if crops(v)}{' · '}{/if}{/if}{#if crops(v)}{formatNumber(crops(v))}{/if}</small></a>
+            <a class="variant" href={localize(readAddress(v))} title={readTitle(v) + relationTitle(v)}
+              {@attach decomposable(v.char) ? idsCard(idsTextOf(v), { char: v.char, script: v.script || 'han', lang: 'zh' }) : idsCard('')}><ScriptText text={v.char} script={v.script} lang="zh" titled={false} />{#if named(v)}<small class="code">{v.code_point}</small>{/if}{#if sharedWriters.has(v.code_point)}<small class="share">{t('chips.shared')}</small>{/if}<small>{#if !v.widens}{mainRelation(v)}{#if crops(v)}{' · '}{/if}{/if}{#if crops(v)}{@render uses(v)}{/if}</small></a>
           {:else if entry.kind === 'described'}
             {@const v = entry.item}
             {@const title = v.regions ? `${v.char} · ${v.regions}` : crops(v) ? t('explore.meta.glyphs', { count: crops(v) }) : v.char}
@@ -370,7 +376,7 @@
         <span class="layer-label">{t('chips.related')}</span>
         <div class="variant-chips">
           {#each related as v (v.code_point)}
-            <a class="variant" href={localize(characterAddress(v.code_point))} title={relationTitle(v)}><ScriptText text={v.char} script={v.script} lang="zh" titled={false} />{#if inferred(v)}<sup class="derived-mark" aria-hidden="true">*</sup>{/if}{#if named(v)}<small class="code">{v.code_point}</small>{/if}<small>{mainRelation(v)}{#if crops(v)}{' · '}{formatNumber(crops(v))}{/if}</small></a>
+            <a class="variant" href={localize(readAddress(v))} title={readTitle(v) + relationTitle(v)}><ScriptText text={v.char} script={v.script} lang="zh" titled={false} />{#if inferred(v)}<sup class="derived-mark" aria-hidden="true">*</sup>{/if}{#if named(v)}<small class="code">{v.code_point}</small>{/if}<small>{mainRelation(v)}{#if crops(v)}{' · '}{@render uses(v)}{/if}</small></a>
           {/each}
         </div>
       </div>
@@ -493,6 +499,7 @@
   .arrange-error{display:inline-flex;align-items:baseline;gap:8px;align-self:center;font-size:12px;color:var(--wrong)}
   .variant.structure .sharing :global(.ids-form){margin-inline:4px 0}
   .variant small.share{color:var(--accent)}
+  .read-here{font-weight:600;color:var(--accent)}
   .word-crops{font-size:12px;color:var(--muted);align-self:center}
   .word-reading{font-size:15px;align-self:center;margin-right:4px}
   .variant .code{font-family:"GenZui Sans",ui-monospace,monospace;font-size:10px}
