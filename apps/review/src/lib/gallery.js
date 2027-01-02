@@ -63,9 +63,11 @@ export const galleryCard = async (codePoint, options = {}) => ({ ...bare, ...awa
  * and the counts beside them. A corpus that cannot answer leaves `corpusFault` set and the occurrences
  * still shown.
  */
-export async function cardGallery(card, expand, { visual = '', style = '', order = '', sort = '', per = '', years = '', work = '', withheld = '' } = {}, options = {}) {
+export async function cardGallery(card, expand, { visual = '', style = '', order = '', sort = '', per = '', years = '', work = '', withheld = '', grapheme = '' } = {}, options = {}) {
   const codePoint = card.code_point
   style = styleParam(style)
+  // One form's examples can be narrowed to the grapheme they are read as; a widening's cannot.
+  const readAs = expand === 'none' ? grapheme : ''
   // A variants widening lists each character in turn, and is placed by style alone.
   const rawOrder = orderParam(order)
   order = expand === 'variants' ? '' : rawOrder === 'structure' && expand !== 'grapheme' ? '' : rawOrder
@@ -78,17 +80,17 @@ export async function cardGallery(card, expand, { visual = '', style = '', order
   const dated = { order: order === 'year' ? 'year' : undefined, years: years || undefined }, withheldShown = withheld === 'show'
   if (bookMode) {
     const effectiveSort = sort || (order === 'year' ? 'year' : '')
-    const found = await bookGallery(codePoint, { scope: bookScope(expand), document: work || undefined, style: style || undefined, sort: effectiveSort || undefined, per: bookPer ?? undefined, years: dated.years, withheld: withheldShown ? 'show' : undefined }, options)
+    const found = await bookGallery(codePoint, { scope: bookScope(expand), document: work || undefined, style: style || undefined, sort: effectiveSort || undefined, grapheme: readAs || undefined, attributions: expand === 'none' && work ? 1 : undefined, per: bookPer ?? undefined, years: dated.years, withheld: withheldShown ? 'show' : undefined }, options)
     const { books, local, corpus } = bookPage(found)
     return { picked: card, expand, visual: '', style, order, sort, per: bookPer, years, work, styled: true, localStyles: found.styles.local, corpusStyles: found.styles.corpus,
       localStylesReviewed: found.styles_reviewed?.local ?? null, corpusStylesReviewed: found.styles_reviewed?.corpus ?? null,
       localStylesFlagged: found.styles_flagged?.local ?? null, corpusStylesFlagged: found.styles_flagged?.corpus ?? null,
       local, localAfter: null, total: found.listed.local, available: found.listed.local, withheld: found.withheld, withheldShown, corpus, corpusTotal: found.listed.corpus,
-      corpusAfter: null, corpusFault: null, analysis: card.visual_analysis ?? null, familyTotal: null, unassignedCount: null, books, booksAfter: found.next }
+      corpusAfter: null, corpusFault: null, analysis: card.visual_analysis ?? null, familyTotal: null, unassignedCount: null, readAs: found.grapheme ?? readAs, attributions: found.attributions ?? [], books, booksAfter: found.next }
   }
   const [found, leads] = await Promise.all([
-    occurrences(codePoint, { expand, limit: 60, style: style || undefined, withheld: withheldShown ? 'show' : undefined, ...dated }, options),
-    layerCandidates(codePoint, 60, null, { scope: corpusScope(expand), visual_group: visual || undefined, style: style || undefined, ...dated }, options)
+    occurrences(codePoint, { expand, limit: 60, grapheme: readAs || undefined, style: style || undefined, withheld: withheldShown ? 'show' : undefined, ...dated }, options),
+    layerCandidates(codePoint, 60, null, { scope: corpusScope(expand), grapheme: readAs || undefined, visual_group: visual || undefined, style: style || undefined, ...dated }, options)
       .catch(error => ({ fault: error.status === 502 ? 'error' : 'not-loaded' })),
   ])
   const corpus = (leads.glyph_items ?? []).map(item => ({ ...item, label: writtenLabel(item), origin: 'corpus' }))
@@ -120,5 +122,7 @@ export async function cardGallery(card, expand, { visual = '', style = '', order
     analysis: leads.visual_analysis ?? card.visual_analysis ?? null,
     familyTotal: leads.family_total ?? null,
     unassignedCount: leads.unassigned_count ?? null,
+    readAs: found.grapheme ?? readAs,
+    attributions: found.attributions ?? [],
   }
 }
