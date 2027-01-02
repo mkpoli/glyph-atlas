@@ -599,6 +599,7 @@ describe('a form read as several graphemes', () => {
       expect(body.local.reduce((n: number, d: any) => n + d[1], 0)).toBe(whole);
     }
     const books = await get('/layers/books?code_point=U%2B6642&grapheme=U%2B5CD5');
+    expect(books.body.attributions.map((a: any) => a.grapheme)).toEqual(['U+5CD5', 'U+6642', null]);
     expect(books.body.groups.flatMap((g: any) => ids(g.items)).sort()).toEqual([crop(PAGE_A, 1), crop(PAGE_C, 0)].sort());
   });
 
