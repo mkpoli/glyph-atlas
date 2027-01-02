@@ -90,6 +90,8 @@
   // Whether the part at a leaf lies in the part being edited, or in the part pointed at.
   const inChosen = index => Boolean(chosen && parts[index] && within(parts[index].path, chosen))
   const inHovered = index => Boolean(hovered && parts[index] && within(parts[index].path, hovered))
+  // The drawing on screen is of the text before this one until the next is drawn.
+  const behind = $derived(Boolean(shown) && shown.text !== sequence)
   // The ink of each leaf, told from where the layout puts it, and that of the part pointed at.
   const ink = $derived(hovered && [shown, sketched, composed].every(made => made?.text === sequence) && sketched.paths.length === sketched.leaves.length
     && (!shown.url || shown.d) ? inkByLeaf(composed.parts, sketched.leaves, shown.d ?? null) : null)
@@ -150,7 +152,7 @@
   </div>
 {/snippet}
 
-<figure class="ids-preview" data-step={step} data-label={said.label} aria-label={t('form.ids.preview.drawing', { sequence })}>
+<figure class="ids-preview" class:behind data-step={step} data-label={said.label} aria-label={t('form.ids.preview.drawing', { sequence })}>
   <div class="ids-preview-large">{@render picture('large')}</div>
   <div class="ids-preview-meta">
     {#if caption}<span class="ids-preview-trial" lang="ja">{@render caption(sequence)}{#if noted}<span class="ids-preview-badge">{t(`form.ids.preview.${said.label}`)}</span>{/if}</span>
@@ -175,6 +177,8 @@
   .frame{position:relative;width:100%;height:100%}
   .layer{position:absolute;inset:0}
   .ids-preview-large .layer{inset:6px}
+  .frame{transition:opacity .12s}
+  .behind .frame{opacity:.2;transition-delay:.15s}
   .layer :is(svg,.final){display:block;width:100%;height:100%}
   .final{background:currentColor;-webkit-mask:var(--drawing) center/100% 100% no-repeat;mask:var(--drawing) center/100% 100% no-repeat}
   @media (forced-colors: active){.final{forced-color-adjust:none;background:CanvasText}.ink{fill:CanvasText}}
