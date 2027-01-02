@@ -36,13 +36,14 @@ class Site:
         return name
 
     def page(self, number: int, scan: str | None, facts: dict | None = None, crop: dict | None = None, more: tuple = ()) -> None:
-        facts = {"id": f"book:1:{number}", "document": "book:1", "width": 400, "height": 300, "licence": "PD",
+        facts = None if facts == {} else {"id": f"book:1:{number}", "document": "book:1", "width": 400, "height": 300, "licence": "PD",
                  "previous": None, "next": "book:1:9"} | (facts or {})
         crop = {"slot": 0, "image": CUTOUT, "context_image": CUTOUT, "context_box": {"x": 0, "y": 0, "w": 9, "h": 9},
-                "crop_box": {"x": 1, "y": 1, "w": 5, "h": 5}, "image_sha256": scan, "source_scale": [1, 1]} | (crop or {})
+                "crop_box": {"x": 1, "y": 1, "w": 5, "h": 5}, "image_sha256": scan, "source_scale": [1, 1], "id": f"c:{number}",
+                "licence": "PD", "source": "Book", "page_number": number} | (crop or {})
         self.db.execute("INSERT INTO pages VALUES(?, 1)", (number,))
         self.db.commit()
-        bundle = {"id": number, "rev": 1, "page": facts, "crops": [crop, *(crop | other for other in more)]}
+        bundle = {"id": number, "key": f"book:1:{number}", "rev": 1, "page": facts, "crops": [crop, *(crop | other for other in more)]}
         (self.out / "pages" / f"{number}-1.json.gz").write_bytes(gzip.compress(json.dumps(bundle).encode()))
 
     def run(self, *args: str) -> None:
@@ -87,8 +88,8 @@ def test_a_scan_larger_than_the_page_is_known_by_its_scale(site, tmp_path, capsy
 @pytest.mark.parametrize(("facts", "crop", "why"), [
     ({"licence": "no"}, {}, "licence"),
     ({"document": "closed:1"}, {}, "opted out"),
-    ({"width": None}, {}, "no facts or no size"),
-    ({}, {"image_sha256": None}, "crops name no scan"),
+    ({"width": None}, {}, "no size"),
+    (None, {"image_sha256": None}, "crops name no scan"),
 ])
 def test_why_a_page_has_none(site, capsys, facts, crop, why):
     site.page(1, "a" * 64, facts, crop)
@@ -126,3 +127,13 @@ def test_a_crop_that_names_its_own_image_is_of_the_same_scan(site, capsys):
     site.run("list")
     said = capsys.readouterr().out
     assert '"pages": 1' in said and '"crops of several scans": 1' in said
+
+
+def test_a_page_published_without_a_record_gets_one(site, tmp_path, capsys):
+    site.page(1, site.scan((400, 300)), facts={})
+    site.run("make", str(tmp_path / "new"))
+    data = sqlite3.connect(tmp_path / "new/pages.sqlite").execute("SELECT data FROM pages").fetchone()[0]
+    facts = json.loads(data)
+    assert facts.pop("photo").startswith("/atlas/media/")
+    assert facts == {"id": "book:1:1", "document": "book:1", "title": "Book", "page_number": 1, "width": 400, "height": 300,
+                     "licence": "PD", "attribution": None, "rights_url": None, "holder": None, "service": None, "crops": ["c:1"]}

@@ -1,7 +1,7 @@
 """Give published pages the hosted photograph they lack, from the scans in the image cache.
 
     python3 scripts/atlas3/host_page_photos.py list
-    python3 scripts/atlas3/host_page_photos.py make OUTPUT [--page ID ...] [--limit N]
+    python3 scripts/atlas3/host_page_photos.py make OUTPUT [--host NAME ...] [--page ID ...] [--limit N]
     ATLAS3_DIR=work/atlas-v3 python3 scripts/atlas3/publish.py OUTPUT/pages.sqlite --dry-run
 
 A page published before photographs were hosted by default (2026-12-10) shows its crops in a cutout each
@@ -52,7 +52,7 @@ class Page:
     key: str
     facts: dict
     scan: str  # SHA-256 of the file the crops were cut from
-    size: tuple[int, int]  # of that file, as the page's facts and the crops' scale give it
+    size: tuple[int, int] | None  # of that file, as the page's facts and the crops' scale give it; None is unknown
     cutouts: int
 
 
@@ -66,14 +66,26 @@ def unhosted() -> tuple[frozenset[str], frozenset[str]]:
     return frozenset(registry.unhosted_documents()), frozenset(registry.unhosted_sources())
 
 
+def facts_of_crops(key: str, crops: list[dict], every: list[dict]) -> dict:
+    """The record of a page published without one, from what its crops say of it; its size is still to come."""
+    crop = crops[0]
+    names = {"licence": "licence", "attribution": "attribution", "rights_url": "rights_url", "title": "source", "page_number": "page_number"}
+    facts = {name: crop.get(field) for name, field in names.items()}
+    return {"id": key, "document": key.rsplit(":", 1)[0], **facts, "holder": crop.get("holder"), "service": None,
+            "crops": sorted(c["id"] for c in every if not c.get("retired"))}
+
+
 def wanting(bundle: dict) -> Page | str | None:
     """The page of a bundle that has cutouts and no photograph; why it cannot have one; or None."""
     facts = bundle.get("page")
     crops = [crop for crop in bundle.get("crops") or () if not crop.get("retired") and reclaim.media_key(crop.get("context_image"))]
     if not crops or (isinstance(facts, dict) and facts.get("photo")):
         return None
-    if not isinstance(facts, dict) or not (facts.get("width") or 0) > 0 or not (facts.get("height") or 0) > 0:
-        return "no facts or no size"
+    unsized = not isinstance(facts, dict)
+    if unsized:
+        facts = facts_of_crops(bundle["key"], crops, bundle["crops"])
+    elif not (facts.get("width") or 0) > 0 or not (facts.get("height") or 0) > 0:
+        return "no size"
     document = facts.get("document")
     if not document:
         return "no document"
@@ -89,6 +101,9 @@ def wanting(bundle: dict) -> Page | str | None:
     if not scans or not (scan := scans.pop()):
         return "crops name no scan"
     across, down = scales.pop()
+    if unsized:
+        # Without the page's own size the scan gives it, when the crops' boxes are in the scan's pixels.
+        return "crops of a scan of another size" if (across, down) != (1, 1) else Page(facts["id"], facts, scan, None, len(crops))
     size = round(facts["width"] * across), round(facts["height"] * down)
     return Page(facts["id"], {k: v for k, v in facts.items() if k not in LINKS}, scan, size, len(crops))
 
@@ -125,7 +140,10 @@ def make(found: list[Page], output: Path, root: Path) -> Counter:
                 continue
             with Image.open(file) as opened:
                 size = opened.size
-            if any(abs(a - b) > SLACK for a, b in zip(size, page.size, strict=True)):
+            facts = page.facts
+            if page.size is None:
+                facts = {**facts, "width": size[0], "height": size[1]}
+            elif any(abs(a - b) > SLACK for a, b in zip(size, page.size, strict=True)):
                 done["another size"] += 1
                 print(f"{page.key}: the scan is {size}, the page {page.size}", flush=True)
                 continue
@@ -137,7 +155,7 @@ def make(found: list[Page], output: Path, root: Path) -> Counter:
             done["bytes"] += rendered.stat().st_size
             done["cutouts"] += page.cutouts
             rendered.unlink()
-            rows.append((page.key, page.facts["document"], json.dumps({**page.facts, "photo": photo}, ensure_ascii=False)))
+            rows.append((page.key, page.facts["document"], json.dumps({**facts, "photo": photo}, ensure_ascii=False)))
     packs.flush()
     db = sqlite3.connect(output / "pages.sqlite")
     db.execute("CREATE TABLE media(key TEXT PRIMARY KEY, object TEXT NOT NULL, offset INTEGER NOT NULL, size INTEGER NOT NULL, content_type TEXT NOT NULL)")
@@ -157,6 +175,7 @@ def main(argv: list[str] | None = None) -> None:
     build = stages.add_parser("make")
     build.add_argument("output", type=Path)
     build.add_argument("--page", action="append", default=[], help="this page only (repeatable)")
+    build.add_argument("--host", action="append", default=[], help="pages of this server only, as `list` names it (repeatable)")
     build.add_argument("--limit", type=int)
     parser.add_argument("--out", type=Path, default=OUT, help="the local copy of the site")
     parser.add_argument("--images", type=Path, help="the image cache")
@@ -184,6 +203,8 @@ def main(argv: list[str] | None = None) -> None:
         if missing := set(args.page) - {page.key for page in found}:
             sys.exit(f"not among the pages that want a photograph: {', '.join(sorted(missing))}")
         found = [page for page in found if page.key in args.page]
+    if args.host:
+        found = [page for page in found if host(page) in args.host]
     print(json.dumps(make(found[:args.limit], args.output, root)))
 
 
