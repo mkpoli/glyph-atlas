@@ -29,7 +29,7 @@ use tokio::sync::Semaphore;
 
 const REQUESTS_AT_ONCE: usize = 512;
 /// Far more than the network needs: R2 can hold back single packs for minutes, and these waits must overlap.
-const PACKS_AT_ONCE: usize = 512;
+const PACKS_AT_ONCE: usize = 4_096;
 /// Records whose images may be in memory at a time, about 4 KB each.
 const RECORDS_AT_ONCE: usize = 400_000;
 /// The most records of one pack read together.

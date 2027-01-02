@@ -15,6 +15,8 @@ const SLOT_MASK: i64 = (1 << PAGE_SHIFT) - 1;
 const ROWS: usize = 5_000;
 /// D1 answers at most 1,200 requests in five minutes, so few run at once.
 const QUERIES_AT_ONCE: usize = 6;
+/// Page files read at once. They are taken in order, and one slow file must not hold up the others.
+const PAGES_AT_ONCE: usize = 512;
 const EXCLUDED_LICENCES: [&str; 3] = ["restricted", "unknown", "all-rights-reserved"];
 
 pub type Text = Arc<str>;
@@ -348,12 +350,14 @@ pub async fn collect(db: &Database, files: &Arc<Files>, script: &str) -> Result<
 
     let page_ids: Vec<i64> = pages.keys().copied().collect();
     let book_ids: Vec<i64> = pages.values().flatten().map(|c| c.book).collect::<HashSet<_>>().into_iter().collect();
+    let begun = std::time::Instant::now();
     let (locks, books, page_rows) = tokio::try_join!(
         field_locks(db, &wanted, &spans),
         by_ids::<Book>(db, "SELECT id, key, title FROM books WHERE id IN (SELECT value FROM json_each(?))", &book_ids),
         by_ids::<Page>(db, "SELECT id, key, rev FROM pages WHERE id IN (SELECT value FROM json_each(?))", &page_ids),
     )?;
     drop(wanted);
+    eprintln!("locks, books and pages read in {:.0?}", begun.elapsed());
     let books: HashMap<i64, Book> = books.into_iter().map(|b| (b.id, b)).collect();
     let page_rows: HashMap<i64, Page> = page_rows.into_iter().map(|p| (p.id, p)).collect();
 
@@ -377,7 +381,7 @@ pub async fn collect(db: &Database, files: &Arc<Files>, script: &str) -> Result<
             Ok::<_, anyhow::Error>((id, crops, bundle))
         })
     }))
-    .buffered(48);
+    .buffered(PAGES_AT_ONCE);
 
     let mut records = Vec::new();
     while let Some(joined) = bundles.next().await {
