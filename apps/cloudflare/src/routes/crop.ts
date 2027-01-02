@@ -16,6 +16,7 @@ import { honkokuPage } from '../honkoku';
 import { ALL_PANEL_PREDICATES, cropFormsFromSlots, cropGraphemesFromSlots, cropSlotsQuery, cropStructuresFromSlots, cropWordsFromSlots, parseSlotRows } from '../cropPanels';
 import { CROP_CHANGES_LIMIT, cropAssertionsQuery, cropChangesFromRows, cropEventsQuery } from '../cropChanges';
 import { cropReadingsFromSlots, READING_PREDICATES } from '../cropReadings';
+import { shadowRuns } from '../runPack';
 import { lineRubies } from '../lineRubies';
 import { keyHeads, RUN_MAX } from '../ledger';
 import { MARKS, codePoints, cropVersion, cropVersions, foundCrop, hydrateCrop, pendingPreviewFromBundle, recordIssue, recordQuery, recordState, type FoundCrop, type RecordRow } from '../cropRecords';
@@ -357,6 +358,11 @@ async function line(env: Env, ctx: ExecutionContext, url: URL, id: number, name:
   const cached = await caches.default.match(key);
   if (cached) return await cached.json() as Json;
   const steps = (await env.ATLAS_RUNS.prepare(lineQuery(reach)).bind(id).all<{ d: number; id: number }>()).results;
+  shadowRuns(env, ctx, 'line', async pack => {
+    const expected = [...steps].sort((a, b) => a.d - b.d);
+    const actual = await pack.line(id, reach);
+    return expected.length === actual.length && expected.every((s, i) => s.d === actual[i].d && s.id === actual[i].id);
+  });
   const body = { id: name, reach, items: lineItems(steps, await listedCrops(env, [...new Set(steps.map(s => s.id))])) };
   ctx.waitUntil(caches.default.put(key, Response.json(body, { headers: { 'cache-control': 'public, max-age=60' } })));
   return body;
@@ -500,7 +506,7 @@ async function sourcePage(env: Env, ctx: ExecutionContext, url: URL, key: string
 const segment = (raw: string, message: string) => { try { return decodeURIComponent(raw) } catch { throw new Problem(404, message) } };
 
 // Part of the edge key of a crop's record: moves when the answer gains or changes a field.
-const CROP_SHAPE = 4;
+const CROP_SHAPE = 6;
 /** The answer of a crop route, or null for a path that is none of them. */
 export async function cropRoute(env: Env, ctx: ExecutionContext, url: URL): Promise<Response | null> {
   const path = url.pathname, q = url.searchParams;

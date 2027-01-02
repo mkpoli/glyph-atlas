@@ -21,6 +21,7 @@
     pickNextSeed,
     sampleRandomCrops,
     sortOrderAfterChange,
+    toggleScriptGroupParam,
   } from '../lib/graphemeList.js'
   import { localize, t } from '../lib/i18n.svelte.js'
 
@@ -174,11 +175,12 @@
   <div class="graphemes-toolbar">
     <nav class="filter-tabs" aria-label={t('explore.filter.label')}>
       {#each SCRIPT_GROUPS as group (group)}
+        {@const active = group === 'all' ? params.group === 'all' : params.group !== 'all' && params.group.split(',').includes(group)}
         <a
           class="filter-tab"
-          class:active={params.group === group}
-          aria-current={params.group === group ? 'true' : undefined}
-          href={href({ group, page: 1 })}
+          class:active
+          aria-current={active ? 'true' : undefined}
+          href={href({ group: toggleScriptGroupParam(params.group, group), page: 1 })}
         >{t(`explore.filter.${group}`)}</a>
       {/each}
     </nav>

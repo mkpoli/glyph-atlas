@@ -2,6 +2,7 @@
 // Preprocesses the glyph pixels with border polarity detection, percentile auto-contrast, and
 // Otsu auto-binarization, reads top-K IDS beams, and resolves matching encoded characters through
 // Glyph Atlas's search (`/layers/suggest`).
+import { windowPixels } from './cropPaint.js'
 import { suggest } from './layers.js'
 import { MODEL_SIZE, lookupReadingsCandidates, preprocessCropPixels } from './han2idsPreprocess.js'
 
@@ -38,7 +39,7 @@ function startWorker() {
   return worker
 }
 
-function drawResized(source, sw, sh, options) {
+function drawResized(source, sw, sh, options, sx = 0, sy = 0) {
   if (!sw || !sh) throw new Error('Empty crop image.')
   const inner = Math.round(MODEL_SIZE * 0.96)
   const scale = inner / Math.max(sw, sh)
@@ -50,16 +51,20 @@ function drawResized(source, sw, sh, options) {
   ctx.imageSmoothingQuality = 'high'
   ctx.fillStyle = '#fff'
   ctx.fillRect(0, 0, w, h)
-  ctx.drawImage(source, 0, 0, sw, sh, 0, 0, w, h)
+  ctx.drawImage(source, sx, sy, sw, sh, 0, 0, w, h)
   const pixels = ctx.getImageData(0, 0, w, h).data
   return preprocessCropPixels(pixels, w, h, options)
 }
 
-async function imageToTensor(imageUrl, options) {
+async function imageToTensor(imageUrl, { cropWindow = null, ...options }) {
   const img = new Image()
   img.crossOrigin = 'anonymous'
-  img.src = imageUrl
+  img.src = cropWindow?.src ?? imageUrl
   await img.decode()
+  if (cropWindow) {
+    const part = windowPixels(cropWindow, img.naturalWidth, img.naturalHeight)
+    return drawResized(img, part.w, part.h, options, part.x, part.y)
+  }
   return drawResized(img, img.naturalWidth, img.naturalHeight, options)
 }
 
@@ -85,11 +90,12 @@ async function recognizeTensor(input, { onProgress, topK = 4 } = {}) {
 /**
  * Run han2ids on a crop image URL and resolve matching encoded characters via `/layers/suggest`.
  * @param {string} imageUrl
- * @param {{ onProgress?: (fraction: number) => void, binarize?: boolean, topK?: number }} [options]
+ * @param {{ onProgress?: (fraction: number) => void, binarize?: boolean, topK?: number, cropWindow?: any }} [options]
+ *   `cropWindow` (`pendingCropWindow`) reads a box redrawn and not cut again yet in place of the image.
  * @returns {Promise<{ ids: string, confidence: number, valid: boolean, readings: { ids: string, confidence: number, valid: boolean }[], candidates: { text: string, script?: string, item?: any }[], items: any[] }>}
  */
-export async function detectCropCharacter(imageUrl, { onProgress, binarize = true, topK = 4 } = {}) {
-  const input = await imageToTensor(imageUrl, { binarize })
+export async function detectCropCharacter(imageUrl, { onProgress, binarize = true, topK = 4, cropWindow = null } = {}) {
+  const input = await imageToTensor(imageUrl, { binarize, cropWindow })
   const readings = await recognizeTensor(input, { onProgress, topK })
   const best = readings[0] || EMPTY_READING
   const { items, candidates } = await lookupReadingsCandidates(readings, 8, suggest)

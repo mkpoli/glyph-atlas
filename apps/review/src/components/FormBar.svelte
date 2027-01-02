@@ -2,7 +2,8 @@
   // The bar over a round's selection: how many crops are chosen, the forms of the round's grapheme to
   // mark them as, any other character found by search, a form written as an ideographic description
   // sequence instead, and the result of the last marking with its undo. `onassign` is given the form, and
-  // `true` where it is one of the chips, which names the character its chip stands for.
+  // `true` where it is one of the chips, which names the character its chip stands for. `start` is the form a
+  // description starts from: that of the crop selected last.
   import { graphemeLabel } from '$worker/graphemeLabel.ts'
   import FormChips from './FormChips.svelte'
   import CharacterSearch from './CharacterSearch.svelte'
@@ -13,12 +14,18 @@
   import { isDescription } from '../lib/ids.js'
   import { isFigure } from '../lib/mjFigures.js'
   import { jiboStructureMap } from '../lib/kanaJibo.js'
-  import { composable, standing } from '../lib/structures.js'
+  import { composable, composerTemplates, standing } from '../lib/structures.js'
   import { t } from '../lib/i18n.svelte.js'
-  let { count = 0, confirmable = count, items = [], forms = [], grapheme = '', busy = false, error = '', done = null, style = $bindable(null),
+  let { count = 0, confirmable = count, items = [], forms = [], grapheme = '', start = '', busy = false, error = '', done = null, style = $bindable(null),
     onconfirm = null, onassign, onunknown = null, onstyle, onclear, onundo, ondismiss } = $props()
   let query = $state(''), target = $state('')
-  let structureOf = $state(new Map())
+  // The character and the style are chosen for one selection; the next one starts without them.
+  $effect(() => { if (!count && !busy) { query = ''; target = ''; style = null } })
+  let structureOf = $state(new Map()), idsPick = $state(null)
+  const templates = $derived(composerTemplates(forms.map(f => typeof f === 'string' ? { char: f } : f), structureOf))
+  // A form opens as its template does: a small seal character by the description it stands under.
+  const opened = form => templates.find(template => template.key === form)?.start ?? form
+  const oncompose = $derived(busy ? null : text => idsPick?.compose(opened(text)))
   const requestedStructures = new Set()
   let structureSeq = 0
   const FORM_LIMIT = 10
@@ -44,12 +51,12 @@
     const char = typeof form === 'string' ? form : form.char
     const lang = typeof form === 'string' ? '' : form.lang ?? ''
     const script = typeof form === 'string' ? '' : form.script ?? ''
-    if (isDescription(char)) return { text: char, lang }
+    if (isDescription(char)) return { text: char, lang, oncompose }
     if (!composable(char)) return null
     const stands = structureOf.get(char)
     const text = form?.ids || (isFigure(char) ? '' : (stands?.part ?? stands)?.label ?? '')
     const meta = [form?.mj, form?.regions].filter(Boolean).join(' · ')
-    return { text, char, script, lang, meta }
+    return { text, char, script, lang, meta, oncompose }
   }
 </script>
 
@@ -68,7 +75,7 @@
         oninput={() => target = ''} onselect={item => { target = item.char; query = item.char }} />
       <button class="assign-searched" class:primary={Boolean(target)} disabled={!target || busy} onclick={() => onassign(target)}>{target ? t('bulk.apply', { char: target }) : t('bulk.chooseFirst')}</button>
     </div>
-    <IdsPick char={grapheme} {items} disabled={busy} onuse={onassign} />
+    <IdsPick bind:this={idsPick} char={grapheme} start={opened(start)} {templates} {items} disabled={busy} onuse={onassign} />
     <button class="quiet" disabled={busy} onclick={onclear}>{t('bulk.clear')}</button>
     <div class="form-style" role="group" aria-label={t('style.label')}>
       <span class="form-style-label" aria-hidden="true">{t('style.label')}</span>

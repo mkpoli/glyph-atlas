@@ -1,20 +1,37 @@
 import { t } from './i18n.svelte.js'
-import { isReload } from './busy.svelte.js'
+import { isBusy, isReload, waitOut } from './busy.svelte.js'
 import { afterWrite } from './client.js'
 
-/** The character layer's API: candidate search, exact characters, graphemes and ligatures. */
-async function get(path, params = {}, { fetch: send = fetch, ...options } = {}) {
+/** How long a read may take, and how many may run out of it before the reader hears of it. */
+const TIMEOUT = 15000, TIMEOUTS = 3
+
+/**
+ * The character layer's API: candidate search, exact characters, graphemes and ligatures. While the
+ * database takes an import a read is refused as busy or gets no answer in time; in the browser it is then
+ * asked again, as `request` asks, unless the caller holds the read to a `signal` of its own.
+ */
+async function get(path, params = {}, { fetch: send = fetch, signal, ...options } = {}) {
   const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null))
-  const response = await send(path + (query.size ? '?' + query : ''), {
-    headers: { accept: 'application/json' }, priority: 'high',
-    signal: AbortSignal.timeout(15000), ...options,
-  })
-  const value = await response.json().catch(() => ({}))
+  let late = 0
+  const answer = async () => {
+    try {
+      const response = await send(path + (query.size ? '?' + query : ''), {
+        headers: { accept: 'application/json' }, priority: 'high', signal: signal ?? AbortSignal.timeout(TIMEOUT), ...options,
+      })
+      return { response, value: await response.json().catch(error => { if (error?.name === 'TimeoutError') throw error; return {} }) }
+    } catch (error) {
+      if (signal || error?.name !== 'TimeoutError') throw error
+      return { response: new Response(null, { status: 503 }), value: { code: ++late < TIMEOUTS ? 'busy' : 'late' } }
+    }
+  }
+  let { response, value } = await answer()
+  if (!signal && typeof window !== 'undefined' && isBusy(response, value)) ({ response, value } = await waitOut(answer, { response, value }))
   if (!response.ok) {
     // A page this tab asked for in a way the site no longer answers asks for a reload.
-    const error = new Error(isReload(response, value) ? t('client.reload') : typeof value.detail === 'string' ? value.detail : t('layers.readError'))
+    const error = new Error(isReload(response, value) ? t('client.reload') : isBusy(response, value) || value.code === 'late' ? t('client.busy')
+      : typeof value.detail === 'string' ? value.detail : t('layers.readError'))
     error.status = response.status
-    error.code = value.code
+    error.code = value.code === 'late' ? 'busy' : value.code
     throw error
   }
   return value

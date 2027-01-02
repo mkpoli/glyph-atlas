@@ -217,6 +217,8 @@ describe('runs on the new layout', () => {
     await expect(ask(f.newEnv, '/atlas/runs?text=んし&offset=2000')).rejects.toMatchObject({ status: 404 });
     await expect(ask(f.newEnv, '/atlas/runs?text=んし&form=ん')).rejects.toMatchObject({ status: 422 });
     await expect(ask(f.newEnv, '/atlas/runs?text=んし&hand=pen')).rejects.toMatchObject({ status: 422 });
+    const multiHand = await (await ask(f.newEnv, '/atlas/runs?text=' + encodeURIComponent('んし') + '&hand=hand,type')).json();
+    expect(multiHand.total).toBeGreaterThan(0);
     await expect(ask(f.newEnv, '/atlas/documents/none/characters')).rejects.toMatchObject({ status: 404 });
     expect(await runsRoute(f.newEnv, ctx().ctx, new URL('https://glyphatlas.org/atlas/elsewhere'))).toBeNull();
   });

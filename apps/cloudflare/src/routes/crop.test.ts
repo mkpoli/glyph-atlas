@@ -173,7 +173,8 @@ describe('a crop\'s record', () => {
         { id: publicId(ids.b), revision: 2, label: '二', image: '/atlas/media/20108.webp', tone: '#c7b9a2', image_size: [20, 30], box: { x: 40, y: 10, w: 20, h: 30 } },
         { id: publicId(ids.c), revision: 1, label: 'ム', image: '/atlas/media/12512.webp', tone: '#c7b9a2', image_size: [20, 30], box: { x: 70, y: 10, w: 20, h: 30 } },
         { id: publicId(ids.d), revision: 2, label: '四', image: '/atlas/media/22235.webp', tone: '#c7b9a2', image_size: [20, 30],
-          box: { x: 101, y: 11, w: 22, h: 33 }, box_pending: true, context_image: '/atlas/media/ctx.webp', context_box: { x: 0, y: 0, w: 400, h: 400 } },
+          box: { x: 101, y: 11, w: 22, h: 33 }, box_pending: true, context_image: '/atlas/media/ctx.webp', context_box: { x: 0, y: 0, w: 400, h: 400 },
+          crop_box: { x: 100, y: 10, w: 20, h: 30 } },
       ] },
       honkoku_url: `https://app.honkoku.org/transcription/${book.slice(3)}/5`,
       page_image: 'https://x.org/iiif/p/full/400,/0/default.jpg',
@@ -227,6 +228,38 @@ describe('a crop\'s record', () => {
     expect([record.state, record.issue, record.revision, record.category]).toEqual(['flagged', 'crop', 2, 'kanji']);
     // A form claimed on another cut than the crop's is not live.
     expect(record.form).toBeNull();
+  });
+
+  it('says why a publication flagged a crop, and keeps a reviewer\'s note with the review', async () => {
+    const { db, get, ids } = setup();
+    db.exec("UPDATE events SET note='seen by a reader' WHERE id=3");
+    const read = async () => await (await get(`/atlas/characters/${publicId(ids.b)}`)).json() as any;
+    expect((await read()).flag).not.toHaveProperty('note');
+    db.exec("UPDATE events SET kind=6,reverses=NULL,issue=3,note='Empty page: no character in this box.' WHERE id=3");
+    expect(await read()).toMatchObject({ state: 'flagged', issue: 'blank',
+      flag: { issues: ['blank'], proposed: true, note: 'Empty page: no character in this box.' } });
+  });
+
+  it('names both problems a reviewer left open, and not a character the answer settled', async () => {
+    const { db, get, ids } = setup();
+    const flag = async () => (await (await get(`/atlas/characters/${publicId(ids.b)}`)).json() as any).flag;
+    // Joined characters written out, beside a bad crop.
+    db.exec("UPDATE events SET kind=1,reverses=NULL,issue=1,kept_issue=2,text='アカ' WHERE id=3");
+    expect(await flag()).toEqual({ issues: ['merged', 'crop'], correction: 'アカ' });
+    db.exec('UPDATE events SET issue=0,text=NULL,named=4 WHERE id=3');
+    expect(await flag()).toEqual({ issues: ['crop'] });
+    db.exec('UPDATE events SET named=NULL WHERE id=3');
+    expect(await flag()).toEqual({ issues: ['character', 'crop'] });
+    // A batch that names or confirms the character carries the bad crop on, as whoever reported it left it.
+    db.exec(`INSERT INTO submissions(id,key,actor,request,response,at) VALUES(900,'u:batch',1,'{"input":{},"target":"@batch"}','{}',9);
+      INSERT INTO events(id,crop,revision,cut,gen,actor,submission,at,kind,label,state,kept_issue) SELECT 900,crop,revision+1,cut,gen,1,900,9,0,label,state,2 FROM events WHERE id=3;
+      UPDATE crops SET revision=revision+1 WHERE id=${ids.b}`);
+    expect(await flag()).toEqual({ issues: ['crop'] });
+    db.exec("UPDATE events SET kind=6,issue=2,kept_issue=NULL,note='Cut off' WHERE id=3; UPDATE events SET kind=1,issue=0,named=4 WHERE id=900");
+    expect(await flag()).toEqual({ issues: ['crop'], proposed: true, note: 'Cut off' });
+    // A line correction that reports the same problem is a person's word for it.
+    db.exec('UPDATE events SET issue=2,named=NULL WHERE id=900');
+    expect(await flag()).toEqual({ issues: ['crop'] });
   });
 
   it('keeps the issue a batch correction left a reported crop with', async () => {

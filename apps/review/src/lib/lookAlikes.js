@@ -1,19 +1,17 @@
 // The characters a crop's look-alikes are filed under, offered beside the recognisers' suggestions,
 // and the forms of its grapheme those look-alikes point to when a crop has no form of its own yet.
 // It holds no interface strings, so tests import it bare.
+import { neighbours } from './cropPaint.js'
 import { graphemeChar, isUnassigned } from './identity.js'
-
-const graphemes = new Intl.Segmenter('ja', { granularity: 'grapheme' })
+import { isSingle } from './ids.js'
 
 /** The characters of a `/similar` answer other than `label`, most alike first: each scores the sum of
  *  its crops' scores over both lists, so a character several neighbours share outranks one close crop. */
 export function lookAlikeLabels(result, label, limit = 4) {
-  const seen = new Set(), totals = new Map()
-  for (const item of [...(result?.similar ?? []), ...(result?.filed_differently ?? [])]) {
-    if (seen.has(item.id)) continue
-    seen.add(item.id)
+  const totals = new Map()
+  for (const item of neighbours(result)) {
     const text = item.label
-    if (!text || text === label || isUnassigned(item) || [...graphemes.segment(text)].length !== 1) continue
+    if (!text || text === label || isUnassigned(item) || !isSingle(text)) continue
     totals.set(text, (totals.get(text) ?? 0) + item.score)
   }
   return [...totals].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([text]) => text)
@@ -51,11 +49,9 @@ export function similarForms(result, offered, { alike = [], limit = 3, minScore 
     if (base && allowed.has(base)) alikeBase.set(form.char, base)
   }
   const resolve = text => !text ? null : allowed.has(text) ? text : alikeBase.get(text) ?? null
-  const seen = new Set(), stats = new Map()
+  const stats = new Map()
   let total = 0
-  for (const item of [...(result.similar ?? []), ...(result.filed_differently ?? [])]) {
-    if (!item?.id || seen.has(item.id)) continue
-    seen.add(item.id)
+  for (const item of neighbours(result)) {
     if (typeof item.score !== 'number' || item.score < minScore) continue
     const claimed = item.form?.status !== 'disputed' ? (item.form?.values ?? []).find(v => v.text)?.text ?? null : null
     const label = isUnassigned(item) ? null : (item.written_character ?? item.label ?? null)
