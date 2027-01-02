@@ -424,7 +424,7 @@ async function variantsOf(env: Env, ctx: ExecutionContext, origin: string, card:
       filedCounts(env, members),
       members.length ? claimed() : [],
       finerCountsByChar(env, ids),
-      chars.length || lent.length ? readAs(env, card) : new Map<string, ReadAs>(),
+      chars.length || lent.length || written.length ? readAs(env, card) : new Map<string, ReadAs>(),
     ]);
     const count = (c: string, kind: number) => {
       if (!ids.has(c)) return 0;
@@ -447,7 +447,8 @@ async function variantsOf(env: Env, ctx: ExecutionContext, origin: string, card:
     for (const entry of predicted) for (const source of entry.sources) used.add(source);
     if (predicted.some(entry => !entry.sources.includes(PART_FIGURES))) used.add(DERIVED_IDS);
     const writes = written.map(c => { const id = idOf(c);
-      return { char: c, code_point: cp(c), ...(id === null ? { count: 0, corpus_count: 0 } : familyTotal(familyRows(cp(c), writeFamilies.get(id)!, counts, filed, claims), cp(c))) } });
+      return { char: c, code_point: cp(c), ...(id === null ? { count: 0, corpus_count: 0 } : familyTotal(familyRows(cp(c), writeFamilies.get(id)!, counts, filed, claims), cp(c))),
+        ...(readHere.has(c) ? { read_here: readHere.get(c) } : {}) } });
     // A character of another script has its own grapheme too, so it is a shared form.
     const writers = [...(object?.writers ?? []).map(([c, shared]) => ({ char: c, code_point: cp(c), shared: !!shared })),
       ...lent.map(w => ({ char: w.char, code_point: cp(w.char), shared: true }))];

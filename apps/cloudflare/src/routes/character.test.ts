@@ -615,6 +615,8 @@ describe('a form read as several graphemes', () => {
       const { variants } = (await get('/layers/characters/U+6642')).body, rows = [...variants.items, ...variants.related];
       expect(rows.find((row: any) => row.char === '峕').read_here).toEqual({ count: 1, corpus_count: 0 });
       expect(rows.find((row: any) => row.char === '时')?.read_here).toBeUndefined();
+      // A form that is a grapheme of its own says so among the graphemes this one writes.
+      expect(variants.writes.map((row: any) => [row.char, row.read_here])).toEqual([['旹', undefined], ['峕', { count: 1, corpus_count: 0 }]]);
     } finally { db.exec(`DELETE FROM current_claims WHERE crop=${cropId(PAGE_B, 4)} AND predicate='has_grapheme'; DELETE FROM ledger_submissions WHERE id='shared-2'`) }
   });
 });
