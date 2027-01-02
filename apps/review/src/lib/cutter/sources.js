@@ -78,15 +78,22 @@ export async function droppedFiles(transfer) {
   return files
 }
 
-const placeOf = file => file.place || file.webkitRelativePath || file.name
+export const placeOf = file => file.place || file.webkitRelativePath || file.name
+
+/** The pages of one file, or null for a file of another kind. */
+export async function pagesIn(file) {
+  if (PDF.test(file.name) || file.type === 'application/pdf') return pdfPages(file)
+  if (IMAGE.test(file.name) || file.type.startsWith('image/') && !TIFF.test(file.name)) return [{ source: placeOf(file), origin: file, number: 1, open: () => decode(file) }]
+  return null
+}
 
 /** Every page of the files in the order of their names, and the names of files that hold none. */
 export async function pagesOf(files) {
   const pages = [], refused = []
   for (const file of [...files].sort((a, b) => natural.compare(placeOf(a), placeOf(b)))) {
     try {
-      if (PDF.test(file.name) || file.type === 'application/pdf') pages.push(...await pdfPages(file))
-      else if (IMAGE.test(file.name) || file.type.startsWith('image/') && !TIFF.test(file.name)) pages.push({ source: placeOf(file), origin: file, number: 1, open: () => decode(file) })
+      const found = await pagesIn(file)
+      if (found) pages.push(...found)
       else if (!file.name.startsWith('.')) refused.push(file.name)
     } catch { refused.push(file.name) }
   }

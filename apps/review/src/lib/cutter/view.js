@@ -5,7 +5,12 @@ const COLUMNS = 5
 /** A chosen box under `SMALL` screen pixels is brought to `READABLE`, or `READABLE_NARROW` on a narrow screen. */
 const SMALL = 40, READABLE = 72, READABLE_NARROW = 88
 
+/** Fewer boxes than this do not show where the writing of a page stands. */
+const FEW = 12
+
 export const MOST = 8
+
+export const few = boxes => boxes.length < FEW
 
 export function around(boxes) {
   if (!boxes.length) return null
@@ -27,6 +32,7 @@ export function whole(frame, page) {
  * the width. What does not fit across starts where the reading starts.
  */
 export function onText(frame, page, { boxes, areas, rtl }) {
+  if (few(boxes) && areas.length) boxes = []
   const text = around(boxes) ?? around(areas)
   if (!text) return whole(frame, page)
   const width = frame.w - 2 * PAD, height = frame.h - 2 * PAD

@@ -13,9 +13,10 @@
   import { pageAreas, stop } from '../lib/cutter/client.js'
   import { closeBooks, droppedFiles, pagesOf } from '../lib/cutter/sources.js'
   import { divide, insert, join, makeUnit, sorted } from '../lib/cutter/boxes.js'
-  import { bring, MOST, onText, whole } from '../lib/cutter/view.js'
+  import { forget, hold, keeper, keptBooks, reopen } from '../lib/cutter/store.js'
+  import { bring, few, MOST, onText, whole } from '../lib/cutter/view.js'
   import { FIRST_LINE, SAMPLE, samplePage } from '../lib/cutter/sample.js'
-  import { delocalize, t, formatNumber } from '../lib/i18n.svelte.js'
+  import { delocalize, t, formatDate, formatNumber } from '../lib/i18n.svelte.js'
 
   const MIN_BOX = 6
 
@@ -30,24 +31,26 @@
   const units = $derived(page?.units ?? [])
   const boxed = $derived((rev, pages.filter(p => p.units.length).length))
 
-  async function add(found) {
-    const first = pages.length
-    pages = [...pages, ...found.map(p => ({ units: [], ...p, past: [], areas: [], width: 0, height: 0 }))]
+  async function add(found, first = pages.length, fresh = true) {
+    pages = [...pages, ...found.map(p => ({ units: [], width: 0, height: 0, ...p, past: [], areas: [] }))]
+    if (fresh) for (const record of pages.slice(first)) changed(record, false)
     await tick(); await show(first)
   }
-  async function open(files) {
-    if (!files.length || opening) return
+  async function open(given) {
+    if (opening) return
     opening = true; refused = []
     try {
+      const files = await given
+      if (!files.length) return
       const found = await pagesOf(files)
       if (gone) { closeBooks(); return }
       refused = found.refused
       if (found.pages.length) await add(found.pages)
     } finally { opening = false }
   }
-  async function dropped(event) {
+  function dropped(event) {
     event.preventDefault(); dragOver = false
-    open(await droppedFiles(event.dataTransfer))
+    open(droppedFiles(event.dataTransfer))
   }
 
   let sheet = $state(null), shown = 0, going = $state(0), drawn = $state(0), unreadable = $state(false)
@@ -66,18 +69,18 @@
       sheet.width = bitmap.width; sheet.height = bitmap.height
       sheet.getContext('2d').drawImage(bitmap, 0, 0); drawn++
       place()
-      if (record.units.length || record.areas.length) { bitmap.close(); return }
+      if (!few(record.units) || record.areas.length) { bitmap.close(); return }
       record.areas = (await pageAreas(bitmap).catch(() => [])).map(([x, y, w, h]) => ({ x, y, w, h })); rev++
       if (ticket === shown && !moved && !chosen.length) place()
     } catch { if (ticket === shown) { leave(next); record.width = 0; unreadable = true; rev++ } }
   }
 
-  function leave(next) { commit(); at = next; chosen = []; adding = false; drag = null; draft = null }
+  function leave(next) { commit(); if (at !== next) { at = next; bookChanged = true; keep() } chosen = []; adding = false; drag = null; draft = null }
 
   // -- the boxes -------------------------------------------------------------------------------------
 
   let chosen = $state([]), adding = $state(false), several = $state(false), rtl = $state(true)
-  // Each edit has its number; the ZIP holds the work up to `kept`.
+  // Each edit has its number; this browser or a ZIP holds the work up to `kept`.
   let edits = $state(0), kept = $state(0)
   const one = $derived(chosen.length === 1 ? units.find(unit => unit.id === chosen[0]) ?? null : null)
   const index = $derived(one ? units.indexOf(one) : -1)
@@ -86,12 +89,12 @@
   function set(next, { step = true } = {}) {
     const record = pages[at]
     if (step) record.past = [...record.past.slice(-99), record.units]
-    record.units = next; edits++; rev++
+    record.units = next; changed(record)
   }
   function undo() {
     const record = pages[at]
     if (!record?.past.length) return
-    record.units = record.past.at(-1); record.past = record.past.slice(0, -1); chosen = []; edits++; rev++
+    record.units = record.past.at(-1); record.past = record.past.slice(0, -1); chosen = []; changed(record)
   }
   const patch = (id, change, options) => set(units.map(unit => unit.id === id ? { ...unit, ...change } : unit), options)
   function choose(id) {
@@ -109,7 +112,7 @@
     const rest = units.filter(unit => unit !== one)
     set([...rest.slice(0, to), one, ...rest.slice(to)])
   }
-  function turn(next) { rtl = next; if (units.length) set(sorted(units, next)) }
+  function turn(next) { rtl = next; bookChanged = true; if (units.length) set(sorted(units, next)); else keep() }
 
   let editing = false, held = $state(false)
   $effect(() => { if (!held) editing = false })
@@ -259,6 +262,67 @@
     return () => { element.removeEventListener('wheel', wheel); observer.disconnect() }
   })
 
+  // -- the kept books ---------------------------------------------------------------------------------
+
+  let books = $state.raw([]), busyBook = $state(null), removing = $state(null), removal = $state(null)
+  let keepFailed = $state(false), write = null, release = null, writing = null, bookChanged = false, failedAt = 0
+  /** Milliseconds before a failed write is tried again: each try copies the files that are not yet kept. */
+  const AGAIN = 30_000
+  const unwritten = new Set()
+
+  /** Notes that a page is no longer as it was written. An edit is work that would be lost. */
+  function changed(record, edit = true) { if (edit) edits++; unwritten.add(record); rev++; keep() }
+  /** Writes what has changed. A sample page is kept once somebody works on it. */
+  function keep() {
+    if (keepFailed && Date.now() - failedAt < AGAIN || writing || !unwritten.size && !(write && bookChanged)) return
+    if (!write && !edits && !pages.some(p => p.origin instanceof Blob)) return
+    writing = writeAll().finally(() => { writing = null; keep() })
+  }
+  async function writeAll() {
+    let some = []
+    try {
+      if (!write) { const id = crypto.randomUUID(); release = await hold(id); write = keeper(id) }
+      const upTo = edits
+      some = [...unwritten]
+      unwritten.clear(); bookChanged = false
+      await write(pages, some, { rtl, at })
+      kept = Math.max(kept, upTo); keepFailed = false
+    } catch { for (const record of some) unwritten.add(record); keepFailed = true; failedAt = Date.now() }
+  }
+  async function written() { while (writing) await writing }
+
+  const listBooks = () => keptBooks().catch(() => []).then(found => books = found)
+  async function resume(book) {
+    if (opening) return
+    opening = true; busyBook = null; refused = []
+    let free = null
+    try {
+      free = await hold(book.id)
+      if (!free) { busyBook = book.id; return }
+      const again = await reopen(book.id)
+      if (gone) { closeBooks(); free(); return }
+      if (!again.pages.length) throw new Error('no pages')
+      write = again.write; release = free; rtl = book.rtl
+      at = Math.min(book.at, again.pages.length - 1)
+      await add(again.pages, at, false)
+    } catch { if (!write) free?.(); refused = [book.name] }
+    finally { opening = false }
+  }
+  function askRemoval(book) { removing = book; removal.showModal() }
+  async function remove() {
+    const { id } = removing
+    removal.close()
+    const free = await hold(id).catch(() => null)
+    if (!free) { busyBook = id; return }
+    await forget(id).catch(() => {}); free(); await listBooks(); await tick()
+    document.querySelector('.cutter .book, .cutter .drop button')?.focus()
+  }
+  /** Back to the list of books. A new start of the page also frees what this book held in memory. */
+  async function close() {
+    commit(); await written()
+    if (edits === kept) location.reload(); else ask({ reload: true })
+  }
+
   // -- the ZIP ---------------------------------------------------------------------------------------
 
   let zipping = $state(null), zipFailed = $state(false)
@@ -272,28 +336,37 @@
       const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'crops.zip' })
       link.click()
       setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
-      kept = upTo
+      kept = Math.max(kept, upTo)
     } catch { zipFailed = true }
     finally { zipping = null }
   }
 
   // Leaving the page loses the boxes, so it is asked first; the browser asks when the tab closes.
   let asking = $state(null), dialog = $state(null), gone = false
-  beforeNavigate(navigation => {
+  beforeNavigate(async navigation => {
     commit()
-    if (edits === kept) return
     const to = navigation.to?.url
     if (to && delocalize(to.pathname).path === delocalize(location.pathname).path) return
+    if (navigation.willUnload) { if (edits !== kept) navigation.cancel(); return }
+    if (edits === kept && !writing) return
     navigation.cancel()
-    if (!navigation.willUnload) { asking = { to, back: navigation.type === 'popstate' ? navigation.delta : 0 }; dialog.showModal() }
+    const way = { to, back: navigation.type === 'popstate' ? navigation.delta : 0 }
+    // The last change may still be on its way into the store.
+    await written()
+    if (gone) return
+    if (edits === kept) depart(way); else ask(way)
   })
-  function discard() {
-    const { to, back } = asking
-    kept = edits; dialog.close()
-    if (back) history.go(back); else goto(to)
+  function ask(way) { asking = way; if (!dialog.open) dialog.showModal() }
+  function discard() { const way = asking; kept = edits; dialog.close(); depart(way) }
+  function depart({ to, back, reload }) {
+    if (reload) location.reload()
+    else if (back) history.go(back); else goto(to)
   }
 
-  onMount(() => () => { gone = true; stop(); closeBooks() })
+  onMount(() => {
+    listBooks()
+    return () => { gone = true; written().then(() => release?.()); stop(); closeBooks() }
+  })
   const chooseFiles = event => { const files = [...event.currentTarget.files]; event.currentTarget.value = ''; open(files) }
   const numbered = (p, n) => p.number > 1 || pages[n + 1]?.origin === p.origin
 </script>
@@ -310,6 +383,15 @@
   </div>
 </dialog>
 
+<dialog class="leave" bind:this={removal} aria-labelledby="cutter-remove" onclose={() => removing = null}>
+  <h2 id="cutter-remove">{removing ? t('cutter.kept.remove', { name: removing.name }) : ''}</h2>
+  <div class="row">
+    <button type="button" class="ga-button ga-button--primary" onclick={remove}>{t('pages.batch.delete')}</button>
+    <!-- svelte-ignore a11y_autofocus -->
+    <button type="button" class="ga-button" autofocus onclick={() => removal.close()}>{t('common.cancel')}</button>
+  </div>
+</dialog>
+
 <input class="visually-hidden" type="file" multiple accept="image/*,.pdf,application/pdf" bind:this={filePicker} tabindex="-1" aria-hidden="true" onchange={chooseFiles} />
 <input class="visually-hidden" type="file" webkitdirectory bind:this={folderPicker} tabindex="-1" aria-hidden="true" onchange={chooseFiles} />
 
@@ -320,6 +402,23 @@
          ondragleave={event => { if (!event.currentTarget.contains(event.relatedTarget)) dragOver = false }} ondrop={dropped}>
   {#if !pages.length}
     <header><h1>{t('cutter.title')}</h1><p class="lead">{t('cutter.lead')}</p></header>
+    {#if books.length}
+      <section class="kept" aria-labelledby="cutter-kept">
+        <h2 id="cutter-kept">{t('cutter.kept')}</h2>
+        <ul>
+          {#each books as book (book.id)}
+            <li>
+              <button type="button" class="book" disabled={opening} onclick={() => resume(book)}>
+                <b>{book.name}</b>
+                <span>{t('books.pages', { count: book.pages })} · {t('pages.boxes.count', { count: book.boxes })} · {formatDate(new Date(book.changed))}</span>
+              </button>
+              {#if busyBook === book.id}<span class="fault" role="alert">{t('cutter.kept.busy')}</span>{/if}
+              <button type="button" class="ga-button" disabled={opening} aria-label="{t('pages.batch.delete')}: {book.name}" onclick={() => askRemoval(book)}>{t('pages.batch.delete')}</button>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
     <div class="drop">
       <p>{opening ? t('common.loading') : t('cutter.drop')}</p>
       <div class="row">
@@ -329,7 +428,7 @@
       {#if refused.length}<p class="fault" role="alert">{t('cutter.refused', { names: refused.slice(0, 3).join(', ') })}</p>{/if}
     </div>
     <div class="sample">
-      <button type="button" class="line" onclick={() => add([samplePage()])}>
+      <button type="button" class="line" disabled={opening} onclick={() => add([samplePage()])}>
         <span class="tiles" aria-hidden="true">
           {#each FIRST_LINE as [x, y, w, h] (y)}
             {@const side = Math.max(w, h) * 1.15}
@@ -349,11 +448,13 @@
         <button type="button" aria-label={t('pages.zoom.fit')} onclick={() => place(!moved)}>{Math.round(view.scale * 100)}%</button>
         <button type="button" aria-label={t('pages.zoom.in')} onclick={() => zoom(1.25)}>+</button>
       </div>
+      <button type="button" class="ga-button" onclick={close}>{t('common.close')}</button>
       <button type="button" class="ga-button ga-button--primary" disabled={!boxed || !!zipping} onclick={save}>
         {zipping ? t('cutter.zip.making', { done: formatNumber(zipping.done), total: formatNumber(zipping.total) }) : t('cutter.zip')}
       </button>
     </header>
     <div class="faults" role="alert">
+      {#if keepFailed}<p class="fault">{t('cutter.kept.failed')}</p>{/if}
       {#if zipFailed}<p class="fault">{t('cutter.zip.failed')}</p>{/if}
       {#if refused.length}<p class="fault">{t('cutter.refused', { names: refused.slice(0, 3).join(', ') })}</p>{/if}
     </div>
@@ -425,6 +526,17 @@
   .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
   .fault{margin:0;padding-bottom:8px;color:var(--wrong);font-size:12px;overflow-wrap:anywhere}
   .drop .fault{padding:0;font-size:13px}
+  .kept{display:grid;gap:8px}
+  .kept h2{margin:0;font-size:13px;font-weight:500;color:var(--muted)}
+  .kept ul{display:grid;margin:0;padding:0;border:1px solid var(--line);border-radius:14px;background:var(--surface);list-style:none;overflow:hidden}
+  .kept li{display:flex;align-items:center;gap:12px;padding-right:12px}
+  .kept li + li{border-top:1px solid var(--line)}
+  .book{flex:1;min-width:0;display:grid;gap:4px;padding:12px 0 12px 16px;border:0;background:none;text-align:left}
+  .book b{overflow:hidden;font-size:15px;font-weight:500;text-overflow:ellipsis;white-space:nowrap}
+  .book span{color:var(--muted);font-size:12px}
+  .kept .fault{padding:0}
+  .book:hover b{color:var(--accent)}
+  .book:focus-visible{outline-offset:-3px;border-radius:14px}
   .sample{display:grid;gap:8px;justify-items:start}
   .line{display:flex;align-items:center;gap:20px;width:100%;padding:12px 20px 12px 12px;border:1px solid var(--line);border-radius:14px;background:var(--surface);text-align:left}
   .line:hover{border-color:var(--accent)}
