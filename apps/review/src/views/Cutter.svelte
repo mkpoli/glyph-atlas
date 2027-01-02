@@ -274,12 +274,13 @@
   function changed(record, edit = true) { if (edit) edits++; unwritten.add(record); rev++; keep() }
   /** Writes what has changed. A sample page is kept once somebody works on it. */
   function keep() {
-    if (keepFailed && Date.now() - failedAt < AGAIN || writing || !unwritten.size && !(write && bookChanged)) return
+    if (gone || keepFailed && Date.now() - failedAt < AGAIN || writing || !unwritten.size && !(write && bookChanged)) return
     if (!write && !edits && !pages.some(p => p.origin instanceof Blob)) return
     writing = writeAll().finally(() => { writing = null; keep() })
   }
   async function writeAll() {
     let some = []
+    const turned = bookChanged
     try {
       if (!write) { const id = crypto.randomUUID(); release = await hold(id); write = keeper(id) }
       const upTo = edits
@@ -287,13 +288,16 @@
       unwritten.clear(); bookChanged = false
       await write(pages, some, { rtl, at })
       kept = Math.max(kept, upTo); keepFailed = false
-    } catch { for (const record of some) unwritten.add(record); keepFailed = true; failedAt = Date.now() }
+    } catch { for (const record of some) unwritten.add(record); bookChanged ||= turned; keepFailed = true; failedAt = Date.now() }
   }
   async function written() { while (writing) await writing }
+  /** The last try before the page is left, also right after a failed one. */
+  async function settled() { await written(); if (keepFailed) { failedAt = 0; keep(); await written() } }
 
   const listBooks = () => keptBooks().catch(() => []).then(found => books = found)
   async function resume(book) {
     if (opening) return
+    const from = document.activeElement
     opening = true; busyBook = null; refused = []
     let free = null
     try {
@@ -305,13 +309,14 @@
       write = again.write; release = free; rtl = book.rtl
       at = Math.min(book.at, again.pages.length - 1)
       await add(again.pages, at, false)
-    } catch { if (!write) free?.(); refused = [book.name] }
-    finally { opening = false }
+      document.querySelector('.cutter .stage')?.focus()
+    } catch { if (!write) { free?.(); closeBooks() } refused = [book.name] }
+    finally { opening = false; if (!pages.length && !gone) { await tick(); from?.focus() } }
   }
   function askRemoval(book) { removing = book; removal.showModal() }
   async function remove() {
     const { id } = removing
-    removal.close()
+    removal.close(); busyBook = null
     const free = await hold(id).catch(() => null)
     if (!free) { busyBook = id; return }
     await forget(id).catch(() => {}); free(); await listBooks(); await tick()
@@ -319,7 +324,7 @@
   }
   /** Back to the list of books. A new start of the page also frees what this book held in memory. */
   async function close() {
-    commit(); await written()
+    commit(); await settled()
     if (edits === kept) location.reload(); else ask({ reload: true })
   }
 
@@ -342,23 +347,24 @@
   }
 
   // Leaving the page loses the boxes, so it is asked first; the browser asks when the tab closes.
-  let asking = $state(null), dialog = $state(null), gone = false
+  let asking = $state(null), dialog = $state(null), gone = false, leaving = false
   beforeNavigate(async navigation => {
     commit()
     const to = navigation.to?.url
     if (to && delocalize(to.pathname).path === delocalize(location.pathname).path) return
     if (navigation.willUnload) { if (edits !== kept) navigation.cancel(); return }
-    if (edits === kept && !writing) return
+    if (leaving || edits === kept && !writing && !keepFailed) return
     navigation.cancel()
     const way = { to, back: navigation.type === 'popstate' ? navigation.delta : 0 }
     // The last change may still be on its way into the store.
-    await written()
+    await settled()
     if (gone) return
     if (edits === kept) depart(way); else ask(way)
   })
   function ask(way) { asking = way; if (!dialog.open) dialog.showModal() }
   function discard() { const way = asking; kept = edits; dialog.close(); depart(way) }
   function depart({ to, back, reload }) {
+    leaving = true
     if (reload) location.reload()
     else if (back) history.go(back); else goto(to)
   }
