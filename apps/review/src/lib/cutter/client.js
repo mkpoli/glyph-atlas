@@ -25,6 +25,7 @@ function ask(job, message, transfer = []) {
   })
 }
 
+export const findCharacters = bitmap => ask('find', { bitmap }, [bitmap])
 export const pageAreas = bitmap => ask('areas', { bitmap }, [bitmap])
 export const cropPage = (bitmap, boxes, { size, padding }) => ask('crops', { bitmap, boxes, size, padding }, [bitmap])
 export const stop = () => fail('Stopped.')

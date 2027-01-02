@@ -7,13 +7,20 @@ export const orderFor = rtl => rtl ? 'vertical-rl' : 'horizontal-tb'
 
 export const makeUnit = (box, extra = {}) => ({ id: crypto.randomUUID(), box, text: '', kind: 'drawn', probability: null, ...extra })
 
-/** The units a cut page gives, `[x, y, w, h]` boxes in reading order. */
+/** Boxes found on a page, `[x, y, w, h]` each, as units. */
 export const unitsOf = boxes => boxes.map(({ box: [x, y, w, h], kind, probability }) => makeUnit({ x, y, w, h }, { kind, probability }))
 
 /** A drawn box put where it falls in the reading order. */
 export function insert(units, unit, rtl) {
   const at = guessInsertIndex(units, unit, boxOf, orderFor(rtl))
   return [...units.slice(0, at), unit, ...units.slice(at)]
+}
+
+/** The found units beside those of a person, which stand: a found box whose middle lies in one of them is left out. */
+export function beside(units, found, rtl) {
+  const taken = ({ x, y, w, h }) => units.some(({ box }) => x + w / 2 > box.x && x + w / 2 < box.x + box.w && y + h / 2 > box.y && y + h / 2 < box.y + box.h)
+  const fresh = found.filter(unit => !taken(unit.box))
+  return units.length ? fresh.reduce((all, unit) => insert(all, unit, rtl), units) : sorted(fresh, rtl)
 }
 
 /** The chosen boxes as one box about them all, in the first one's place. */

@@ -59,8 +59,8 @@ export function keeper(id, files = new Map()) {
           file = files.size + fresh.size; fresh.set(origin, file)
           transaction.objectStore('files').put({ book: id, file, ...(origin instanceof Blob ? { blob: origin, place: placeOf(origin) } : { sample: true }) })
         }
-        const { source, number, width, height, units } = record
-        transaction.objectStore('pages').put({ book: id, page: pages.indexOf(record), file, source, number, width, height, units: units.map(plain) })
+        const { source, number, width, height, units, found = false } = record
+        transaction.objectStore('pages').put({ book: id, page: pages.indexOf(record), file, source, number, width, height, found, units: units.map(plain) })
       }
       transaction.objectStore('books').put({ id, name: nameOf(pages[0].origin instanceof Blob ? placeOf(pages[0].origin) : pages[0].source), pages: pages.length, boxes: pages.reduce((sum, p) => sum + p.units.length, 0), rtl, at, changed: Date.now() })
     } catch (error) { finished.catch(() => {}); transaction.abort(); throw error }

@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
-import { divide, insert, join, lettersOf, makeUnit, nameAll } from '../src/lib/cutter/boxes.js'
+import { beside, divide, insert, join, lettersOf, makeUnit, nameAll } from '../src/lib/cutter/boxes.js'
+import { layout } from '../src/lib/cutter/find.js'
 import { bring, onText, whole } from '../src/lib/cutter/view.js'
 import { nameOf } from '../src/lib/cutter/names.js'
 import { foldersOf } from '../src/lib/cutter/export.js'
@@ -72,4 +73,22 @@ test('a kept book is called by its folder, or by its first file', () => {
 test('a page with a box or two still opens on its writing', () => {
   const frame = { w: 800, h: 800 }, page = { width: 1000, height: 1000 }, areas = [{ x: 100, y: 100, w: 800, h: 800 }]
   expect(onText(frame, page, { boxes: [{ x: 10, y: 10, w: 20, h: 20 }], areas, rtl: true })).toEqual(onText(frame, page, { boxes: [], areas, rtl: true }))
+})
+
+test('a found box whose middle lies in a drawn one is left out, the others stand in reading order', () => {
+  const drawn = [makeUnit({ x: 100, y: 100, w: 50, h: 50 }, { text: '世' })]
+  const found = [[100, 200], [110, 110], [100, 10]].map(([x, y]) => makeUnit({ x, y, w: 40, h: 40 }, { kind: 'box' }))
+  expect(beside(drawn, found, true)).toEqual([found[2], drawn[0], found[0]])
+  expect(beside([], found.slice(0, 2), true)).toEqual([found[1], found[0]])
+})
+
+test('planes of a run that are read at the same time never share memory', () => {
+  const steps = [
+    { op: 'conv', x: 0, y: 1, o: 8, s: 2, free: [0] }, { op: 'conv', x: 1, y: 2, o: 16, s: 2, free: [] },
+    { op: 'conv', x: 2, y: 3, o: 8, s: 1, free: [2] }, { op: 'double', x: 3, y: 1, free: [3] }, { op: 'conv', x: 1, y: 4, o: 5, s: 1, free: [1] },
+  ]
+  const { planes, bytes } = layout(steps, 64, 32), end = i => planes[i].at + planes[i].c * planes[i].w * planes[i].h * 4
+  for (const [a, b] of [[0, 1], [1, 2], [2, 3], [1, 3], [1, 4]]) expect(end(a) <= planes[b].at || end(b) <= planes[a].at).toBe(true)
+  expect(planes[4]).toMatchObject({ c: 5, w: 32, h: 16 })
+  expect(bytes).toBeLessThan([0, 1, 2, 3, 4].reduce((sum, i) => sum + end(i) - planes[i].at, 0))
 })

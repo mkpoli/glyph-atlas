@@ -1,6 +1,7 @@
 // Page work off the main thread, by glyph-cutter's Rust code compiled to WebAssembly.
 import init, { Page } from './glyph_cutter.js'
 import cutterUrl from './glyph_cutter_bg.wasm?url'
+import { charactersIn, ready as network } from './find.js'
 
 let ready = null
 
@@ -15,7 +16,32 @@ async function pageOf(bitmap) {
   return new Page(width, height, new Uint8Array(data.buffer))
 }
 
+/** A page is brought to this long side before it is looked at, which spares a phone the memory of a large scan. */
+const LOOK = 3072
+
+/** The grey values of a page, and how much smaller than the page they are. */
+function greyOf(bitmap) {
+  const scale = Math.min(1, LOOK / Math.max(bitmap.width, bitmap.height))
+  const width = Math.round(bitmap.width * scale), height = Math.round(bitmap.height * scale)
+  const context = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })
+  context.imageSmoothingQuality = 'high'
+  context.drawImage(bitmap, 0, 0, width, height)
+  bitmap.close()
+  const { data } = context.getImageData(0, 0, width, height), grey = new Uint8Array(width * height)
+  for (let i = 0; i < grey.length; i++) grey[i] = .299 * data[i * 4] + .587 * data[i * 4 + 1] + .114 * data[i * 4 + 2] + .5
+  return { grey, width, height, scale }
+}
+
 const jobs = {
+  /** The characters of a page, `{ box: [x, y, w, h], probability }` each, in whole pixels of the page. */
+  async find({ bitmap }) {
+    const run = await network().catch(error => { bitmap.close(); throw error })
+    const { grey, width, height, scale } = greyOf(bitmap)
+    return charactersIn(run, grey, width, height).map(([x, y, w, h, probability]) => {
+      const left = Math.round(x / scale), top = Math.round(y / scale)
+      return { box: [left, top, Math.round((x + w) / scale) - left, Math.round((y + h) / scale) - top], kind: 'box', probability: Math.round(probability * 1e4) / 1e4 }
+    })
+  },
   /** The text areas inside the page's frames, `[x, y, w, h]` each. */
   async areas({ bitmap }) {
     const page = await pageOf(bitmap)

@@ -138,6 +138,17 @@ texts it needs (`OFL.txt`, `MIT-hfhchan-ids.txt`):
 The editor names the fonts and KanjiVG beside its preview and links here. Drawings stored under
 `/atlas/ids/` are made by the same composer and carry the same terms.
 
+## Character finder
+
+`/cutter` finds characters with a small network (`apps/review/src/lib/cutter/small_net.bin`). Its weights are under
+CC BY-SA 4.0 after the pages they were trained on; glyph-cutter's `small/README.md` lists them.
+
+- 『日本古典籍くずし字データセット』, ROIS-DS Center for Open Data in the Humanities, CC BY-SA 4.0,
+  https://doi.org/10.20676/00000340.
+- AncientDoc, ByteDance, CC0 1.0, https://huggingface.co/datasets/ByteDance/AncientDoc.
+- 開源古籍, 北行日錄, CC BY-SA 4.0, https://www.openguji.com/about.
+- Headword boxes of dictionaries on Glyph Atlas, CC BY-SA 4.0.
+
 ## Attribution
 
 Each release carries `ATTRIBUTION.md`, generated from the rights fields: one entry per source and per
