@@ -619,6 +619,7 @@
   "datasets.crops": "截片",
   "datasets.empty": "公開中ノ資料集ハ未ダ無シ。",
   "datasets.failed": "資料集ヲ讀ミ込ムコト能ハズ。",
+  "datasets.fullIndex": "圖譜總索引",
   "datasets.huggingface": "Hugging Face",
   "datasets.kaggle": "Kaggle",
   "datasets.licence": "許諾",

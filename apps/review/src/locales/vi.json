@@ -619,6 +619,7 @@
   "datasets.crops": "Vùng cắt",
   "datasets.empty": "Chưa có bộ dữ liệu nào được công bố.",
   "datasets.failed": "Không tải được bộ dữ liệu.",
+  "datasets.fullIndex": "Toàn bộ chỉ mục",
   "datasets.huggingface": "Hugging Face",
   "datasets.kaggle": "Kaggle",
   "datasets.licence": "Giấy phép",

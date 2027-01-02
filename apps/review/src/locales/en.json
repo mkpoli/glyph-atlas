@@ -630,6 +630,7 @@
   "datasets.crops": "Crops",
   "datasets.empty": "No datasets published yet.",
   "datasets.failed": "Could not load datasets.",
+  "datasets.fullIndex": "Full Atlas Index",
   "datasets.huggingface": "Hugging Face",
   "datasets.kaggle": "Kaggle",
   "datasets.licence": "Licence",

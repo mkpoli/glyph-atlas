@@ -622,6 +622,7 @@
   "datasets.crops": "字形",
   "datasets.empty": "尚未發佈資料集。",
   "datasets.failed": "無法載入資料集。",
+  "datasets.fullIndex": "圖譜總索引",
   "datasets.huggingface": "Hugging Face",
   "datasets.kaggle": "Kaggle",
   "datasets.licence": "授權",

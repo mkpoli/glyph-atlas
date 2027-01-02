@@ -619,6 +619,7 @@
   "datasets.crops": "字形数",
   "datasets.empty": "公開中のデータセットはまだありません。",
   "datasets.failed": "データセットを読み込めませんでした。",
+  "datasets.fullIndex": "図譜総索引",
   "datasets.huggingface": "Hugging Face",
   "datasets.kaggle": "Kaggle",
   "datasets.licence": "ライセンス",

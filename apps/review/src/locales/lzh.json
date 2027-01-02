@@ -620,6 +620,7 @@
   "datasets.crops": "截",
   "datasets.empty": "尚無資料集刊布。",
   "datasets.failed": "資料集不能載。",
+  "datasets.fullIndex": "全譜索引",
   "datasets.huggingface": "Hugging Face",
   "datasets.kaggle": "Kaggle",
   "datasets.licence": "用約",
