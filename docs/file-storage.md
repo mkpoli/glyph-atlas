@@ -74,4 +74,8 @@ error when its plan leaves out anything on a list, or a picture on a page file e
 `glyph-atlas/pack-moves/` in B2 says where each picture of a new pack came from. The image map still names the
 old packs in R2, so they must stay until it names the new ones. Before any of them is removed, the plan has to be
 checked against the page revisions in the database: it goes by the newest bundle of each page in the bucket, and a
-publication that stopped half-way leaves a newer bundle there than the one the site serves. `-f everything=true` copies every pack whole.
+publication that stopped half-way leaves a newer bundle there than the one the site serves. The lists of other
+sites name what they show today, and a reader's open page or a cached answer can still ask for a picture such a
+site dropped in the last 48 hours: take lists that are two days old and today's together before a removal.
+
+`-f everything=true` copies every pack whole.
