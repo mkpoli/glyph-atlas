@@ -67,16 +67,16 @@ def unhosted() -> tuple[frozenset[str], frozenset[str]]:
     return frozenset(registry.unhosted_documents()), frozenset(registry.unhosted_sources())
 
 
-def facts_of_crops(key: str, crops: list[dict], every: list[dict]) -> dict:
+def facts_of_crops(key: str, document: str, crops: list[dict], every: list[dict]) -> dict:
     """The record of a page published without one, from what its crops say of it; its size is still to come."""
     crop = crops[0]
     names = {"licence": "licence", "attribution": "attribution", "rights_url": "rights_url", "title": "source", "page_number": "page_number"}
     facts = {name: crop.get(field) for name, field in names.items()}
-    return {"id": key, "document": key.rsplit(":", 1)[0], **facts, "holder": crop.get("holder"), "service": None,
+    return {"id": key, "document": document, **facts, "holder": crop.get("holder"), "service": None,
             "crops": sorted(c["id"] for c in every if not c.get("retired"))}
 
 
-def wanting(bundle: dict) -> Page | str | None:
+def wanting(bundle: dict, document: str) -> Page | str | None:
     """The page of a bundle that has cutouts and no photograph; why it cannot have one; or None."""
     facts = bundle.get("page")
     crops = [crop for crop in bundle.get("crops") or () if not crop.get("retired") and reclaim.media_key(crop.get("context_image"))]
@@ -84,17 +84,20 @@ def wanting(bundle: dict) -> Page | str | None:
         return None
     unsized = not isinstance(facts, dict)
     if unsized:
-        facts = facts_of_crops(bundle["key"], crops, bundle["crops"])
+        facts = facts_of_crops(bundle["key"], document, crops, bundle["crops"])
     elif not (facts.get("width") or 0) > 0 or not (facts.get("height") or 0) > 0:
         return "no size"
-    document = facts.get("document")
-    if not document:
-        return "no document"
+    document = facts.get("document") or document
     if opted_out(document):
         return "opted out"
     if facts.get("licence") not in PROXYABLE:
         return "licence"
+    # The photograph is shown with every crop of the page, so those without a cutout count as well.
+    crops = [crop for crop in bundle["crops"] if not crop.get("retired") and crop.get("crop_box")]
+    if unsized and not all(crop.get("source_scale") for crop in crops):
+        return "crops without a scale"
     # Some older crops carry the checksum of their own image in place of the scan's.
+    cutouts = sum(1 for crop in crops if reclaim.media_key(crop.get("context_image")))
     scans = {crop.get("image_sha256") for crop in crops if crop.get("image_sha256") != reclaim.media_key(crop.get("image"))}
     scales = {tuple(crop.get("source_scale") or (1, 1)) for crop in crops}
     if len(scans) > 1 or len(scales) > 1:
@@ -104,14 +107,17 @@ def wanting(bundle: dict) -> Page | str | None:
     across, down = scales.pop()
     if unsized:
         # Without the page's own size the scan gives it, when the crops' boxes are in the scan's pixels.
-        return "crops of a scan of another size" if (across, down) != (1, 1) else Page(facts["id"], facts, scan, None, len(crops))
+        return "crops of a scan of another size" if (across, down) != (1, 1) else Page(facts["id"], facts, scan, None, cutouts)
     size = round(facts["width"] * across), round(facts["height"] * down)
-    return Page(facts["id"], {k: v for k, v in facts.items() if k not in LINKS}, scan, size, len(crops))
+    return Page(facts["id"], {k: v for k, v in facts.items() if k not in LINKS}, scan, size, cutouts)
 
 
 def pages(out: Path) -> Iterator[Page | str]:
+    db = sqlite3.connect(f"file:{out / 'atlas.sqlite'}?mode=ro", uri=True)
+    books = dict(db.execute("SELECT id, key FROM books"))
+    db.close()
     for _pid, _rev, bundle in reclaim.iter_live_page_bundles(out / "atlas.sqlite", out / "pages"):
-        if (found := wanting(bundle)) is not None:
+        if (found := wanting(bundle, books[bundle["book"]])) is not None:
             yield found
 
 

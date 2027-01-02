@@ -25,6 +25,8 @@ class Site:
         self.out, self.images = root / "out", root / "images"
         (self.out / "pages").mkdir(parents=True)
         self.db = sqlite3.connect(self.out / "atlas.sqlite")
+        self.db.execute("CREATE TABLE books(id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE)")
+        self.db.execute("INSERT INTO books VALUES(7, 'book:1')")
         self.db.execute("CREATE TABLE pages(id INTEGER PRIMARY KEY, rev INTEGER NOT NULL)")
 
     def scan(self, size: tuple[int, int], colour: str = "white") -> str:
@@ -43,7 +45,7 @@ class Site:
                 "licence": "PD", "source": "Book", "page_number": number} | (crop or {})
         self.db.execute("INSERT INTO pages VALUES(?, 1)", (number,))
         self.db.commit()
-        bundle = {"id": number, "key": f"book:1:{number}", "rev": 1, "page": facts, "crops": [crop, *(crop | other for other in more)]}
+        bundle = {"id": number, "book": 7, "key": f"book:1:{number}", "rev": 1, "page": facts, "crops": [crop, *(crop | other for other in more)]}
         (self.out / "pages" / f"{number}-1.json.gz").write_bytes(gzip.compress(json.dumps(bundle).encode()))
 
     def run(self, *args: str) -> None:
@@ -140,3 +142,9 @@ def test_a_page_published_without_a_record_gets_one(site, tmp_path, capsys):
     back = sqlite3.connect(tmp_path / "new/back.sqlite")
     assert json.loads(back.execute("SELECT data FROM pages").fetchone()[0]) == facts
     assert back.execute("SELECT count(*) FROM media").fetchone()[0] == 0
+
+
+def test_a_crop_without_a_cutout_counts_for_the_scan(site, capsys):
+    site.page(1, site.scan((400, 300)), more=({"slot": 1, "context_image": None, "image_sha256": "d" * 64},))
+    site.run("list")
+    assert '"crops of several scans": 1' in capsys.readouterr().out
