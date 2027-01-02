@@ -6,7 +6,8 @@
     python3 scripts/atlas3/publish.py <catalogue.sqlite>
 
 `relabels.json` is a list of `{"id", "label", "other"}`: a crop's text id, the character it is filed
-under and the one it goes to. Each crop is written as the `units` row its entry and its row in
+under and the one it goes to. That may be an ideographic description of a character Unicode lacks: one
+the site does not hold yet becomes a character of its own, in the one spelling the site gives it, when the catalogue is published. Each crop is written as the `units` row its entry and its row in
 out/atlas.sqlite make, under the new character and one revision on. The runs holding it are written under its new character and family (`unit_ngrams`),
 with the crops that start them listed as they stand. Nothing is cut again, so a page need not be
 exported for the few of its crops a relabel touches. A corpus glyph no review has touched is written as its
@@ -46,6 +47,7 @@ from glyph_atlas.field_locks import (
     write_catalogue_provenance,
 )
 from glyph_atlas.ngrams import fold as ngrams_fold
+from glyph_atlas.representation import described, is_sequence, typed
 from glyph_atlas.review.atlas import script_of_identity
 from glyph_atlas.schema import Script
 
@@ -59,8 +61,8 @@ CATEGORIES = {Script.HAN: "kanji", Script.HIRAGANA: "kana", Script.KATAKANA: "ka
 
 
 def script_of(character):
-    """The script of a character, that of its base whatever marks it carries (ツ゚)."""
-    return Script(script_of_identity(character))
+    """The script of a character, that of its base whatever marks it carries (ツ゚), a description read in its one spelling."""
+    return Script(script_of_identity(spelling(character) or character))
 
 
 _PAGE_BUNDLE_CACHE: dict[tuple[int, int], dict[int, dict]] = {}
@@ -160,27 +162,55 @@ def grapheme_writable(atlas, cid):
     return bool(row and row[0])
 
 
+def spelling(text):
+    """The one spelling the site gives the description `text`, None for anything else."""
+    if not text or not is_sequence(text):
+        return None
+    try:
+        spelt = typed(text).value
+    except (ValueError, RecursionError):
+        return None
+    return spelt if described(spelt) else None
+
+
+def spellings(atlas):
+    """The text the site holds for each description, by its one spelling: that spelling itself where a
+    character has it, else the first an older publish wrote."""
+    found = {}
+    for (text,) in atlas.execute("SELECT text FROM graphemes WHERE length(text)>1 ORDER BY id"):
+        spelt = spelling(text)
+        if spelt is not None and (text == spelt or spelt not in found):
+            found[spelt] = text
+    return found
+
+
 def units(relabels, mirror, atlas, *, force_override_human=False):
     """The relabelled `units` and `corpus_units` rows, each crop's new character and family by its number, and the
     crops left out."""
     rows, corpus, moved, left = [], [], {}, {}
+    written = None
     for item in relabels:
         text, expected, other = item["id"], item["label"] or None, item["other"]
         found = mirror.execute("SELECT id FROM ids WHERE text=?", (text,)).fetchone()
         crop = found and crop_of(atlas, found[0])
-        to = atlas.execute("SELECT g.text, h.text FROM graphemes g JOIN graphemes h ON h.id=coalesce(g.head, g.id) WHERE g.text=?",
-                           (other,)).fetchone()
+        held = "SELECT g.text, h.text FROM graphemes g JOIN graphemes h ON h.id=coalesce(g.head, g.id) WHERE g.text=?"
+        to = atlas.execute(held, (other,)).fetchone()
+        if to is None and (spelt := spelling(other)) is not None:
+            written = spellings(atlas) if written is None else written
+            to = atlas.execute(held, (written.get(spelt, spelt),)).fetchone() or (spelt, spelt)
+        if crop and crop["character"] != expected and spelling(expected) is not None and spelling(crop["character"]) == spelling(expected):
+            expected = crop["character"]
         if not crop or crop["kind"] not in (0, 1):
             left[text] = "not a crop or corpus glyph on the site"
         elif (crop["character"] or None) != expected:
             left[text] = f"filed under {crop['character']}"
-        elif expected == other:
-            left[text] = f"is filed under {other}"
+        elif expected == other or to and to[0] == expected:
+            left[text] = f"is filed under {expected}"
         elif not force_override_human and (crop["state_key"] or "pending") != "pending":
             left[text] = f"is {crop['state_key']}"
         elif to is None:
             left[text] = f"the site holds no {other}"
-        elif script_of(other) not in CATEGORIES and not mark_to_mark(expected, other):
+        elif script_of(to[0]) not in CATEGORIES and not mark_to_mark(expected, to[0]):
             left[text] = f"{other} is neither Han nor kana nor of {expected}'s Unicode category"
         elif not force_override_human and not grapheme_writable(atlas, crop["id"]):
             left[text] = "grapheme is human-verified or flagged"

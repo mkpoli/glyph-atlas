@@ -140,6 +140,57 @@ def test_an_unlabeled_crop_can_be_labeled_with_null_expected_label(layout, relab
     assert labels(remote)[cid] == "う"
 
 
+def test_a_crop_goes_to_a_description_the_site_does_not_hold(layout, relabel, monkeypatch, tmp_path, capsys):  # noqa: F811
+    root, publish, remote = layout
+    cid, before = ids(root)["ex:a1"], crops(remote)
+    path = write(relabel, monkeypatch, tmp_path / "r.sqlite", ("ex:a1", "あ", "⿰久圭"), ("ex:b1", "う", "⿰久"))
+    assert "ex:b1: the site holds no ⿰久" in capsys.readouterr().out
+    run(publish, monkeypatch, path, "--with-runs")
+    after = crops(remote)
+    assert labels(remote)[cid] == "⿰久圭"
+    assert after[cid]["revision"] == before[cid]["revision"] + 1
+    assert (entry_of(root, "ex:a1")["label"], entry_of(root, "ex:a1")["script"]) == ("⿰久圭", "han")
+    assert all(after[c] == before[c] for c in before if c != cid)
+    assert any("⿰久圭" in graphemes for graphemes, _ in runs(remote))
+
+
+def test_a_description_goes_to_the_character_the_site_holds_in_its_one_spelling(layout, relabel, monkeypatch, tmp_path, capsys):  # noqa: F811
+    root, publish, remote = layout
+    run(publish, monkeypatch, write(relabel, monkeypatch, tmp_path / "r.sqlite", ("ex:a1", "あ", "⿱吅命")))
+    run(publish, monkeypatch, write(relabel, monkeypatch, tmp_path / "s.sqlite", ("ex:b1", "う", "⿱⿰口口命")))
+    held = labels(remote)
+    assert held[ids(root)["ex:a1"]] == held[ids(root)["ex:b1"]] == "⿱吅命"
+    write(relabel, monkeypatch, tmp_path / "t.sqlite", ("ex:a1", "⿱吅命", "⿱⿰口口命"))
+    assert "ex:a1: is filed under ⿱吅命" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("spelt, older", [("⿱吅命", "⿱⿰口口命"), ("⿱&X-00087;龴", "⿱{88}龴")])
+def test_a_description_goes_to_the_character_an_older_publish_spelt_otherwise(layout, relabel, monkeypatch, tmp_path, spelt, older):  # noqa: F811
+    root, publish, _ = layout
+    run(publish, monkeypatch, write(relabel, monkeypatch, tmp_path / "r.sqlite", ("ex:a1", "あ", spelt)))
+    with sqlite3.connect(root / "out" / "atlas.sqlite") as db:
+        db.execute("UPDATE graphemes SET text=? WHERE text=?", (older, spelt))
+    path = write(relabel, monkeypatch, tmp_path / "s.sqlite", ("ex:b1", "う", spelt))
+    assert [r[0] for r in sqlite3.connect(path).execute("SELECT character FROM units WHERE id='ex:b1'")] == [older]
+
+
+def test_a_relabel_to_another_spelling_can_be_taken_back_by_that_spelling(layout, relabel, monkeypatch, tmp_path):  # noqa: F811
+    root, publish, remote = layout
+    run(publish, monkeypatch, write(relabel, monkeypatch, tmp_path / "r.sqlite", ("ex:a1", "あ", "⿱{88}龴")))
+    run(publish, monkeypatch, write(relabel, monkeypatch, tmp_path / "s.sqlite", ("ex:a1", "⿱{88}龴", "あ")))
+    assert labels(remote)[ids(root)["ex:a1"]] == "あ"
+
+
+def test_supported_part_spellings_normalize_and_overlong_descriptions_are_skipped(layout, relabel, monkeypatch, tmp_path, capsys):  # noqa: F811
+    root, publish, remote = layout
+    overlong = "⿰" * 31 + "\uFA5E" * 32
+    path = write(relabel, monkeypatch, tmp_path / "r.sqlite", ("ex:a1", "あ", "⿱{88}龴"), ("ex:b1", "う", overlong))
+    out = capsys.readouterr().out
+    assert f"ex:b1: the site holds no {overlong}" in out
+    run(publish, monkeypatch, path)
+    assert labels(remote)[ids(root)["ex:a1"]] == "⿱&X-00087;龴"
+
+
 def test_a_review_the_local_copy_took_since_is_not_put_back(layout, relabel, monkeypatch, tmp_path):  # noqa: F811
     root, publish, remote = layout
     path = write(relabel, monkeypatch, tmp_path / "r.sqlite", ("ex:a1", "あ", "う"))
