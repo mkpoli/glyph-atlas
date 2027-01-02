@@ -1,3 +1,4 @@
+import { edgeCopy } from './edgeCopy';
 import { StorageUnavailable } from './busy';
 
 // Images on the new storage layout: `/atlas/media/<key>.webp` from the image key map in R2
@@ -224,7 +225,7 @@ export async function mediaResponse(env: Env, request: Request, key: string, ctx
       status: 404,
       headers: { 'cache-control': `public, max-age=${NOT_FOUND_SECONDS}` },
     });
-    ctx.waitUntil(caches.default.put(cacheKey, missing.clone()));
+    ctx.waitUntil(caches.default.put(cacheKey, edgeCopy(missing)));
     return missing;
   }
   if (etagMatches(ifNoneMatch, key)) return unchanged();

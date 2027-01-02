@@ -2,6 +2,8 @@
 // is built and stored in R2 as `ids/<sha256 of the sequence's composed form>.svg` (`loadDrawing` in the
 // review app). A sequence keeps its key when the composer redraws it, so a drawing is cached for a day
 // rather than for good, and a sequence not drawn yet is answered as missing for five minutes.
+import { edgeCopy } from './edgeCopy';
+
 const FILE = /^[0-9a-f]{64}\.svg$/;
 const HEADERS = { 'content-type': 'image/svg+xml', 'cache-control': 'public, max-age=86400',
   'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" };
@@ -19,6 +21,6 @@ export async function drawingFile(env: Env, name: string, request?: Request, ctx
   const response = object ? new Response(object.body, { headers: { ...HEADERS, 'content-length': String(object.size), etag: object.httpEtag } })
     : optional ? new Response(null, { status: 204, headers: { 'cache-control': 'public, max-age=300' } })
     : Response.json({ detail: 'No drawing of this sequence.' }, { status: 404, headers: { 'cache-control': 'public, max-age=300' } });
-  if (cache && key && ctx) ctx.waitUntil(cache.put(key, response.clone()));
+  if (cache && key && ctx) ctx.waitUntil(cache.put(key, edgeCopy(response)));
   return response;
 }

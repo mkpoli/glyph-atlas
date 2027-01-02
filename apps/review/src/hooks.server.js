@@ -111,13 +111,13 @@ export async function handle({ event, resolve }) {
       if (redirected) return new Response(null, { status: 301, headers: { location: localize(redirected, first) + search, 'cache-control': 'public, max-age=86400' } })
     }
     const bridge = globalThis.__GLYPH_ATLAS_API__
-    const htmlVersion = bridge?.publicationVersion ?? bridge?.catalogueVersion
+    const htmlVersion = bridge?.pageVersion
     const edgeCache = typeof caches !== 'undefined' && !env.ATLAS_REVIEW_API && !event.isDataRequest && !event.isSubRequest && event.platform?.env && event.platform?.ctx && htmlVersion && isCacheableHtmlRequest(event.request, strippedPath)
       ? caches.default
       : null
     let cacheKey = null
     if (edgeCache) {
-      const pubVersion = await htmlVersion(event.platform.env).catch(() => null)
+      const pubVersion = await htmlVersion(event.platform.env, strippedPath).catch(() => null)
       if (pubVersion) {
         cacheKey = htmlCacheKey(event.url, { theme, typeface, fontSource, buildVersion, pubVersion })
         const hit = await edgeCache.match(cacheKey).catch(() => null)

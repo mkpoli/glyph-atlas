@@ -1,10 +1,11 @@
 // The deployed Worker: the site SvelteKit builds (`site.wrangler.jsonc` tells its adapter where), which
 // answers every request, the hourly cron, and mail routed to the contact address (`contact.ts`).
 import site from '../../review/.svelte-kit/cloudflare/_worker.js';
-import worker from './index.ts';
+import worker, { wroteLately } from './index.ts';
 import { providers, viewer } from './auth.ts';
 import { formsAvailable } from './routes/forms.ts';
-import { catalogueVersion, publicationVersion } from './atlas3Stamps.ts';
+import { pastCopies, toBrowser } from './edgeCopy.ts';
+import { pageVersion } from './pageVersion.ts';
 import { hourly } from './accounts.ts';
 import { grantAwards } from './awards.ts';
 import { writesPaused } from './freeze.ts';
@@ -16,7 +17,7 @@ import { withStorage } from './storage.ts';
 
 // Expose the API worker and server helpers to SvelteKit without bundling apps/cloudflare
 // (and its better-auth / zod / kysely dependency tree) a second time inside apps/review.
-globalThis.__GLYPH_ATLAS_API__ = { worker, viewer, providers, formsAvailable, catalogueVersion, publicationVersion };
+globalThis.__GLYPH_ATLAS_API__ = { worker, viewer, providers, formsAvailable, pageVersion };
 
 // The OAuth calls another server makes (the Matrix homeserver exchanging a sign-in code) post forms
 // with no Origin, which the site's cross-site form check refuses; they go to the API directly.
@@ -36,14 +37,18 @@ function bypassSite(request) {
   return (request.method === 'GET' || request.method === 'HEAD') && DIRECT_GET.test(pathname);
 }
 
+// What the API answers; the adapter looks in the edge cache before the site's own code.
+const API_READ = /^\/(?:api|atlas|layers)\//;
+const afterWrite = request => request.method === 'GET' && wroteLately(request.headers.get('cookie')) && API_READ.test(new URL(request.url).pathname);
+
 export default {
   // An address that asks too much is refused before the site or the API reads anything (`rateLimit.ts`).
   fetch: async (request, bindings, ctx) => {
     const env = withStorage(bindings);
     const refused = await limited(request, env);
     if (refused) return refused;
-    const response = bypassSite(request) ? await worker.fetch(request, env, ctx) : await site.fetch(request, env, ctx);
-    return repairAssetCache(request, response);
+    const response = bypassSite(request) ? await worker.fetch(request, env, ctx) : await site.fetch(afterWrite(request) ? pastCopies(request) : request, env, ctx);
+    return repairAssetCache(request, toBrowser(response));
   },
   scheduled: async (_controller, bindings) => {
     const env = withStorage(bindings);
