@@ -34,6 +34,7 @@ A change is a merged pull request (`pr`) or a commit on the default branch that 
    # Upload to the glyph-atlas R2 bucket
    python3 scripts/changelog/publish.py --data-dir data/changelog --upload
    ```
+   The manifest goes up last, with a digest of the shards: the site keeps its answers under it, so a new upload shows at once.
 
 ## Manual overrides
 

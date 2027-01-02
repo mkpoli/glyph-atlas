@@ -237,14 +237,23 @@ def shared_lines(placed: Iterable[tuple[str | None, str, Box]]) -> set[str]:
     one crop. A box counts as the other's when `SHARED_SHARE` of the smaller lies inside the larger,
     so a box formed as the union of two detections is caught as well as an identical one.
     """
-    by_page: dict[str | None, list[tuple[str, Box]]] = defaultdict(list)
-    for page, line, box in placed:
-        by_page[page].append((line, box))
+    return shared_boxes((page, line, box, line) for page, line, box in placed)
+
+
+def shared_boxes(placed: Iterable[tuple[str | None, str, Box, str]]) -> set[str]:
+    """Keys of boxes shared across lines on one page.
+
+    The exporter supplies unit IDs to hold both sides of each conflict. Relabelling
+    supplies line IDs because it realigns complete lines.
+    """
+    by_page: dict[str | None, list[tuple[str, Box, str]]] = defaultdict(list)
+    for page, line, box, key in placed:
+        by_page[page].append((line, box, key))
     found: set[str] = set()
     for held in by_page.values():
         held.sort(key=lambda item: item[1].x)
-        for index, (line, box) in enumerate(held):
-            for other, there in held[index + 1:]:
+        for index, (line, box, key) in enumerate(held):
+            for other, there, other_key in held[index + 1:]:
                 if there.x >= box.x + box.w:
                     break
                 if other == line:
@@ -253,7 +262,7 @@ def shared_lines(placed: Iterable[tuple[str | None, str, Box]]) -> set[str]:
                 height = min(box.y + box.h, there.y + there.h) - max(box.y, there.y)
                 if width > 0 and height > 0 and width * height >= SHARED_SHARE * min(box.w * box.h,
                                                                                     there.w * there.h):
-                    found.update((line, other))
+                    found.update((key, other_key))
     return found
 
 

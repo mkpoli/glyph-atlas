@@ -1,5 +1,6 @@
 // Public read-only v1 API (`/api/v1/`): compact character hover cards and individual glyph records,
 // designed for third-party embeds with strict caching and bounded miss work.
+import { edgeCopy } from '../edgeCopy';
 import { codeNames, cropOf, publicId } from '../atlas3';
 import { FIELD, HUMAN_VERIFIED, LEGACY, MACHINE_PREDICTED, type VerificationStatus } from '../fieldLocks';
 import { characterCounts, styleLookup, type FineStyle } from '../atlas3Gallery';
@@ -314,8 +315,8 @@ async function handleCharacter(
         404,
         { 'cache-control': `public, max-age=${API_V1_NOT_FOUND_SECONDS}` },
       );
-      if (cache && ctx) ctx.waitUntil(cache.put(cacheKey, missing.clone()));
-      else if (cache) await cache.put(cacheKey, missing.clone());
+      if (cache && ctx) ctx.waitUntil(cache.put(cacheKey, edgeCopy(missing)));
+      else if (cache) await cache.put(cacheKey, edgeCopy(missing));
       return respond(request, missing);
     }
     throw error;
@@ -361,8 +362,8 @@ async function handleCharacter(
       ...API_V1_CORS,
     },
   });
-  if (cache && ctx) ctx.waitUntil(cache.put(cacheKey, response.clone()));
-  else if (cache) await cache.put(cacheKey, response.clone());
+  if (cache && ctx) ctx.waitUntil(cache.put(cacheKey, edgeCopy(response)));
+  else if (cache) await cache.put(cacheKey, edgeCopy(response));
   return respond(request, response);
 }
 
@@ -456,8 +457,8 @@ async function handleGlyph(
       404,
       { 'cache-control': `public, max-age=${API_V1_NOT_FOUND_SECONDS}` },
     );
-    if (cache && ctx) ctx.waitUntil(cache.put(cacheKey, missing.clone()));
-    else if (cache) await cache.put(cacheKey, missing.clone());
+    if (cache && ctx) ctx.waitUntil(cache.put(cacheKey, edgeCopy(missing)));
+    else if (cache) await cache.put(cacheKey, edgeCopy(missing));
     return respond(request, missing);
   }
 
@@ -491,8 +492,8 @@ async function handleGlyph(
       ...API_V1_CORS,
     },
   });
-  if (cache && ctx) ctx.waitUntil(cache.put(cacheKey, response.clone()));
-  else if (cache) await cache.put(cacheKey, response.clone());
+  if (cache && ctx) ctx.waitUntil(cache.put(cacheKey, edgeCopy(response)));
+  else if (cache) await cache.put(cacheKey, edgeCopy(response));
   return respond(request, response);
 }
 

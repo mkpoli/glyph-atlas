@@ -1,26 +1,39 @@
 #!/usr/bin/env python3
 """Upload built changelog shards to the glyph-atlas R2 bucket under changelog/.
 
-Dry-run by default; pass --upload to write objects to R2 via wrangler.
+Dry-run by default; pass --upload to write objects to R2 via wrangler. The manifest goes last and
+carries a digest of the shards: its ETag is the version `/api/changelog` keeps its answers under.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 
 def iter_shards(data_dir: Path) -> list[tuple[Path, str]]:
     files: list[tuple[Path, str]] = []
-    manifest = data_dir / "manifest.json"
-    if manifest.exists():
-        files.append((manifest, "changelog/manifest.json"))
     for proj_dir in sorted(p for p in data_dir.iterdir() if p.is_dir()):
         for shard in sorted(proj_dir.glob("*.json")):
             files.append((shard, f"changelog/{proj_dir.name}/{shard.name}"))
+    manifest = data_dir / "manifest.json"
+    if manifest.exists():
+        files.append((manifest, "changelog/manifest.json"))
     return files
+
+
+def with_digest(manifest: Path, shards: list[tuple[Path, str]]) -> bytes:
+    """The manifest with the digest of every shard it stands for."""
+    digest = hashlib.sha256()
+    for local_path, r2_key in shards:
+        if local_path != manifest:
+            digest.update(r2_key.encode() + b"\0" + local_path.read_bytes() + b"\0")
+    return json.dumps({**json.loads(manifest.read_bytes()), "digest": digest.hexdigest()}, ensure_ascii=False).encode()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -48,7 +61,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[dry-run] {r2_key} ({size_kb:.1f} KB) <- {local_path}")
         else:
             print(f"Uploading {r2_key} ({size_kb:.1f} KB)...", file=sys.stderr)
-            subprocess.run(cmd, check=True)
+            with tempfile.NamedTemporaryFile(suffix=".json") as stamped:
+                if r2_key == "changelog/manifest.json":
+                    stamped.write(with_digest(local_path, shards))
+                    stamped.flush()
+                    cmd[cmd.index("--file") + 1] = stamped.name
+                subprocess.run(cmd, check=True)
     return 0
 
 

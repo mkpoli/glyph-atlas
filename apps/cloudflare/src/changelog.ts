@@ -1,6 +1,8 @@
 // Central multi-project changelog API backed by pre-built JSON shards in R2 (`changelog/`).
 // Serves Glyph Atlas's own /changelog page and sibling Philology sites via CORS.
 
+import { edgeCopy, unstored } from './edgeCopy';
+import { held } from './held';
 import { people, type Person } from './accounts';
 import { findIdentity, type IdentityRecord } from './identities';
 import { OPEN } from './open';
@@ -108,8 +110,8 @@ const LANG_FALLBACKS: Record<string, string> = {
 const VALID_KINDS = new Set<ChangelogKind>(['feat', 'fix', 'data', 'perf', 'docs', 'internal']);
 const PROJECT_ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const MONTH_RE = /^\d{4}-\d{2}$/;
-const SHARD_TTL = 900;
-const RESPONSE_TTL = 300;
+const COPY_TTL = 900;
+const VERSION_LAG = 30;
 const IGNORED_CREDIT_PHRASES = new Set([
   'holding institutions',
   'unpublished',
@@ -486,20 +488,31 @@ export async function queryChangelog(env: Env, url: URL): Promise<ChangelogRespo
   };
 }
 
+// The manifest is uploaded after the lists it names and carries their digest (`scripts/changelog/publish.py`),
+// so its ETag is the version of them all. An isolate asks for it once in `VERSION_LAG` seconds.
+const heldVersion = held<string>();
+let lastVersion = '0';
+const changelogVersion = (env: Env, now = Date.now()) =>
+  heldVersion(async () => lastVersion = (await env.MEDIA.head('changelog/manifest.json'))?.etag ?? '0', now, VERSION_LAG)
+    // While the store does not answer, the lists last seen still can.
+    .catch(() => lastVersion);
+
 export async function changelogRoute(env: Env, url: URL, ctx: ExecutionContext): Promise<Response> {
-  const cacheKey = new Request(url.toString());
+  const versioned = new URL(url);
+  versioned.pathname = '/_changelog';
+  versioned.searchParams.set('v', await changelogVersion(env));
+  const cacheKey = new Request(versioned);
   const cached = await caches.default.match(cacheKey);
-  if (cached) return cached;
+  if (cached) return unstored(cached, 'no-cache');
 
   const payload = await queryChangelog(env, url);
-  const ttl = payload.entries.length > 0 ? RESPONSE_TTL : 60;
   const response = Response.json(payload, {
     headers: {
       ...OPEN,
-      'cache-control': `public, max-age=${ttl}, s-maxage=${SHARD_TTL}`,
+      'cache-control': `public, max-age=${payload.entries.length > 0 ? COPY_TTL : 60}`,
       'x-content-type-options': 'nosniff',
     },
   });
-  ctx.waitUntil(caches.default.put(cacheKey, response.clone()));
-  return response;
+  ctx.waitUntil(caches.default.put(cacheKey, edgeCopy(response)));
+  return unstored(response, 'no-cache');
 }

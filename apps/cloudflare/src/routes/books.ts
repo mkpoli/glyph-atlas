@@ -65,7 +65,7 @@ export function bookSays(book: Json, word: string): boolean {
 type Index = { pub: string; books: Json[] };
 const BOOKS_EDGE_SECONDS = 86400;
 const booksEdge = (pub: string) => new Request(`https://glyphatlas.org/_books/v3/${encodeURIComponent(pub)}`);
-let held: { pub: string; value: Index } | null = null;
+let held: { pub: string; corpus: Record<string, number>; value: Index } | null = null;
 
 async function build(env: Env, pub: string, counts: Map<number, [number, number]>, ctx?: ExecutionContext): Promise<Index> {
   const edge = booksEdge(pub);
@@ -110,8 +110,7 @@ async function build(env: Env, pub: string, counts: Map<number, [number, number]
   return { pub, books };
 }
 
-async function withCorpusPages(env: Env, catalog: Json[], ctx?: ExecutionContext): Promise<Json[]> {
-  const corpusPages = await corpusPageIndex(env, ctx);
+function withCorpusPages(catalog: Json[], corpusPages: Record<string, number>): Json[] {
   return catalog.map(item => {
     if (item.page_count > 0) return item;
     const corpusCount = Object.hasOwn(corpusPages, item.id) && typeof corpusPages[item.id] === 'number' ? corpusPages[item.id] : 0;
@@ -124,10 +123,12 @@ const withdrawn = (key: string) => key === 'longkan-nlk' || key.startsWith('long
 
 async function index(env: Env, ctx?: ExecutionContext): Promise<Index> {
   const { pub, books, catalog } = await bookCounts(env);
-  if (held?.pub === pub) return held.value;
-  const built = catalog ? { pub, books: await withCorpusPages(env, catalog, ctx) } : await build(env, pub, books, ctx);
-  built.books = built.books.filter(book => !withdrawn(book.id));
-  held = { pub, value: built };
+  // The corpus index is sent apart from publications, so the page counts follow it between two of them.
+  const corpus = await corpusPageIndex(env, ctx);
+  if (held?.pub === pub && held.corpus === corpus) return held.value;
+  const listed = catalog ?? (await build(env, pub, books, ctx)).books;
+  const built = { pub, books: withCorpusPages(listed, corpus).filter(book => !withdrawn(book.id)) };
+  held = { pub, corpus, value: built };
   return built;
 }
 

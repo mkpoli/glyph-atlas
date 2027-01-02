@@ -17,7 +17,7 @@ import { Problem } from '../busy';
 import { integer } from '../input';
 import { ROUND_MAX } from '../rounds';
 import { strokesOf } from '../strokes';
-import { BOOK_ROWS, STYLE_GROUP_EXPR, siteValue } from './browse';
+import { BOOK_ROWS, STYLE_CODES_BY_GROUP, STYLE_GROUP_EXPR, siteValue } from './browse';
 import { extraWhere, resolveScopeFilter, type QueryFilter } from './unknown';
 
 type Json = any;
@@ -186,7 +186,7 @@ export function pageOrderRangeQuery(
 }
 
 export type CropRange = {
-  index: 'crop_deal_style' | 'crop_book_style' | 'crop_flagged' | 'crop_listing_style';
+  index: 'crop_deal_style' | 'crop_char' | 'crop_book_style' | 'crop_flagged' | 'crop_listing_style';
   where: string;
   values: (number | string)[];
 };
@@ -237,14 +237,20 @@ export function cropRanges(
     const chars = [...filter.chars].sort((a, b) => a - b);
     const ranges: CropRange[] = [];
     for (const char of chars) {
-      for (const kind of [0, 1]) {
-        for (const sg of groups) {
-          ranges.push({
-            index: 'crop_deal_style',
-            where: `char=? AND kind=? AND kind<2 AND (${STYLE_GROUP_EXPR})=?`,
-            values: [char, kind, sg],
-          });
-        }
+      for (const sg of groups) {
+        ranges.push({
+          index: 'crop_deal_style',
+          where: `char=? AND char IS NOT NULL AND kind=0 AND kind<2 AND (${STYLE_GROUP_EXPR})=?`,
+          values: [char, sg],
+        });
+      }
+      const corpusCodes = filter.styleCodes?.length
+        ? [...filter.styleCodes].sort((a, b) => a - b)
+        : groups.flatMap(sg => STYLE_CODES_BY_GROUP[sg] ?? []);
+      for (const code of corpusCodes) {
+        ranges.push(code === null
+          ? { index: 'crop_char', where: 'char=? AND kind=1 AND kind<2 AND style IS NULL', values: [char] }
+          : { index: 'crop_char', where: 'char=? AND kind=1 AND kind<2 AND style=?', values: [char, code] });
       }
     }
     return { ranges, outerExtra: outerScopeWhere(filter, { char: true, style: true }) };
@@ -676,7 +682,7 @@ export async function layerFilterListing(env: Env, ctx: ExecutionContext, url: U
         `SELECT k.id AS id, ? AS text FROM (
           SELECT id, shuffle, cut, char, family, state, quiz, category, book, style
           FROM crops INDEXED BY crop_deal_style
-          WHERE char=? AND kind=0 AND kind<2 AND (${STYLE_GROUP_EXPR})=?${!filter.withheld && stateMode !== 'attention' ? ' AND quiz=1' : ''}${stateMode === 'open' ? ' AND state IN (0,3)' : stateMode === 'attention' ? ' AND state IN (2,4)' : ''}
+          WHERE char=? AND char IS NOT NULL AND kind=0 AND kind<2 AND (${STYLE_GROUP_EXPR})=?${!filter.withheld && stateMode !== 'attention' ? ' AND quiz=1' : ''}${stateMode === 'open' ? ' AND state IN (0,3)' : stateMode === 'attention' ? ' AND state IN (2,4)' : ''}
           ORDER BY shuffle, id LIMIT ?
         ) k
         LEFT JOIN reviews r ON r.crop=k.id

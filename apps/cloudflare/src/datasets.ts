@@ -1,6 +1,7 @@
 // Open training dataset releases stored in R2 under `datasets/` and served at `/atlas/datasets/`.
 // `datasets/index.json` lists published scripts and their latest version; versioned release files
 // under `datasets/<script>/<version>/` are immutable.
+import { edgeCopy } from './edgeCopy';
 import { StorageUnavailable } from './busy';
 import { OPEN } from './open';
 
@@ -73,7 +74,7 @@ export async function datasetsRoute(env: Env, request: Request, path: string, ct
         },
       });
       if (cache && cacheKey) {
-        const put = cache.put(cacheKey, res.clone()).catch(() => {});
+        const put = cache.put(cacheKey, edgeCopy(res)).catch(() => {});
         if (ctx) ctx.waitUntil(put); else await put;
       }
       return res;
@@ -90,7 +91,7 @@ export async function datasetsRoute(env: Env, request: Request, path: string, ct
       },
     });
     if (cache && cacheKey) {
-      const put = cache.put(cacheKey, res.clone()).catch(() => {});
+      const put = cache.put(cacheKey, edgeCopy(res)).catch(() => {});
       if (ctx) ctx.waitUntil(put); else await put;
     }
     return res;
