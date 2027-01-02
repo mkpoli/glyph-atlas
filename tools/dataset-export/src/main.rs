@@ -27,7 +27,8 @@ use std::time::Instant;
 use store::{Bucket, Database, Files};
 
 const REQUESTS_AT_ONCE: usize = 512;
-const PACKS_AT_ONCE: usize = 32;
+/// Far more than the network needs: R2 can hold back a pack it has not served lately for minutes, and these waits must overlap.
+const PACKS_AT_ONCE: usize = 512;
 /// The most records of one pack read together.
 const BATCH: usize = 4_000;
 /// One crop in this many may be missing from its page's file; more than that is a fault and not a page being republished.
