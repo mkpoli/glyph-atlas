@@ -255,7 +255,7 @@
   {@const state = formCountState(v)}
   {#if state.total}
     {#if state.done}<span class="checked">{formatNumber(state.total)}</span>{:else}{formatNumber(state.total)}{/if}
-    <span class="count-tip" aria-hidden="true"><span class:checked={state.checked}>{formatNumber(state.checked)}</span>{#if state.flagged}<span class="count-sep">·</span><span class="flagged">{formatNumber(state.flagged)}</span>{/if}<span class="count-sep">/</span>{formatNumber(state.total)}</span>
+    <span class="count-tip" aria-hidden="true"><span class:checked={state.checked}>{formatNumber(state.checked)}</span>{#if state.flagged}+<span class="flagged">{formatNumber(state.flagged)}</span>{/if}/{formatNumber(state.total)}</span>
   {/if}
 {/snippet}
 
@@ -473,7 +473,7 @@
   .figure-choice:focus-visible{outline:2px solid var(--focus-ring)}
   .figure-choice:hover,a.member:hover{border-color:var(--line-strong)}
   .member .use{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
-  .checked{color:light-dark(#2e6b4c,var(--good));font-weight:500}.flagged{color:var(--wrong);font-weight:500}.count-sep{margin:0 2px}
+  .checked{color:light-dark(#2e6b4c,var(--good));font-weight:500}.flagged{color:var(--wrong);font-weight:500}
   .count-tip{position:absolute;bottom:calc(100% + 5px);left:50%;transform:translateX(-50%) translateY(2px);opacity:0;pointer-events:none;white-space:nowrap;z-index:20;padding:2px 7px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface);color:light-dark(#52504a,var(--muted));font-size:11px;line-height:1.4;font-weight:400;font-variant-numeric:tabular-nums;box-shadow:0 2px 8px rgb(0 0 0 / 12%);transition:opacity 120ms ease,transform 120ms ease}
   :is(.member,.variant):is(:hover,:focus-visible,:global(:has(:focus-visible))) .count-tip{opacity:1;transform:translateX(-50%) translateY(0)}
   :is(.member,.variant):is(:global([data-card-above]),:global(:has([data-card-above]))) .count-tip{top:calc(100% + 5px);bottom:auto}
