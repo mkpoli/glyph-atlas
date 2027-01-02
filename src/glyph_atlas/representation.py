@@ -296,6 +296,9 @@ def check(representation: Representation) -> Representation:
     return representation
 
 
+TIAN_ALIAS = re.compile("&GW-u5929-g;(?![\ufe00-\ufe0f\U000e0100-\U000e01ef])")
+
+
 def typed(value: str) -> Representation:
     """What a reviewer typed or picked as a form: a description, a variation sequence or a character.
 
@@ -304,6 +307,8 @@ def typed(value: str) -> Representation:
     what it stands for (`stands_for`), and a description is written in its one spelling
     (`custom_parts.spelt`).
     """
+    # The editor's short name for a plain 天, which takes no variation selector.
+    value = TIAN_ALIAS.sub("天", value)
     if is_sequence(value):
         if unknown := custom_parts.unknown(value):
             raise ValueError(f"{' '.join(unknown)}: no such part is known.")

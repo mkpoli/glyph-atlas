@@ -185,6 +185,12 @@ def test_an_unsettled_pair_stays_two(one, other):
     assert (representation.one_spelling(one), representation.one_spelling(other)) == (one, other)
 
 
+def test_the_editor_s_name_for_a_plain_part_is_that_part():
+    assert representation.typed("&GW-u5929-g;") == representation.typed("天")
+    assert representation.one_spelling("⿰&GW-u5929-g;木") == "⿰天木"
+    assert representation.one_spelling("⿰&GW-u5929-g;\U000e0100木") is None
+
+
 def test_only_a_well_formed_description_has_one_spelling():
     for value in (None, "", "木", "⿰木", "⿰木木木", "木\U000e0100"):
         assert representation.one_spelling(value) is None

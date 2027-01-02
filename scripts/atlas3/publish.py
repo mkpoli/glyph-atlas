@@ -137,6 +137,7 @@ from run_answers import RUN_TEXT, Answers, pending, uploaded
 from static_runs import graphemes_of
 
 from glyph_atlas import registry
+from glyph_atlas.custom_parts import normalise_tokens
 from glyph_atlas.field_locks import (
     STAGE_RUN_COLUMNS,
     Field,
@@ -1158,7 +1159,10 @@ class Mirror:
 
     def filed_run(self, graphemes):
         """A run's graphemes with each description as `filed` gives it."""
-        if not DESCRIBED.search(graphemes) or "".join(parts := written(graphemes)) != graphemes:
+        if not DESCRIBED.search(graphemes):
+            return graphemes
+        named = normalise_tokens(graphemes)
+        if "".join(parts := written(named)) != named:
             return graphemes
         return "".join(map(self.filed, parts))
 

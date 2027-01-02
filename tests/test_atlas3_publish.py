@@ -2053,6 +2053,7 @@ def test_a_run_spells_its_descriptions_as_its_crops_are_filed(layout):
     _, publish, _ = layout
     mirror = publish.Mirror()
     assert mirror.filed_run("あ⿱日⿰月月い") == "あ⿱日朋い"
+    assert mirror.filed_run("⿱{88}龴日") == mirror.filed("⿱{88}龴") + "日" == "⿱&X-00087;龴日"
     assert mirror.filed_run("あい") == "あい"
     assert mirror.filed_run("あ⿱日") == "あ⿱日"
 
