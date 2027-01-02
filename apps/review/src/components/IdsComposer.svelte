@@ -222,7 +222,7 @@
   }
   function reset(text) {
     draftRev += 1
-    trial = null
+    noTrial()
     draft = text; chosen = null; lone = false; piece = ''; synced = {}
     tree = parse(text, { open: true }).tree ?? null
   }
@@ -261,7 +261,7 @@
   }
   function commit(next, select, { draft: nextDraft, synced: nextSynced = synced } = {}) {
     draftRev += 1
-    trial = null
+    noTrial()
     tree = next; chosen = select; synced = nextSynced ?? {}; lone = false; note = ''
     if (nextDraft !== undefined) draft = nextDraft
     else if (!typing) draft = write(next)
@@ -301,7 +301,7 @@
       const offset = [...written].slice(0, at).join('').length
       field.setSelectionRange(offset, offset)
     }
-    trial = null
+    noTrial()
     if (written === draft) return
     const found = parse(written, { open: true })
     if (found.problem) {
@@ -463,13 +463,17 @@
   }
   // The description with the form pointed at, or reached from the keyboard, in place: drawn in the preview until
   // the pointer leaves, and written nowhere. So for a part or a description offered in the chosen one's place.
-  let trial = $state.raw(null)
-  // It was made for the part chosen then.
-  $effect(() => { void chosen; untrack(() => { trial = null }) })
+  // What the form under the pointer and the one the keyboard is on would do; asked again whenever a description
+  // they read arrives, so the drawing is always what a click would write.
+  let underPointer = $state.raw(null), underKeys = $state.raw(null)
+  const trial = $derived(disabled || dragging || typed.problem && draft ? null : (underPointer ?? underKeys)?.() ?? null)
+  const noTrial = () => { underPointer = null; underKeys = null }
+  // They were offered for the part chosen then.
+  $effect(() => { void chosen; untrack(noTrial) })
+  // A form is always left before the next one is entered, so leaving needs no check of whose trial it ends.
   const tries = would => {
-    let own = null
-    const on = () => { trial = own = disabled || dragging || typed.problem && draft ? null : would() }, off = () => { if (trial === own) trial = null }
-    return { onpointerenter: event => { if (event.pointerType !== 'touch') on() }, onpointerleave: off, onfocus: event => { if (event.currentTarget.matches(':focus-visible')) on() }, onblur: off }
+    return { onpointerenter: event => { if (event.pointerType !== 'touch') underPointer = would }, onpointerleave: () => { underPointer = null },
+      onfocus: event => { if (event.currentTarget.matches(':focus-visible')) underKeys = would }, onblur: () => { underKeys = null } }
   }
   const pickedGroups = $derived(formGroups(activePart, chosen))
   // The components readers can add a form to: the chosen part, without a selector, then those inside it.
@@ -552,7 +556,7 @@
     const W = Math.max(cols * 42 + 16, 180), H = Math.min(12 + counts.reduce((height, n) => height + 24 + Math.ceil(n / 6) * 54, 0), 420)
     const x = Math.max(8, Math.min(r.right - W, innerWidth - W - 8))
     const y = r.bottom + 4 + H > innerHeight - 8 ? Math.max(8, r.top - H - 4) : r.bottom + 4
-    trial = null
+    noTrial()
     variantMenu = { path, x, y }
     choose(path, { toggle: false })
     await tick()
@@ -566,7 +570,7 @@
   function closeVariants({ refocus = true } = {}) {
     const path = variantMenu?.path ?? null
     if (variantMenuEl?.matches(':popover-open')) variantMenuEl.hidePopover()
-    variantMenu = null; trial = null
+    variantMenu = null; noTrial()
     // The form picked may have replaced the part's own button, so the focus waits for the new one.
     if (refocus && path) tick().then(() => {
       const key = CSS.escape(pathKey(path))
@@ -1127,7 +1131,7 @@
     style:position-anchor={variantMenu ? `--ids-forms-${uid.replace(/[^a-zA-Z0-9_-]/g, '_')}` : undefined}
     style:--menu-x={variantMenu ? `${variantMenu.x}px` : undefined}
     style:--menu-y={variantMenu ? `${variantMenu.y}px` : undefined}
-    ontoggle={event => { if (event.newState === 'closed' && variantMenu) { variantMenu = null; trial = null } }}
+    ontoggle={event => { if (event.newState === 'closed' && variantMenu) { variantMenu = null; noTrial() } }}
     onkeydown={variantMenuKey}>
     {#each variantGroups as group (group.key)}
       {@const { family, trail, current } = group}
@@ -1204,11 +1208,11 @@
       <div class="ids-options">
         {#each otherSwaps as item (item.char)}
           <button type="button" class="ids-swap" {disabled} {...dragAs(item.char)} title={`${picked} → ${item.char} · ${item.count}`}
-            {...tries(() => { const value = normaliseParts(item.char); return replaceAt(tree, chosen, parse(value).tree ?? value) })} onclick={() => swap(item)}>{#if isPart(item.char) || isTianComponent(item.char) || isDescription(item.char)}<ScriptText text={item.char} script="han" titled={false} />{:else}{item.char}{/if}</button>
+            {...tries(() => { const value = normaliseParts(item.char); return chosen && replaceAt(tree, chosen, parse(value).tree ?? value) })} onclick={() => swap(item)}>{#if isPart(item.char) || isTianComponent(item.char) || isDescription(item.char)}<ScriptText text={item.char} script="han" titled={false} />{:else}{item.char}{/if}</button>
         {/each}
         {#each splits as sequence (sequence)}
           <button type="button" class="ids-swap ids-split" {disabled} {...dragAs(sequence)} title={t('form.ids.split', { part: picked })}
-            {...tries(() => { const found = parse(normaliseParts(sequence), { open: true }); return found.problem ? null : replaceAt(tree, chosen, found.tree) })} onclick={() => split(sequence)}>{@render sequenceInline(sequence)}</button>
+            {...tries(() => { const found = parse(normaliseParts(sequence), { open: true }); return found.problem || !chosen ? null : replaceAt(tree, chosen, found.tree) })} onclick={() => split(sequence)}>{@render sequenceInline(sequence)}</button>
         {/each}
       </div>
     </div>
