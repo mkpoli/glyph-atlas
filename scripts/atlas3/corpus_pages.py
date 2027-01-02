@@ -3,6 +3,11 @@
     ATLAS3_DIR=work/atlas-v3 uv run python scripts/atlas3/corpus_pages.py
     ATLAS3_DIR=work/atlas-v3 uv run python scripts/atlas3/corpus_pages.py --pack-dir work/atlas-v3/corpus-page-photos
     ATLAS3_DIR=work/atlas-v3 uv run python scripts/atlas3/corpus_pages.py --send
+    ATLAS3_DIR=work/atlas-v3 uv run python scripts/atlas3/corpus_pages.py --new-book KEY --send
+
+For a first publication, --new-book builds only the selected scans and merges their addresses into
+the current maps. For locally hosted photos, run with --pack-dir first, upload the addressed packs
+and publish media.sqlite with media_map.py. Then send the list and publish the cuts.
 
 Corpus glyphs live in synthetic 256-glyph storage chunks (`corpus:*`) in D1 `pages`, so their
 numeric crop IDs remain stable across publications. This script reads each corpus-only book's real
@@ -18,6 +23,7 @@ published unit IDs through `out/mirror.sqlite` to emit:
 from __future__ import annotations
 
 import argparse
+import fcntl
 import gzip
 import hashlib
 import json
@@ -318,13 +324,14 @@ def build(
     mirror_path: Path,
     out_dir: Path,
     *,
+    new_book: str | None = None,
     unhosted: Collection[str] | None = None,
     unhosted_sources: Collection[str] | None = None,
     media: MediaCache | None = None,
     pack_dir: Path | None = None,
     existing_media_dir: Path | None = None,
 ) -> dict[str, int]:
-    corpus_books = _load_corpus_only_books(atlas_path)
+    corpus_books = {new_book: None} if new_book else _load_corpus_only_books(atlas_path)
     mirror = sqlite3.connect(f"file:{mirror_path}?mode=ro", uri=True)
     unhosted_docs = registry.unhosted_documents() if unhosted is None else frozenset(unhosted)
     unhosted_srcs = registry.unhosted_sources() if unhosted_sources is None else frozenset(unhosted_sources)
@@ -489,6 +496,8 @@ def build(
 
     mirror.close()
 
+    if new_book and (new_book not in best_book or "/" in new_book):
+        raise ValueError(f"no scans for {new_book}")
     if out_dir.exists():
         shutil.rmtree(out_dir)
     books_dir = out_dir / "books"
@@ -565,8 +574,50 @@ def upload_dir(local_dir: Path, r2_subprefix: str) -> None:
     sys.exit(f"rclone upload to {target} failed")
 
 
+def prepare_book(folder: Path, book: str, upload) -> None:
+    """Publish just an unpublished book's scans. A retry may find its identical list already in place."""
+    import page_lists
+    import unlisted
+    from page_volumes import read, write
+
+    page_lists.check_key(book)
+    path = folder / "books" / f"{book}.json.gz"
+    data = read(path)
+    if data["document"] != book or not data["pages"] or any(p["units"] for p in data["pages"]):
+        raise ValueError(f"expected a new book with scans and no published cuts for {book}")
+    photos = [Path(p["photo"]).stem for p in data["pages"] if p.get("photo")]
+    if set(photos) - _mapped_media_keys(OUT / "media", photos):
+        raise ValueError("upload the page photo packs and publish their keys with media_map.py first")
+    remote = "corpus-pages"
+    index = page_lists.read(f"{remote}/index")
+    names = unlisted.rclone("lsf", f"{unlisted.LISTS}/{remote}/books", "--files-only").decode().splitlines()
+    if path.name in names:
+        if page_lists.read(f"{remote}/books/{book}") != data:
+            raise ValueError(f"a different page list already exists for {book}")
+    elif book in index:
+        raise ValueError(f"book already indexed: {book}")
+    maps = {}
+    for page in data["pages"]:
+        pid = page["id"]
+        shard = fnv1a_shard(pid)
+        if shard not in maps:
+            maps[shard] = page_lists.read(f"{remote}/map/{shard}")
+        if maps[shard].setdefault(pid, book) != book:
+            raise ValueError(f"{pid} already belongs to another book")
+    index[book] = len(data["pages"])
+    merged = folder / "merged"
+    for shard, contents in maps.items():
+        write(merged / "map" / f"{shard}.json.gz", contents)
+    write(merged / "index.json.gz", index)
+    upload([path], f"{R2_PREFIX}/books/")
+    upload([merged / "map" / f"{key}.json.gz" for key in maps], f"{R2_PREFIX}/map/")
+    upload([merged / "index.json.gz"], f"{R2_PREFIX}/")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--new-book", metavar="KEY",
+                    help="include a new book’s scans before its first crop publication")
     ap.add_argument("--send", action="store_true", help="upload generated corpus-pages bundles to R2")
     ap.add_argument(
         "--pack-dir",
@@ -576,12 +627,21 @@ def main() -> None:
     )
     args = ap.parse_args()
 
-    out_dir = OUT / "corpus-pages"
+    if args.new_book is not None and not args.new_book:
+        ap.error("a new book needs a key")
+    out_dir = OUT / ("new-corpus-book" if args.new_book else "corpus-pages")
+    if args.send:
+        lock = open(OUT / "mirror.lock", "a")  # noqa: SIM115 -- held through the final upload
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        with sqlite3.connect(f"file:{OUT / 'mirror.sqlite'}?mode=ro", uri=True) as mirror:
+            if mirror.execute("SELECT 1 FROM pending LIMIT 1").fetchone():
+                ap.error("finish the pending publication before replacing page lists")
     stats = build(
         CORPUS_ROOT,
         OUT / "atlas.sqlite",
         OUT / "mirror.sqlite",
         out_dir,
+        new_book=args.new_book,
         pack_dir=args.pack_dir,
         existing_media_dir=OUT / "media",
     )
@@ -592,7 +652,14 @@ def main() -> None:
     )
     if args.send:
         print(f"uploading to {R2_REMOTE}:{BUCKET}/{R2_PREFIX}/ ...", flush=True)
-        upload_dir(out_dir, "")
+        if args.new_book:
+            from publish import upload
+
+            if stats["packed_photos"]:
+                ap.error("upload the page photo packs and publish their keys with media_map.py before sending the page list")
+            prepare_book(out_dir, args.new_book, upload)
+        else:
+            upload_dir(out_dir, "")
         print("upload complete", flush=True)
 
 

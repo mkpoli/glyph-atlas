@@ -421,3 +421,42 @@ def test_build_skips_null_typed_document_id_units(
     out_dir = tmp_path / "out" / "corpus-pages"
     stats = corpus_pages_mod.build(corpus_root, atlas_path, mirror_path, out_dir)
     assert stats == {"books": 1, "pages": 1, "units": 0, "hosted_photos": 0, "packed_photos": 0}
+
+
+def test_prepare_first_book_preserves_live_index_and_refuses_conflicts(tmp_path, monkeypatch, corpus_pages_mod):
+    import page_lists
+
+    atlas, mirror = _make_atlas_and_mirror(tmp_path, [], {})
+    key = "codh:new"
+    scan = "codh:new:scan"
+    source = tmp_path / "work"
+    _write_parquet(source / "codh/pages.parquet", [
+        {"id": scan, "document_id": key, "seq": 0, "width": 100, "height": 80,
+         "image": "https://example.org/iiif/abc/full/full/0/default.jpg"},
+        {"id": "elsewhere", "document_id": "other", "seq": 0},
+    ])
+    out = tmp_path / "new"
+    with pytest.raises(ValueError, match="no scans"):
+        corpus_pages_mod.build(source, atlas, mirror, out, new_book="missing")
+    result = corpus_pages_mod.build(source, atlas, mirror, out, new_book=key)
+    assert result["pages"] == 1 and result["units"] == 0
+    assert list((out / "books").iterdir()) == [out / "books" / f"{key}.json.gz"]
+
+    sent = {}
+    monkeypatch.setattr(page_lists.unlisted, "rclone", lambda *args: b"other.json.gz")
+    monkeypatch.setattr(page_lists, "read", lambda name: {"other": 4} if name.endswith("/index") else {"old": "other"})
+
+    def upload(files, prefix):
+        for path in files:
+            sent[prefix + path.name] = _read_gz_json(path)
+
+    corpus_pages_mod.prepare_book(out, key, upload)
+    assert len(sent) == 3
+    assert sent["v3/corpus-pages/index.json.gz"] == {"other": 4, key: 1}
+    shard = corpus_pages_mod.fnv1a_shard(scan)
+    assert sent[f"v3/corpus-pages/map/{shard}.json.gz"] == {"old": "other", scan: key}
+    sent.clear()
+    monkeypatch.setattr(page_lists, "read", lambda name: {scan: "another"})
+    with pytest.raises(ValueError, match="another book"):
+        corpus_pages_mod.prepare_book(out, key, upload)
+    assert not sent

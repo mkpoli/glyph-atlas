@@ -25,7 +25,7 @@ to send run SQL to glyph-atlas-v3-runs and reconcile it with live reviews.
   `--finish` does that alone, so it needs neither the catalogue nor the memory to plan it. The publish of
   another catalogue stops there with nothing written, since those rows are not in its own estimate.
 - After a publish, the books it touched are checked against their page lists on R2, and a warning names those with
-  characters no page shows (`unlisted.py`). A new book's list is built after its publish, so its warning is a reminder.
+  characters no page shows (`unlisted.py`). This diagnostic covers earlier publications.
 - A crop the catalogue carries with `origin='withdrawn'` (a document taken off the site,
   `withdraw.py`; such a catalogue holds nothing else) is first deleted in glyph-atlas-v3 under its
   revision guard and read back. Only a crop D1 no longer holds is retired, its bundle entry keeping
@@ -58,6 +58,10 @@ to send run SQL to glyph-atlas-v3-runs and reconcile it with live reviews.
   the catalogue for the publish to verify and upload (with an optional `media` table for newly packed images).
   Only the bundles, their pages' revisions, and any added media shards change.
   A `cuts` column (`rescan_records.py`) adds earlier versions, a JSON list, to those the entry names.
+- A new boxed corpus glyph with a source page needs a reachable scan before publication.
+  Prepare new books with corpus_pages.py --new-book KEY --send. The dry run checks the same
+  lists as the send. Newly allocated numbers are added to the book lists during delivery.
+  A stopped send resumes these additions from its journal with --finish.
 - Every live crop published (`units`, `corpus_units`, and `record_places` whose packs sit beside the catalogue)
   must be proxyable and serve its `image` from `/atlas/media/`, never from an external URL; when media shards are
   checked, every referenced 64-hex `/atlas/media/` key must already be mapped or added by the catalogue's `media`.
@@ -105,6 +109,7 @@ from pathlib import Path
 
 import claims
 import media_map
+import page_lists
 import static_runs
 import unlisted
 import votes
@@ -271,6 +276,7 @@ def hosted_media_key(url):
 def validate_catalogue_images(src, catalogue_dir, tables, media_placed, published_place):
     """Validate hosted images and return the required pack lengths for crops, contexts and scans."""
     bad, unmapped, missing_packs = [], [], []
+    page_records = {}
     linked = registry.linked_sources()
     needed = defaultdict(dict)
     ends = media_map.pack_ends(media_placed.values())
@@ -307,23 +313,26 @@ def validate_catalogue_images(src, catalogue_dir, tables, media_placed, publishe
         by_pack = defaultdict(list)
         for row_id, obj, offset, size in src.execute(f"SELECT id, object, offset, size FROM {table} ORDER BY object, offset"):
             # An unchanged corpus_units pointer keeps its already-published record; new or moved records must be verified.
-            if table == "corpus_units" and published_place(row_id) == [obj, offset, size]:
+            previous = published_place(row_id) if table == "corpus_units" else None
+            if previous == [obj, offset, size]:
                 continue
             if not addressed(obj):
                 sys.exit(f"{row_id}'s record moves to {obj}, a numbered pack the bucket may hold with other bytes; "
                          "name the catalogue's packs by their content first (address_packs.py); nothing published")
-            by_pack[obj].append((row_id, offset, size))
+            by_pack[obj].append((row_id, offset, size, previous is None))
         for obj, entries in by_pack.items():
             pack_path = (catalogue_dir / obj) if catalogue_dir is not None else None
             if pack_path is None or not pack_path.is_file():
                 missing_packs.append(f"{obj} (e.g. {entries[0][0]})")
                 continue
             with pack_path.open("rb") as pack:
-                for row_id, offset, size in entries:
+                for row_id, offset, size, new in entries:
                     # A new or moved record is served from its pack, so the pack goes up with the publication.
                     media_map.require_range(ends, obj, offset, size)
                     pack.seek(offset)
                     record = json.loads(pack.read(size))
+                    if table == "corpus_units" and new and unlisted.on_page(record):
+                        page_records[row_id] = page_lists.facts(record, [obj, offset, size])
                     if record.get("proxyable") is False:
                         bad.append(f"{row_id} (proxyable=false)")
                         continue
@@ -350,7 +359,7 @@ def validate_catalogue_images(src, catalogue_dir, tables, media_placed, publishe
     if unmapped:
         sys.exit(f"{len(unmapped)} images point at /atlas/media/ keys absent from the media map, for example "
                  f"{', '.join(unmapped[:5])}; include their media table first; nothing published")
-    return ends
+    return ends, page_records
 
 
 def image_keys(entry):
@@ -1981,6 +1990,11 @@ def deliver(m, run, *, no_runs=False):
         for older in (OUT / "pages").glob(f"{page}-*.json.gz"):
             if int(older.name.split(".")[0].split("-")[1]) < int(rev):
                 older.unlink()
+    # A retry reads the latest list and adds only missing slots. Keep the publication
+    # pending until the source page actually names each new crop.
+    if (run / "page-cuts.json").exists() and "page lists uploaded" not in journal(run):
+        page_lists.deliver(run, upload)
+        mark(run, "page lists uploaded")
     m.ids.execute("DELETE FROM pending WHERE run=?", (run.name,))
     m.ids.commit()
     mark(run, "done")
@@ -2286,7 +2300,7 @@ def main():
     if withdrawing and (len(withdrawing) < len(units) or "corpus_units" in tables or args.replacements):
         sys.exit("a withdrawal catalogue (withdraw.py) holds withdrawn units alone and is published without "
                  "--replacements; nothing published")
-    pack_ends = validate_catalogue_images(src, catalogue.parent if catalogue else None, tables, media, published_place)
+    pack_ends, page_records = validate_catalogue_images(src, catalogue.parent if catalogue else None, tables, media, published_place)
     # Changed shards from an interrupted command go with this send, so their packs go up with it.
     media_map.queued_ranges(pack_ends)
     if unused := unused_catalogue_packs(pack_ends, catalogue.parent if catalogue else None):
@@ -3265,6 +3279,7 @@ def main():
             shown = {k: v for k, v in shown.items() if k != "photo"}
         if (held := photo_key(previous.get("page"))) and held != photo_key(shown):
             photos_leaving[p["book"]].add((pid, held))
+        page_facts[pid] = shown
         body = {"key": p["key"], "book": p["book"], "rev": rev, "page": shown,
                 "crops": sorted(merged.values(), key=lambda e: e["slot"])}
         path = run / "pages" / f"{pid}-{rev}.json.gz"
@@ -3348,6 +3363,13 @@ def main():
     # The local copy takes the changes only from the part files, after D1 has taken them.
     m.atlas.rollback()
     m.runs.rollback()
+    try:
+        page_lists.prepare(run, m.ids, m.allocated, page_records,
+                           lambda pid: page_facts[pid] if pid in page_facts else published_facts(pid))
+    except SystemExit:
+        m.ids.rollback()
+        mark(run, "page list refused")
+        raise
     if dry:
         m.ids.rollback()
         mark(run, "dry run")
