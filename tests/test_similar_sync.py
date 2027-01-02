@@ -514,9 +514,11 @@ def test_past_the_deadline_nothing_is_sorted_or_loaded(tmp_path, monkeypatch):
     assert _states(store) == before
 
 
-def test_a_lost_answer_is_asked_for_once_more(tmp_path):
+def test_a_lost_answer_is_asked_for_once_more(tmp_path, monkeypatch):
     import httpx
 
+    pauses = []
+    monkeypatch.setattr(similar_sync.time, "sleep", pauses.append)
     packs = similar_sync._Packs(tmp_path, remotes=("one", "two"))
     packs.links["p"], packs.making["p"] = ["first", "second"], threading.Lock()
 
@@ -537,6 +539,11 @@ def test_a_lost_answer_is_asked_for_once_more(tmp_path):
     assert ask(503, 206) == (b"abcd", ["first", "first"])
     assert ask(404, 206) == (b"abcd", ["first", "second"])
     assert ask(None, None, 503, None) == (None, ["first", "first", "second", "second"])
+    assert pauses == [packs.PAUSE] * 4
+    # Once the time of the run is up, nothing is asked for twice.
+    packs.deadline = 1.0
+    assert ask(None, 503) == (None, ["first", "second"])
+    assert len(pauses) == 4
 
 
 def test_near_parts_of_a_pack_are_read_together(tmp_path, monkeypatch):

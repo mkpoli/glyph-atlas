@@ -591,6 +591,10 @@ class _Packs:
     GAP = 32 << 10
     #: The most one request reads.
     STRETCH = 4 << 20
+    #: Seconds before a stretch is asked for again.
+    PAUSE = 1.0
+    #: From this `time.time()` on, no stretch is asked for again.
+    deadline: float | None = None
 
     def __init__(self, work_root: Path, *, remotes: tuple[str, ...] = ("r2:glyph-atlas", "b2:glyph-atlas"),
                  workers: int = 16):
@@ -659,7 +663,11 @@ class _Packs:
             if not links[n]:
                 continue
             # A second try where the answer was lost or the bucket was busy: all parts of the stretch hang on it.
-            for _try in range(2):
+            for again in (False, True):
+                if again:
+                    if self.deadline is not None and time.time() >= self.deadline:
+                        break
+                    time.sleep(self.PAUSE)
                 try:
                     got = client.get(links[n], headers={"Range": f"bytes={start}-{end - 1}"})
                 except httpx.HTTPError:
@@ -850,6 +858,7 @@ def embed_pending(store: Path, atlas_out: Path, *, checkpoint: Path, work_root: 
         db.commit()
         begun = time.time()
         packs = _Packs(work_root)
+        packs.deadline = deadline
         missing, unread = _name_images(db, packs, max_embed, deadline)
         if deadline is not None and time.time() >= deadline:
             left = db.execute("SELECT count(*) FROM crops WHERE status='active' AND dirty_vec=1").fetchone()[0]
