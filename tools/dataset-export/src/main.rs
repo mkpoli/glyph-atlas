@@ -28,7 +28,7 @@ use store::{Bucket, Database, Files};
 use tokio::sync::Semaphore;
 
 const REQUESTS_AT_ONCE: usize = 512;
-/// Far more than the network needs: R2 can hold back a pack it has not served lately for minutes, and these waits must overlap.
+/// Far more than the network needs: R2 can hold back single packs for minutes, and these waits must overlap.
 const PACKS_AT_ONCE: usize = 512;
 /// Records whose images may be in memory at a time, about 4 KB each.
 const RECORDS_AT_ONCE: usize = 400_000;

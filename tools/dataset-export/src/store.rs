@@ -19,8 +19,8 @@ use tokio::sync::Semaphore;
 const ATTEMPTS: u32 = 6;
 /// A request that receives nothing for this long, connecting included, is given up and made again.
 const SILENCE: Duration = Duration::from_secs(15);
-/// A bucket is asked for longer than `ATTEMPTS` until this has passed: the first read of a pack in a while can begin with an answer
-/// from R2 that brings no bytes, for 16 seconds as a rule and up to five minutes (1 January 2027). Later reads are quick.
+/// A bucket is asked for longer than `ATTEMPTS` until this has passed: R2 can answer for single packs
+/// without sending their bytes, for up to five and a half minutes (1 and 2 January 2027), while all others arrive. The cause is not known.
 const PATIENCE: Duration = Duration::from_secs(600);
 /// An attempt that brings at least this much has got on, however slowly.
 const PROGRESS: usize = 16 << 10;
