@@ -5,7 +5,7 @@ import { gzipSync } from 'node:zlib';
 import { d1 } from './forms.test';
 import { bundleKey, cropId, publicId } from './atlas3';
 import { currentPointer } from './atlas3Answers';
-import { SHARDS, characterCounts, claimsVersion, cursorOf, familyClaims, filedCell, filedClaimsKept, filedClaimsQuery, filedCounts, galleryPage, rangeQuery, stylesQuery, tallyQuery,
+import { FILED_MAX, SHARDS, characterClaims, characterClaimsQuery, characterCounts, claimsVersion, cursorOf, familyClaims, filedCell, filedClaimsKept, filedClaimsQuery, filedCounts, galleryPage, rangeQuery, readAsQuery, stylesQuery, tallyQuery,
   type GalleryQuery } from './atlas3Gallery';
 
 const databases: Database[] = [];
@@ -247,6 +247,28 @@ describe('crops a grapheme claim files', () => {
     const plan = (db.query(`EXPLAIN QUERY PLAN ${filedClaimsQuery()}`).all() as { detail: string }[]).map(r => r.detail).join(' | ');
     expect(plan).toContain('current_claim_object');
     expect(plan).toContain('INTEGER PRIMARY KEY');
+  });
+
+  it('are read for one character past any number of claims on others, from its own crops', async () => {
+    const { db, env, ids } = claimed();
+    // Claims on other characters, named before any of 所's, past the cap of the collection's read.
+    db.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<=${FILED_MAX})
+      INSERT INTO crops(id,kind,book,char,style,state,quiz,shuffle) SELECT 900000000+i,0,1,8,0,1,1,i FROM n;
+      INSERT INTO current_claims(subject,predicate,scope,slot,crop,cut,status,object,members,supporting,claims,resolver,at)
+      SELECT 'many'||id,'has_grapheme','','',id,0,'asserted','U+3042','[]','[]','[]','r','t' FROM crops WHERE id>900000000 AND id<900100000;`);
+    expect((await familyClaims(env, 'U+6240', [7])).away).toEqual([]);
+    expect((await characterClaims(env, 7)).map(r => [r.id, r.head]).sort()).toEqual([[ids[1], 'U+5F8C'], [ids[4], 'U+6240']].sort());
+  });
+  it('are read for one character, and for one grapheme, without a scan', () => {
+    const { db } = claimed();
+    const plan = (sql: string, value: string | number) => (db.query(`EXPLAIN QUERY PLAN ${sql}`).all(value) as { detail: string }[]).map(r => r.detail);
+    const own = plan(characterClaimsQuery(), 7), named = plan(readAsQuery(), '["U+5F8C"]');
+    expect(own.join(' | ')).toContain('SEARCH k USING INDEX crop_char (char=?');
+    expect(own.join(' | ')).toContain('SEARCH c USING INDEX current_claim_crop (crop=? AND predicate=?)');
+    expect(own.join(' | ')).not.toContain('TEMP B-TREE');
+    expect(named.join(' | ')).toContain('SEARCH c USING INDEX current_claim_object (predicate=? AND object=?)');
+    // The bound keys and the capped claims are the only things read through.
+    for (const step of [...own, ...named]) expect(step).not.toMatch(/^SCAN (?!j |c$)/);
   });
 
   it('narrows catalogueVersion to claim-affecting stamps and caches settled rows in the isolate with TTL', async () => {

@@ -270,6 +270,40 @@ export async function filedClaims(env: Env): Promise<FiledAt[]> {
   const rows = (await env.ATLAS.prepare(filedClaimsQuery()).all<Filed>()).results, heads = await keyHeads(env, rows.map(r => r.grapheme));
   return rows.map(r => ({ ...r, head: heads.get(r.grapheme)! }));
 }
+// At most this many claimed crops are read for one character, and this many claims are counted for one
+// grapheme: far more than either holds. A character past it says so in the log.
+export const ATTRIBUTED_MAX = 10_000, READ_AS_MAX = 50_000;
+/** The crops of one character that a grapheme claim files, on each crop's effective cut: the character's
+ *  range of `crop_char`, and each crop's claim by `current_claim_crop`. It reads the character's own crops
+ *  alone, however many claims the collection holds. */
+export const characterClaimsQuery = () => `SELECT k.id,c.object AS grapheme,k.char,k.family,k.kind,k.book,k.production,k.category,k.shuffle,k.style,k.state,k.quiz,k.visual_group,
+  coalesce((k.year-CASE WHEN k.year<0 THEN 9 ELSE 0 END)/10*10,-1) AS decade
+  FROM crops k INDEXED BY crop_char CROSS JOIN current_claims c INDEXED BY current_claim_crop ON c.crop=k.id LEFT JOIN reviews r ON r.crop=k.id
+  WHERE k.char=? AND k.kind<2 AND c.crop IS NOT NULL AND c.predicate='has_grapheme' AND c.object IS NOT NULL AND c.scope='' AND c.slot='' AND c.status IN (${FILING.map(s => `'${s}'`).join(',')})
+    AND c.cut=k.cut+(r.x IS NOT NULL) LIMIT ${ATTRIBUTED_MAX}`;
+/** The crops of one character that a grapheme claim files, with the key of the head of the family each is
+ *  filed under now; kept at the edge until a stamp that can change them moves (`claimsKey`). */
+export async function characterClaims(env: Env, char: number): Promise<FiledAt[]> {
+  const version = await claimsStampVersion(env);
+  const edge = new Request(`https://glyphatlas.org/_claims/char/${char}/${encodeURIComponent(version)}`);
+  const kept = await caches.default.match(edge).then(hit => hit ? hit.json() as Promise<FiledAt[]> : null).catch(() => null);
+  if (kept) return kept;
+  const found = (await env.ATLAS.prepare(characterClaimsQuery()).bind(char).all<Filed>()).results;
+  if (found.length === ATTRIBUTED_MAX) console.warn(JSON.stringify({ event: 'character_claims_capped', char }));
+  const heads = await keyHeads(env, found.map(r => r.grapheme));
+  const rows = found.map(r => ({ ...r, head: heads.get(r.grapheme)! }));
+  await caches.default.put(edge, Response.json(rows, { headers: { 'cache-control': 'public, max-age=3600' } })).catch(() => {});
+  return rows;
+}
+/** How many crops of each character the claims naming any of `keys` file, by kind and by the finer form a
+ *  crop carries: one range of `current_claim_object` a key, and each crop by its key. */
+export const readAsQuery = () => `SELECT g.text AS char,k.kind,p.scheme,p.value,count(*) AS n
+  FROM (SELECT c.crop,c.cut FROM json_each(?) j CROSS JOIN current_claims c INDEXED BY current_claim_object
+      ON c.predicate='has_grapheme' AND c.object=j.value AND c.object IS NOT NULL
+    WHERE c.crop IS NOT NULL AND c.scope='' AND c.slot='' AND c.status IN (${FILING.map(s => `'${s}'`).join(',')}) LIMIT ${READ_AS_MAX}) c
+  CROSS JOIN crops k ON k.id=c.crop LEFT JOIN reviews r ON r.crop=k.id JOIN graphemes g ON g.id=k.char
+  LEFT JOIN carried_forms f ON f.crop=k.id AND f.cut=c.cut LEFT JOIN forms o ON o.id=f.form LEFT JOIN representations p ON p.id=o.anchor
+  WHERE k.kind<2 AND c.cut=k.cut+(r.x IS NOT NULL) GROUP BY k.char,k.kind,p.scheme,p.value`;
 /** A filed crop's count cell, `sign` 1 where a claim adds it and -1 where it takes it away. */
 export const filedCell = (r: Filed, sign: number): Cell => ({ kind: r.kind, style: r.style, state: r.state, quiz: r.quiz,
   decade: r.decade === -1 ? null : r.decade, visual_group: r.visual_group, n: sign });
