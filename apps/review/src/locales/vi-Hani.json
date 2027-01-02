@@ -352,7 +352,7 @@
   "chips.formsSort.label": "拉插字樣",
   "chips.formsSort.structure": "蹺格扱",
   "chips.glyphs": "涅𡨸",
-  "chips.glyphsChecked.other": "{count}字形（㐌閱{checked}）",
+  "chips.glyphsChecked.other": "{count}字形（{checked}㐌閱）",
   "chips.grapheme": "字位",
   "chips.includeVariants": "𡗄哿異體",
   "chips.jibo": "字母",
