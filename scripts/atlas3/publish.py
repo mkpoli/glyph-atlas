@@ -149,7 +149,7 @@ from glyph_atlas.field_locks import (
     run_id_subquery,
     stamp_upsert_sql,
 )
-from glyph_atlas.representation import arity, one_spelling
+from glyph_atlas.representation import BINARY, TERNARY, UNARY, arity, one_spelling
 
 ROOT = Path(__file__).resolve().parents[2]
 # Copies of the live tables and the build output live outside the repository.
@@ -201,7 +201,7 @@ def merged_cuts(*lists):
 
 
 # What only a description by parts holds: an operator, or a part no code point names.
-DESCRIBED = re.compile("[\u2ff0-\u2fff\u31ef&{#]")
+DESCRIBED = re.compile(f"[{re.escape(''.join([*BINARY, *TERNARY, *UNARY]))}&{{#]")
 # One part, operator or character, with the variation selectors after it.
 RUN_UNIT = re.compile(f"(?:(?:{TOKEN.pattern})|.)[\ufe00-\ufe0f\U000e0100-\U000e01ef]*", re.DOTALL)
 RUN_KEY = ("size", "graphemes", "hand", "shuffle", "first")

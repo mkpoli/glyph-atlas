@@ -2053,7 +2053,7 @@ def test_a_run_spells_its_descriptions_as_its_crops_are_filed(layout):
     _, publish, _ = layout
     mirror = publish.Mirror()
     assert mirror.filed_run("あ⿱日⿰月月い") == "あ⿱日朋い"
-    descriptions = ("⿱日⿰月月", "⿱{88}龴", "⿰&GW-u5929-g;木", "⿱雨⿱田八", "{88}")
+    descriptions = ("⿱日⿰月月", "⿱{88}龴", "⿰&GW-u5929-g;木", "⿱雨⿱田八", "{88}", "\u303e\uf900", "⿾木", "㇯木日")
     for keep in (False, True):
         mirror.keep_spellings, mirror.files = keep, {}
         for text in descriptions:
