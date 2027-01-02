@@ -1,0 +1,1 @@
+`glyph_cutter.js` and `glyph_cutter_bg.wasm` are built from [`rust/web`](https://github.com/mkpoli/glyph-cutter/tree/main/rust/web) of glyph-cutter (MIT) as its README says. Copy the two files from `pkg/` after a change there.

@@ -483,7 +483,9 @@ version = "0.0.1"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
+    { name = "fonttools" },
     { name = "httpx" },
+    { name = "numpy" },
     { name = "pillow" },
     { name = "pyarrow" },
     { name = "pydantic" },
@@ -542,9 +544,11 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
+    { name = "fonttools", specifier = ">=4.60" },
     { name = "fugashi", marker = "extra == 'text'", specifier = ">=1.5" },
     { name = "glyph-cutter", marker = "extra == 'ocr'", git = "https://github.com/mkpoli/glyph-cutter?rev=61638fa2ff164854e2831bba9d6bb778bb4220ad" },
     { name = "httpx", specifier = ">=0.28" },
+    { name = "numpy", specifier = ">=2" },
     { name = "numpy", marker = "extra == 'detector'", specifier = ">=2" },
     { name = "numpy", marker = "extra == 'marks'", specifier = ">=2" },
     { name = "numpy", marker = "extra == 'ocr'", specifier = ">=2" },
