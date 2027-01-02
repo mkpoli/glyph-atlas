@@ -17,10 +17,11 @@ use std::time::{Duration, Instant};
 use tokio::sync::Semaphore;
 
 const ATTEMPTS: u32 = 6;
-/// A request that receives nothing for this long, connecting included, is given up and made again.
-const SILENCE: Duration = Duration::from_secs(15);
+/// A request that receives nothing for this long is given up and made again. Longer than the 15 seconds or so that R2 can take
+/// for each block of a pack, as an answer given up just before its block comes has to wait for it anew.
+const SILENCE: Duration = Duration::from_secs(40);
 /// A bucket is asked for longer than `ATTEMPTS` until this has passed: R2 can answer for single packs
-/// without sending their bytes, for up to five and a half minutes (1 and 2 January 2027), while all others arrive. The cause is not known.
+/// without sending their bytes, for up to five and a half minutes (1 and 2 January 2027), while all others arrive.
 const PATIENCE: Duration = Duration::from_secs(600);
 /// An attempt that brings at least this much has got on, however slowly.
 const PROGRESS: usize = 16 << 10;
@@ -251,7 +252,8 @@ impl Files {
         let mut failures = BTreeMap::new();
         // What has arrived of a part of a pack. The pack's name vouches for its bytes, so an answer that breaks off is continued from there.
         let mut held = Vec::new();
-        let begun = Instant::now();
+        // Counted from the first answer, so that a wait for a free request does not use up the patience.
+        let mut answered = None;
         let continued = range.is_some() && addressed(key);
         while let Some(at) = (0..turns.len()).min_by_key(|&at| turns[at].free) {
             tokio::time::sleep_until(turns[at].free.into()).await;
@@ -260,6 +262,7 @@ impl Files {
             let before = held.len();
             let rest = range.map(|(start, end)| (start + before as u64, end));
             let answer = self.ask(&self.buckets[index], key, rest, &mut held).await?;
+            let begun = *answered.get_or_insert_with(Instant::now);
             let brought = held.len() - before;
             match answer {
                 Answer::Again(..) if !continued => held.clear(),

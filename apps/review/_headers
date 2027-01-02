@@ -8,3 +8,10 @@
   Cache-Control: public, max-age=31536000, immutable
 /locale-shards/*.json
   Cache-Control: public, max-age=31536000, immutable
+
+# The workers of /cutter. A page isolated for threads may only start a worker whose own file says so, and browsers
+# keep these files for a year.
+/_app/immutable/workers/*
+  Cross-Origin-Embedder-Policy: credentialless
+/_app/immutable/assets/pdf.worker*
+  Cross-Origin-Embedder-Policy: credentialless

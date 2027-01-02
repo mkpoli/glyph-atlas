@@ -8,6 +8,7 @@ on:
       - "apps/cloudflare/**"
       - "apps/review/src/**"
       - "apps/review/tools/i18n-check.mjs"
+      - "apps/review/tools/components-check.mjs"
       - "packages/**"
       - "data/identities.json"
       - "data/ledger.json"
@@ -35,6 +36,8 @@ jobs:
           bun-version: 1.3.14
       - name: Check review interface catalogues
         run: bun ../../apps/review/tools/i18n-check.mjs
+      - name: Check that every component is imported
+        run: bun ../../apps/review/tools/components-check.mjs
       - run: bun install --frozen-lockfile
       - run: bun run check
       - run: bun run test
