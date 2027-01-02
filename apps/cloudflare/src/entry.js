@@ -4,7 +4,7 @@ import site from '../../review/.svelte-kit/cloudflare/_worker.js';
 import worker, { wroteLately } from './index.ts';
 import { providers, viewer } from './auth.ts';
 import { formsAvailable } from './routes/forms.ts';
-import { pastCopies, toBrowser } from './edgeCopy.ts';
+import { pastCopies, toBrowser, toSite } from './edgeCopy.ts';
 import { pageVersion } from './pageVersion.ts';
 import { hourly } from './accounts.ts';
 import { grantAwards } from './awards.ts';
@@ -17,7 +17,7 @@ import { withStorage } from './storage.ts';
 
 // Expose the API worker and server helpers to SvelteKit without bundling apps/cloudflare
 // (and its better-auth / zod / kysely dependency tree) a second time inside apps/review.
-globalThis.__GLYPH_ATLAS_API__ = { worker, viewer, providers, formsAvailable, pageVersion };
+globalThis.__GLYPH_ATLAS_API__ = { worker, viewer, providers, formsAvailable, pageVersion, toSite };
 
 // The OAuth calls another server makes (the Matrix homeserver exchanging a sign-in code) post forms
 // with no Origin, which the site's cross-site form check refuses; they go to the API directly.
@@ -39,7 +39,7 @@ function bypassSite(request) {
 
 // What the API answers; the adapter looks in the edge cache before the site's own code.
 const API_READ = /^\/(?:api|atlas|layers)\//;
-const afterWrite = request => request.method === 'GET' && wroteLately(request.headers.get('cookie')) && API_READ.test(new URL(request.url).pathname);
+const afterWrite = request => (request.method === 'GET' || request.method === 'HEAD') && wroteLately(request.headers.get('cookie')) && API_READ.test(new URL(request.url).pathname);
 
 export default {
   // An address that asks too much is refused before the site or the API reads anything (`rateLimit.ts`).

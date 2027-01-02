@@ -17,6 +17,7 @@ it('moves with the pointer and, for the book list, with the corpus index', async
     expect(await at(site(2, 'p2', { a: 1 }), '/books')).not.toBe(before);
     expect(await at(site(2, 'p1', { a: 1, b: 4 }), '/books')).not.toBe(before);
     expect(await at(site(2, 'p1', { a: 1 }), '/books')).toBe(before);
+    expect(await at(site(2, 'p1', { a: 1, b: 2 }), '/books')).not.toBe(await at(site(2, 'p1', { a: 2, b: 1 }), '/books'));
     expect(await at(site(2, 'p1', { a: 1 }), '/character/U+6F22')).toBe(await at(site(2, 'p1', { b: 9 }), '/character/U+6F22'));
   } finally { Date.now = clock; }
 });

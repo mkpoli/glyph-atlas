@@ -491,8 +491,11 @@ export async function queryChangelog(env: Env, url: URL): Promise<ChangelogRespo
 // The manifest is uploaded after the lists it names and carries their digest (`scripts/changelog/publish.py`),
 // so its ETag is the version of them all. An isolate asks for it once in `VERSION_LAG` seconds.
 const heldVersion = held<string>();
+let lastVersion = '0';
 const changelogVersion = (env: Env, now = Date.now()) =>
-  heldVersion(async () => (await env.MEDIA.head('changelog/manifest.json'))?.etag ?? '0', now, VERSION_LAG);
+  heldVersion(async () => lastVersion = (await env.MEDIA.head('changelog/manifest.json'))?.etag ?? '0', now, VERSION_LAG)
+    // While the store does not answer, the lists last seen still can.
+    .catch(() => lastVersion);
 
 export async function changelogRoute(env: Env, url: URL, ctx: ExecutionContext): Promise<Response> {
   const versioned = new URL(url);

@@ -2,7 +2,7 @@
 // (such as image MDX builders) and philological reuse. Supports both page-browsable books
 // (kind = 0, reading page bundles) and corpus-only books (kind = 1, reading coalesced pack records),
 // overlaid with live D1 labels, states, and redrawn boxes.
-import { edgeCopy } from './edgeCopy';
+import { edgeCopy, unstored } from './edgeCopy';
 import { bundle, pageOf, publicId, slotOf } from './atlas3';
 import { catalogueVersion } from './atlas3Stamps';
 import { Problem } from './busy';
@@ -477,5 +477,6 @@ export async function exportBook(
     if (ctx) ctx.waitUntil(put);
     else await put;
   }
-  return response;
+  // Kept under the export's version alone, never under its bare address.
+  return unstored(response, response.headers.get('cache-control') ?? 'no-cache');
 }

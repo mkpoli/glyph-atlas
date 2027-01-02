@@ -97,7 +97,11 @@ function finalizeServerError(response, event) {
 export async function handle({ event, resolve }) {
   const { pathname, search } = event.url
   if (API.test(pathname)) return finalizeServerError(await api(event), event)
-  if (UNLOCALIZED.test(pathname)) return finalizeServerError(await resolve(event), event)
+  if (UNLOCALIZED.test(pathname)) {
+    // The adapter stores these files too; on the site the browser's own value travels with the copy.
+    const file = finalizeServerError(await resolve(event), event), toSite = globalThis.__GLYPH_ATLAS_API__?.toSite
+    return toSite ? toSite(file) : file
+  }
   const [, first, ...rest] = pathname.split('/')
   if (isLocale(first)) {
     event.locals.locale = first

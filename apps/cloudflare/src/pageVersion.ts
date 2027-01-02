@@ -6,8 +6,11 @@ const stamps = new WeakMap<object, string>();
 function corpusStamp(index: Record<string, number>): string {
   let stamp = stamps.get(index);
   if (stamp === undefined) {
-    const pages = Object.values(index);
-    stamp = `${pages.length}.${pages.reduce((sum, n) => sum + (Number(n) || 0), 0)}`;
+    // FNV-1a over every book with its count, so a page moved from one book to another changes it too.
+    let hash = 0x811c9dc5;
+    for (const [book, pages] of Object.entries(index)) for (const char of `${book}=${pages};`)
+      hash = Math.imul(hash ^ char.codePointAt(0)!, 0x01000193) >>> 0;
+    stamp = `${Object.keys(index).length}.${hash.toString(36)}`;
     stamps.set(index, stamp);
   }
   return stamp;
