@@ -8,9 +8,10 @@ A page published before photographs were hosted by default (2026-12-10) shows it
 (`context_image`). `list` counts the live pages that have such cutouts and no photograph, and says why a page
 can have none. `make` renders each photograph as the exporter does, packs them under `OUTPUT/packs/` and writes
 `OUTPUT/pages.sqlite`, a catalogue of `media` and `pages` rows alone: every page with the facts it is published
-with and its `photo`. Nothing is sent.
+with and its `photo`; and `OUTPUT/back.sqlite`, the same pages without it. Nothing is sent.
 
-Once the catalogue is published, `reclaim_context_packs.py` takes the cutouts out of the bundles of these pages,
+Publishing `back.sqlite` takes the photographs off again, as long as the cutouts are there. Once all is
+checked, `reclaim_context_packs.py` takes the cutouts out of the bundles of these pages,
 and the Worker shows the photograph. A photograph shows a crop in the wrong place when the scan is not the one the
 boxes were measured on, so a page is passed over unless its crops name this very file and its size agrees.
 """
@@ -124,12 +125,23 @@ def host(page: Page) -> str:
     return service.split("/")[2] if "//" in service else "none"
 
 
+def catalogue(file: Path, media: list[tuple], rows: list[tuple]) -> None:
+    db = sqlite3.connect(file)
+    db.execute("CREATE TABLE media(key TEXT PRIMARY KEY, object TEXT NOT NULL, offset INTEGER NOT NULL, size INTEGER NOT NULL, content_type TEXT NOT NULL)")
+    db.execute("CREATE TABLE pages(id TEXT PRIMARY KEY, document TEXT NOT NULL, data TEXT NOT NULL)")
+    # Two pages of one document cut from one file share a photograph.
+    db.executemany("INSERT OR IGNORE INTO media VALUES(?, ?, ?, ?, 'image/webp')", media)
+    db.executemany("INSERT INTO pages VALUES(?, ?, ?)", rows)
+    db.commit()
+    db.close()
+
+
 def make(found: list[Page], output: Path, root: Path) -> Counter:
     """Render and pack the photographs of these pages, and write the catalogue."""
     done: Counter = Counter()
     if (output / "pages.sqlite").exists():
         sys.exit(f"{output} holds a catalogue already: name a new folder")
-    packs, rows = AddressedPacks(output), []
+    packs, rows, before = AddressedPacks(output), [], []
     with tempfile.TemporaryDirectory(prefix="page-photos-") as folder:
         media = MediaCache(directory=folder)
         media.roots = {"images": root.resolve()}
@@ -155,16 +167,12 @@ def make(found: list[Page], output: Path, root: Path) -> Counter:
             done["bytes"] += rendered.stat().st_size
             done["cutouts"] += page.cutouts
             rendered.unlink()
+            before.append((page.key, page.facts["document"], json.dumps(facts, ensure_ascii=False)))
             rows.append((page.key, page.facts["document"], json.dumps({**facts, "photo": photo}, ensure_ascii=False)))
     packs.flush()
-    db = sqlite3.connect(output / "pages.sqlite")
-    db.execute("CREATE TABLE media(key TEXT PRIMARY KEY, object TEXT NOT NULL, offset INTEGER NOT NULL, size INTEGER NOT NULL, content_type TEXT NOT NULL)")
-    db.execute("CREATE TABLE pages(id TEXT PRIMARY KEY, document TEXT NOT NULL, data TEXT NOT NULL)")
-    # Two pages of one document cut from one file share a photograph.
-    db.executemany("INSERT OR IGNORE INTO media VALUES(?, ?, ?, ?, 'image/webp')", packs.rows)
-    db.executemany("INSERT INTO pages VALUES(?, ?, ?)", rows)
-    db.commit()
-    db.close()
+    catalogue(output / "pages.sqlite", packs.rows, rows)
+    # Publishing this one puts the pages back as they were, while their cutouts are kept.
+    catalogue(output / "back.sqlite", [], before)
     return done
 
 

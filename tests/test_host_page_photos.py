@@ -137,3 +137,6 @@ def test_a_page_published_without_a_record_gets_one(site, tmp_path, capsys):
     assert facts.pop("photo").startswith("/atlas/media/")
     assert facts == {"id": "book:1:1", "document": "book:1", "title": "Book", "page_number": 1, "width": 400, "height": 300,
                      "licence": "PD", "attribution": None, "rights_url": None, "holder": None, "service": None, "crops": ["c:1"]}
+    back = sqlite3.connect(tmp_path / "new/back.sqlite")
+    assert json.loads(back.execute("SELECT data FROM pages").fetchone()[0]) == facts
+    assert back.execute("SELECT count(*) FROM media").fetchone()[0] == 0
