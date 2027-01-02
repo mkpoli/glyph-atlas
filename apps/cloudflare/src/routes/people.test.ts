@@ -1,6 +1,7 @@
 // The people routes on ATLAS and ACCOUNTS: favourites, the history, the ranking and the admin lists,
 // on one set of reviews. Answers pinned in __snapshots__ are those the old database's routes gave at
 // the cutover.
+import { toBrowser } from '../edgeCopy';
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -268,7 +269,8 @@ describe('the history', () => {
       const cachedEnv = { ...env, CATALOGUE_LAG: '60' } as Env;
       const url = new URL('https://glyphatlas.org/atlas/history?limit=5');
       const r1 = await historyRoute(cachedEnv, url, null, tools);
-      expect(r1.headers.get('cache-control')).toBe('public, max-age=60');
+      expect(r1.headers.get('cache-control')).toBe('no-store');
+      expect(toBrowser(r1.clone()).headers.get('cache-control')).toBe('public, max-age=60');
       expect(store.size).toBe(1);
       const body1 = await r1.json();
 

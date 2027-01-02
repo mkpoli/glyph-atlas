@@ -14,6 +14,7 @@
 // Reviews are each actor's running total in `actor_stats`, which every review batch and undo keeps, so
 // the count survives the events D1 lets go after 90 days. The ledger, form decisions and written forms
 // name their actor by its text (`actors.key`). Names come from ACCOUNTS (accounts.ts).
+import { edgeCopy } from '../edgeCopy';
 import { IN_LIST, people } from '../accounts';
 import { topBadgesForUsers } from '../awards';
 import { computeStreaksByUser } from '../dailyTasks';
@@ -380,6 +381,6 @@ export async function ranking(env: Env, url: URL, ctx: ExecutionContext): Promis
   if (cached) return cached;
   const response = Response.json({ kind, items: await rankingRows(env, kind), at: new Date().toISOString() },
     { headers: { 'cache-control': `public, max-age=${TTL}` } });
-  ctx.waitUntil(caches.default.put(key, response.clone()));
+  ctx.waitUntil(caches.default.put(key, edgeCopy(response)));
   return response;
 }

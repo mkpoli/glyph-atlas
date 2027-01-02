@@ -25,8 +25,8 @@
     "@better-auth/passkey": "^1.7.7",
     "@glyph-atlas/design-system": "file:../../packages/design-system",
     "better-auth": "^1.7.7",
-    "han-compose": "github:mkpoli/han-compose#8639a5ee72be30b6fb7b30a364db039c3678f2a7",
-    "ids-input": "github:mkpoli/ids-input#3f1ead2fef8b5e313e6237254751599dae34ac6a",
+    "han-compose": "github:mkpoli/han-compose#7adb27ab7bfd35f952b746af02f27aa64a16429b",
+    "ids-input": "github:mkpoli/ids-input#279cf5ca4c5e1a7e13e2ab82986629ab84ba14be",
     "onnxruntime-web": "1.30.0",
     "pdfjs-dist": "6.5.438"
   }

@@ -2,6 +2,8 @@
 // (`apps/review/src/lib/community.js` holds the same invite links). Each count is read from the platform
 // itself and kept at the edge for five minutes, or one minute when a place could not be read (it is then
 // null). IRC keeps no membership, so it has no count.
+import { edgeCopy } from './edgeCopy';
+
 export const DISCORD_INVITE = 'DR25YeAYSg';
 export const TELEGRAM_INVITE = 'https://t.me/+Q4wiIzMijRwzOWE1';
 const MAX_AGE = 300, RETRY_AGE = 60, KNOWN_AGE = 86400;
@@ -108,7 +110,7 @@ export async function communityCounts(env: CommunityEnv, ctx: ExecutionContext, 
   const response = Response.json(merged, { headers: { 'cache-control': `public, max-age=${age}` } });
   // Only store the main response if a concurrent full success has not already populated it.
   if (age === MAX_AGE || !(await caches.default.match(key))) {
-    ctx.waitUntil(caches.default.put(key, response.clone()));
+    ctx.waitUntil(caches.default.put(key, edgeCopy(response)));
   }
   for (const platform of PLATFORMS) {
     if (typeof fresh[platform] === 'number') {
