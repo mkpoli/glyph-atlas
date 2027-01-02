@@ -606,7 +606,7 @@ async function familyUsage(env: Env, ctx: ExecutionContext, origin: string, card
   });
 }
 // The shape of the totals an edge copy holds; a change of what they count raises it.
-const TOTALS_SHAPE = 5;
+const TOTALS_SHAPE = 6;
 // The crops grapheme claims file, read once a request.
 type Claimed = () => Promise<FiledAt[]>;
 function claimsKept(env: Env, version: string): Claimed {

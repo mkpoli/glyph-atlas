@@ -201,18 +201,18 @@ export function sourceWhere(source: Source, kind: 0 | 1): { where: string[]; val
 
 // The statuses of a grapheme slot that file its crop.
 export const FILING = ['asserted', 'accepted', 'adjudicated'];
-// At most this many claimed crops are read for a gallery; past it the claims beyond are not applied,
-// and the claims want a column of their own on `crops`.
-export const FILED_MAX = 2000;
+// The claims in force are read a page of this many at a time, and at most this many in all: some four
+// times what the collection holds. Past it the claims beyond are not applied, which the log says.
+export const FILED_PAGE = 10_000, FILED_MAX = 100_000;
 // The crops a grapheme claim files, on each crop's effective cut (the next one while a redrawn box waits
 // in `reviews`, as the inspector reads the slot), with what their counts are kept by: one range of
-// `current_claim_object` (every crop read as some grapheme), in its order, so the cap keeps the same
-// claims for every reader, and each crop and review by its key.
-export const filedClaimsQuery = () => `SELECT k.id,c.object AS grapheme,k.char,k.family,k.kind,k.book,k.production,k.category,k.shuffle,k.style,k.state,k.quiz,k.visual_group,
+// `current_claim_object` (every crop read as some grapheme), in its order from the claim after the bound
+// object and subject, and each crop and review by its key.
+export const filedClaimsQuery = () => `SELECT c.subject,k.id,c.object AS grapheme,k.char,k.family,k.kind,k.book,k.production,k.category,k.shuffle,k.style,k.state,k.quiz,k.visual_group,
   coalesce((k.year-CASE WHEN k.year<0 THEN 9 ELSE 0 END)/10*10,-1) AS decade
   FROM current_claims c CROSS JOIN crops k ON k.id=c.crop LEFT JOIN reviews r ON r.crop=k.id
   WHERE k.kind<2 AND c.predicate='has_grapheme' AND c.object IS NOT NULL AND c.scope='' AND c.slot='' AND c.status IN (${FILING.map(s => `'${s}'`).join(',')})
-    AND c.cut=k.cut+(r.x IS NOT NULL) ORDER BY c.object,c.subject LIMIT ${FILED_MAX}`;
+    AND (c.object,c.subject)>(?1,?2) AND c.cut=k.cut+(r.x IS NOT NULL) ORDER BY c.object,c.subject LIMIT ${FILED_PAGE}`;
 export type Filed = { id: number; grapheme: string; char: number | null; family: number | null; kind: number; book: number; production: number | null; category: number | null; shuffle: number; style: number | null;
   state: number | null; quiz: number | null; visual_group: number | null; decade: number };
 export type FiledAt = Filed & { head: string };
@@ -234,6 +234,10 @@ export function claimsVersion(version: string): string {
   return parts.length === 8 ? `${parts[0]}:${parts[1]}:${parts[2]}:${parts[5]}:${parts[6]}` : version;
 }
 const CLAIMS_TTL_MS = 3600_000;
+// At the edge each claim is the list of its values in this order, which is under half the size of named ones.
+const FILED_FIELDS = ['id', 'grapheme', 'head', 'char', 'family', 'kind', 'book', 'production', 'category', 'shuffle', 'style', 'state', 'quiz', 'visual_group', 'decade'] as const satisfies readonly (keyof FiledAt)[];
+const packed = (rows: FiledAt[]) => rows.map(row => FILED_FIELDS.map(field => row[field]));
+const unpacked = (rows: unknown[][]) => rows.map(row => Object.fromEntries(FILED_FIELDS.map((field, i) => [field, row[i]])) as FiledAt);
 let claimsSeq = 0;
 // Keep only settled values (never in-flight promises, which belong to their request in workerd).
 const claimsMemory = new WeakMap<D1Database, { key: string; rows: FiledAt[]; seq: number; until: number }>();
@@ -249,25 +253,35 @@ export async function filedClaimsKept(env: Env, version: string, now = Date.now(
   }
 
   const seq = ++claimsSeq;
-  const edge = new Request(`https://glyphatlas.org/_claims/${encodeURIComponent(key)}`);
+  const edge = new Request(`https://glyphatlas.org/_claims/all/${encodeURIComponent(key)}`);
   const remember = (rows: FiledAt[]) => {
     if (keepInIsolate && seq > (claimsMemory.get(env.ATLAS)?.seq ?? 0)) {
       claimsMemory.set(env.ATLAS, { key, rows, seq, until: now + CLAIMS_TTL_MS });
     }
   };
-  const kept = await caches.default.match(edge).then(hit => hit ? hit.json() as Promise<FiledAt[]> : null).catch(() => null);
+  const kept = await caches.default.match(edge).then(hit => hit ? hit.json() as Promise<unknown[][]> : null).then(rows => rows && unpacked(rows)).catch(() => null);
   if (kept) {
     remember(kept);
     return kept;
   }
   const rows = await filedClaims(env);
   remember(rows);
-  await caches.default.put(edge, Response.json(rows, { headers: { 'cache-control': 'public, max-age=3600' } })).catch(() => {});
+  await caches.default.put(edge, Response.json(packed(rows), { headers: { 'cache-control': 'public, max-age=3600' } })).catch(() => {});
   return rows;
 }
 /** Every crop a grapheme claim files, with the key of the head of the family it files it under now. */
 export async function filedClaims(env: Env): Promise<FiledAt[]> {
-  const rows = (await env.ATLAS.prepare(filedClaimsQuery()).all<Filed>()).results, heads = await keyHeads(env, rows.map(r => r.grapheme));
+  const rows: Filed[] = [], seen = new Set<number>();
+  for (let after: [string, string] = ['', '']; ;) {
+    const page = (await env.ATLAS.prepare(filedClaimsQuery()).bind(...after).all<Filed & { subject: string }>()).results;
+    // A claim rewritten between two pages can be met under both its graphemes; the first holds.
+    for (const { subject: _, ...row } of page) if (!seen.has(row.id)) { seen.add(row.id); rows.push(row) }
+    if (page.length < FILED_PAGE) break;
+    if (rows.length >= FILED_MAX) { console.warn(JSON.stringify({ event: 'grapheme_claims_capped', read: rows.length })); break }
+    const last = page[page.length - 1];
+    after = [last.grapheme, last.subject];
+  }
+  const heads = await keyHeads(env, rows.map(r => r.grapheme));
   return rows.map(r => ({ ...r, head: heads.get(r.grapheme)! }));
 }
 // At most this many claimed crops are read for one character, and this many claims are counted for one

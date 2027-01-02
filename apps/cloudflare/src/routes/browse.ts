@@ -361,7 +361,7 @@ export async function groupStats(env: Env, ctx: ExecutionContext, url: URL): Pro
 export async function graphemeCounts(env: Env, ctx: ExecutionContext, url: URL): Promise<{ text: string; tag: string }> {
   const [pointer, stamps] = await Promise.all([currentPointer(env), catalogueStamps(env)]), { pub, through_gen } = pointer, version = catalogueKey(stamps);
   const span = keptFor(env, stamps, pub);
-  const key = new Request(`${url.origin}/atlas/graphemes/counts?s=2&v=${encodeURIComponent(span ?? `${pub}:${version}`)}`);
+  const key = new Request(`${url.origin}/atlas/graphemes/counts?s=3&v=${encodeURIComponent(span ?? `${pub}:${version}`)}`);
   const cached = await caches.default.match(key);
   if (cached) return { text: await cached.text(), tag: cached.headers.get('etag')! };
   const shared = { pointer, deltas: tallyDeltas(env, pub, through_gen, version) };
