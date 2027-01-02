@@ -33,10 +33,16 @@
   // whether it was a move or a resize; the caller keeps it inside its bounds. `onstart` hears a drag
   // begin, so the view can take the keyboard as a drag on itself would give it. `held` is true while a
   // drag lasts, so the view keeps its zoom and pan still under it.
-  let { box, scale, origin, onedit, onstart = () => {}, disabled = false, held = $bindable(false) } = $props()
+  // `snug` keeps the handles off a small box: none is wider than a third of it, and they stand outside one
+  // too small to be seen between them.
+  let { box, scale, origin, onedit, onstart = () => {}, disabled = false, snug = false, held = $bindable(false) } = $props()
   let pointer = null
 
-  const style = $derived(box ? `left:${origin.x + box.x * scale}px;top:${origin.y + box.y * scale}px;width:${box.w * scale}px;height:${box.h * scale}px` : '')
+  const style = $derived(box ? `left:${origin.x + box.x * scale}px;top:${origin.y + box.y * scale}px;width:${box.w * scale}px;height:${box.h * scale}px${snug ? handles(Math.min(box.w, box.h) * scale) : ''}` : '')
+  function handles(side) {
+    const size = Math.min(8, side / 3), out = side < 40 ? size / 2 + 2 : 0
+    return `;--handle:${size}px;--out:${out}px;--reach:${out ? 9 : Math.min(9, side / 6)}px`
+  }
 
   function down(event) {
     // A second finger belongs to the view's pinch, wherever it lands.
@@ -67,9 +73,9 @@
   /* A thin outline with small square handles, each with a finger-sized hit area. */
   .box-editor{position:absolute;pointer-events:auto;cursor:move;outline:1px solid var(--accent-solid);outline-offset:0;touch-action:none;box-shadow:0 0 12px 3px light-dark(rgb(24 20 17 / 24%), rgb(24 20 17 / 24%))}
   .box-editor.disabled{pointer-events:none}
-  .handle{position:absolute;width:8px;height:8px;margin:-4px 0 0 -4px;background:#fff;border:1.5px solid #2b2930;border-radius:1px;pointer-events:auto;touch-action:none}
-  .handle::before{content:"";position:absolute;inset:-9px}
-  .handle.nw{left:0;top:0;cursor:nwse-resize}.handle.n{left:50%;top:0;cursor:ns-resize}.handle.ne{left:100%;top:0;cursor:nesw-resize}
-  .handle.e{left:100%;top:50%;cursor:ew-resize}.handle.se{left:100%;top:100%;cursor:nwse-resize}.handle.s{left:50%;top:100%;cursor:ns-resize}
-  .handle.sw{left:0;top:100%;cursor:nesw-resize}.handle.w{left:0;top:50%;cursor:ew-resize}
+  .handle{position:absolute;width:var(--handle,8px);height:var(--handle,8px);margin:calc(var(--handle,8px) / -2) 0 0 calc(var(--handle,8px) / -2);background:#fff;border:1.5px solid #2b2930;border-radius:1px;pointer-events:auto;touch-action:none}
+  .handle::before{content:"";position:absolute;inset:calc(var(--reach,9px) * -1)}
+  .handle.nw{left:calc(var(--out,0px) * -1);top:calc(var(--out,0px) * -1);cursor:nwse-resize}.handle.n{left:50%;top:calc(var(--out,0px) * -1);cursor:ns-resize}.handle.ne{left:calc(100% + var(--out,0px));top:calc(var(--out,0px) * -1);cursor:nesw-resize}
+  .handle.e{left:calc(100% + var(--out,0px));top:50%;cursor:ew-resize}.handle.se{left:calc(100% + var(--out,0px));top:calc(100% + var(--out,0px));cursor:nwse-resize}.handle.s{left:50%;top:calc(100% + var(--out,0px));cursor:ns-resize}
+  .handle.sw{left:calc(var(--out,0px) * -1);top:calc(100% + var(--out,0px));cursor:nesw-resize}.handle.w{left:calc(var(--out,0px) * -1);top:50%;cursor:ew-resize}
 </style>
