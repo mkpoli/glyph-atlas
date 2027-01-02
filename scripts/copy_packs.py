@@ -89,12 +89,12 @@ class Plan:
     def whole(self, source: dict) -> dict:
         return {name: held for name, held in source.items() if self.becomes.get(name, "whole") == "whole"}
 
-    def entries(self, name: str, moved: dict[str, str]) -> list[reclaim.LiveEntry]:
+    def entries(self, name: str, moved: set[tuple[str, str]]) -> list[reclaim.LiveEntry]:
         """The pictures of this pack that are still to be carried over, as they lie in it."""
         rows = self.db.execute("SELECT key, pack, offset, size, type FROM entries WHERE pack = ? ORDER BY offset, key", (f"packs/{name}",))
-        return [reclaim.LiveEntry(*row) for row in rows if moved.get(row[0]) != row[1]]
+        return [reclaim.LiveEntry(*row) for row in rows if row[:2] not in moved]
 
-    def waiting(self, source: dict, moved: dict[str, str]) -> dict[str, list[reclaim.LiveEntry]]:
+    def waiting(self, source: dict, moved: set[tuple[str, str]]) -> dict[str, list[reclaim.LiveEntry]]:
         anew = (name for name in sorted(source) if self.becomes.get(name) == "anew")
         return {name: entries for name in anew if (entries := self.entries(name, moved))}
 
@@ -110,11 +110,11 @@ def within(waiting: dict[str, list[reclaim.LiveEntry]], limit: int) -> dict[str,
     return taken
 
 
-def held_moves(folder: Path, target: dict) -> dict[str, str]:
-    """Each picture already carried over into a pack B2 holds, with the pack it came from."""
+def held_moves(folder: Path, target: dict) -> set[tuple[str, str]]:
+    """Each picture already carried over into a pack B2 holds whole, with the pack it came from."""
     rclone("copy", f"b2:{MOVES}", str(folder), "--size-only", "--transfers", "16")
     moves = (json.loads(line) for path in sorted(folder.glob("*.jsonl.gz")) for line in gzip.decompress(path.read_bytes()).splitlines())
-    return {move["key"]: move["old"] for move in moves if move["new"].removeprefix("packs/") in target}
+    return {(move["key"], move["old"]) for move in moves if target.get(move["new"].removeprefix("packs/")) == (move["pack_size"], move["pack_md5"])}
 
 
 def whole_pack(name: str) -> bytes:
@@ -126,10 +126,11 @@ def whole_pack(name: str) -> bytes:
     return raw
 
 
-def write_anew(packs: dict[str, list[reclaim.LiveEntry]], folder: Path, read=whole_pack) -> list[str]:
-    """Carry the pictures of these packs over into new ones, and give the new packs' names. The list of moves
+def write_anew(packs: dict[str, list[reclaim.LiveEntry]], folder: Path, read=whole_pack) -> dict[str, tuple[int, str]]:
+    """Carry the pictures of these packs over into new ones, and give the new packs' sizes and MD5. The list of moves
     goes up after its pack, so a list never names a pack that is not there."""
     at: list = [None, b""]
+    sent: dict[str, tuple[int, str]] = {}
 
     def part(obj: str, offset: int, size: int) -> bytes:
         if at[0] != obj:
@@ -138,7 +139,9 @@ def write_anew(packs: dict[str, list[reclaim.LiveEntry]], folder: Path, read=who
 
     def send(obj: str, path: Path, moves: list[dict]) -> None:
         rclone("copyto", str(path), f"b2:{BUCKET}/{obj}", "--ignore-times", "--s3-upload-cutoff", "200M")
-        lines = "".join(json.dumps(move) + "\n" for move in moves).encode()
+        raw = path.read_bytes()
+        sent[obj.removeprefix("packs/")] = held = len(raw), hashlib.md5(raw).hexdigest()
+        lines = "".join(json.dumps({**move, "pack_size": held[0], "pack_md5": held[1]}) + "\n" for move in moves).encode()
         # Two packs of the same bytes can hold pictures of different names, so the list has a digest of its own.
         listed = path.with_name(f"{path.stem}-{hashlib.sha256(lines).hexdigest()[:12]}.jsonl.gz")
         listed.write_bytes(gzip.compress(lines, mtime=0))
@@ -147,7 +150,9 @@ def write_anew(packs: dict[str, list[reclaim.LiveEntry]], folder: Path, read=who
         listed.unlink()
 
     by_pack = {f"packs/{name}": entries for name, entries in packs.items()}
-    return [obj.removeprefix("packs/") for obj, _ in reclaim.compact_packs(list(by_pack), by_pack, part, folder, sink=send)]
+    for _ in reclaim.compact_packs(list(by_pack), by_pack, part, folder, sink=send):
+        pass
+    return sent
 
 
 def main() -> None:
@@ -187,11 +192,11 @@ def main() -> None:
             rclone("copy", f"r2:{FOLDER}", f"b2:{FOLDER}", "--files-from-raw", str(listed), "--no-traverse",
                    "--ignore-times", "--transfers", str(args.transfers), "--checkers", str(args.transfers), "--s3-upload-cutoff", "200M",
                    "--retries", "3", "--stats", "60s", "--stats-one-line", "-v")
-        written = write_anew(anew, Path(folder) / "anew") if anew else []
+        written = write_anew(anew, Path(folder) / "anew") if anew else {}
         figures["new_packs"] = len(written)
         figures["seconds"] = round(time.monotonic() - started)
-        figures["differing"] = differing(names, source, listing("b2"))
-        names = names + written
+        figures["differing"] = differing([*names, *written], source | written, listing("b2"))
+        names = names + sorted(written)
         step = max(1, len(names) // max(1, args.read_back))
         sample = names[::step][:args.read_back]
         listed.write_text("".join(f"{n}\n" for n in sample))

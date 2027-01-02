@@ -216,13 +216,15 @@ def test_the_copy_follows_the_plan_and_goes_on(run, tmp_path, monkeypatch, capsy
         assert held[move["new"]][move["offset"]:move["offset"] + move["size"]] == f"{picture:<10}".encode()
 
 
-def test_a_move_counts_only_while_its_pack_is_there(tmp_path, monkeypatch):
+def test_a_move_counts_only_while_its_pack_is_whole_in_b2(tmp_path, monkeypatch):
     stores = Stores({})
-    move = {"key": key("a"), "old": pack("old"), "new": pack("new")}
-    stores.held["b2"]["pack-moves/x.jsonl.gz"] = gzip.compress(json.dumps(move).encode())
+    lines = [{"key": key("a"), "old": old, "new": pack("new"), "pack_size": 4, "pack_md5": "sum"} for old in (pack("old"), pack("older"))]
+    stores.held["b2"]["pack-moves/x.jsonl.gz"] = gzip.compress("\n".join(map(json.dumps, lines)).encode())
     monkeypatch.setattr(copy_packs, "rclone", stores)
-    assert copy_packs.held_moves(tmp_path / "moves", {}) == {}
-    assert copy_packs.held_moves(tmp_path / "moves", {f"{key('new')}.bin": (1, "")}) == {key("a"): pack("old")}
+    name = f"{key('new')}.bin"
+    assert copy_packs.held_moves(tmp_path / "moves", {}) == set()
+    assert copy_packs.held_moves(tmp_path / "moves", {name: (3, "other")}) == set()
+    assert copy_packs.held_moves(tmp_path / "moves", {name: (4, "sum")}) == {(key("a"), pack("old")), (key("a"), pack("older"))}
 
 
 def test_a_checkout_that_cannot_be_searched_stops_the_plan(run, tmp_path):
