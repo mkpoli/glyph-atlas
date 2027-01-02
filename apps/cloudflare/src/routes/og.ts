@@ -1,6 +1,7 @@
 // Dynamic 1200x630 Open Graph PNG card routes (`/og/v1/...`), cached at the Cloudflare edge.
 // Every route reads real crop/page media directly from R2 (`MEDIA`) and keeps D1 queries strictly
 // indexed and bounded (`LIMIT`).
+import { edgeCopy } from '../edgeCopy';
 import { listingItems } from '../atlas3Listing';
 import { bookCounts } from '../atlas3Answers';
 import { corpusBookPages } from '../corpusPages';
@@ -493,12 +494,12 @@ export async function ogRoute(
 
   if (!spec) {
     const missing = notFoundResponse();
-    if (hasCache) ctx.waitUntil(caches.default.put(cacheKey, missing.clone()).catch(() => {}));
+    if (hasCache) ctx.waitUntil(caches.default.put(cacheKey, edgeCopy(missing)).catch(() => {}));
     return missing;
   }
 
   const png = await renderOgPng(spec);
   const full = pngResponse(png, 'GET');
-  if (hasCache) ctx.waitUntil(caches.default.put(cacheKey, full.clone()).catch(() => {}));
+  if (hasCache) ctx.waitUntil(caches.default.put(cacheKey, edgeCopy(full)).catch(() => {}));
   return request.method === 'HEAD' ? pngResponse(png, 'HEAD') : full;
 }

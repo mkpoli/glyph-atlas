@@ -1,6 +1,7 @@
 // The review history: who reviewed which crop, newest first, from `events` and `submissions` in ATLAS,
 // with each reviewer's name from ACCOUNTS (accounts.ts) and each crop's book dates. Crops are public
 // ids in the answer; times are ISO strings, as the journal kept them before.
+import { edgeCopy, unstored } from '../edgeCopy';
 import { publicId } from '../atlas3';
 import { actorPeople, IN_LIST, people } from '../accounts';
 import { catalogueVersion } from '../atlas3Stamps';
@@ -718,7 +719,7 @@ export async function history(env: Env, q: URLSearchParams, me: string | null, t
   return wantSummary ? { ...result, contributor } : result;
 }
 
-const HISTORY_EDGE_SECONDS = 60;
+const HISTORY_EDGE_SECONDS = 60, HISTORY_BROWSER = `public, max-age=${HISTORY_EDGE_SECONDS}`;
 
 /**
  * Edge-cached `/atlas/history` handler for anonymous public reads.
@@ -747,13 +748,13 @@ export async function historyRoute(
   canonical.set('v', version);
   const cacheKey = new Request(`${url.origin}/_history?${canonical.toString()}`);
   const cached = await caches.default.match(cacheKey).catch(() => null);
-  if (cached) return cached;
+  if (cached) return unstored(cached, HISTORY_BROWSER);
   const body = await history(env, q, null, tools);
   const response = new Response(JSON.stringify(body), {
     headers: { ...headers, 'cache-control': `public, max-age=${HISTORY_EDGE_SECONDS}` },
   });
-  const put = caches.default.put(cacheKey, response.clone()).catch(() => {});
+  const put = caches.default.put(cacheKey, edgeCopy(response)).catch(() => {});
   if (ctx) ctx.waitUntil(put);
   else await put;
-  return response;
+  return unstored(response, HISTORY_BROWSER);
 }
