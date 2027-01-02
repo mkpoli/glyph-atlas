@@ -1,5 +1,6 @@
 # Copies image packs from R2 to Backblaze B2 and compares them (`scripts/copy_packs.py`). Started by hand;
-# deletes nothing. A run goes on where the last one stopped.
+# deletes nothing. A run goes on where the last one stopped. Pictures nothing shows stay behind
+# (`scripts/atlas3/copy_plan.py`); the plan and its report are kept with the run.
 #
 # Repository secrets, shared with publish-atlas-index.yml: R2_ACCOUNT_ID, R2_MEDIA_ACCESS_KEY_ID,
 # R2_MEDIA_SECRET_ACCESS_KEY, B2_KEY_ID, B2_APPLICATION_KEY.
@@ -16,6 +17,10 @@ on:
         description: Files read from B2 in full
         type: string
         default: '30'
+      everything:
+        description: Copy every pack whole, without a plan
+        type: boolean
+        default: false
       dry_run:
         description: Only say what would be copied
         type: boolean
@@ -36,6 +41,7 @@ jobs:
       GIGABYTES: ${{ inputs.gigabytes }}
       READ_BACK: ${{ inputs.read_back }}
       DRY_RUN: ${{ inputs.dry_run }}
+      EVERYTHING: ${{ inputs.everything }}
       RCLONE_CONFIG_R2_TYPE: s3
       RCLONE_CONFIG_R2_PROVIDER: Cloudflare
       RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_MEDIA_ACCESS_KEY_ID }}
@@ -60,10 +66,32 @@ jobs:
           curl -fsSL https://rclone.org/install.sh | sudo bash
           rclone version
 
+      - name: Plan
+        if: ${{ !inputs.everything }}
+        run: |
+          set -euo pipefail
+          pip install --quiet numpy
+          python3 scripts/atlas3/copy_plan.py fetch site
+          python3 scripts/atlas3/copy_plan.py plan site plan.sqlite --checkout . \
+            --hold scripts/atlas3/copy-plan/waiting-packs.txt.gz \
+            --drop scripts/atlas3/copy-plan/dropped-packs.txt.gz | tee plan.txt
+          { echo '```json'; cat plan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the plan
+        if: ${{ !inputs.everything }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: plan
+          path: |
+            plan.sqlite
+            plan.txt
+          retention-days: 30
+
       - name: Copy and compare
         run: |
           set -euo pipefail
           args=(--gigabytes "$GIGABYTES" --read-back "$READ_BACK")
+          [ "$EVERYTHING" = "true" ] || args+=(--plan plan.sqlite)
           [ "$DRY_RUN" = "true" ] && args+=(--dry-run)
           python3 scripts/copy_packs.py "${args[@]}" | tee result.json
           { echo '```json'; cat result.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

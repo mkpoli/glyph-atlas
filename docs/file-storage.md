@@ -53,5 +53,23 @@ goes on reading R2 first. Reading everything back is avoided, since B2 charges f
 times the amount stored and refuses reads past its daily cap.
 
 ```sh
+gh workflow run copy-packs.yml -f gigabytes=10 -f dry_run=true   # the plan and the amounts only
 gh workflow run copy-packs.yml -f gigabytes=10
 ```
+
+Each run first makes a plan (`scripts/atlas3/copy_plan.py`). It reads every file of the site, the corpus
+records, this repository's text and the lists other sites hand over, and counts the pictures none of them
+names:
+
+| Pack | In B2 |
+| --- | --- |
+| Holds only such pictures | left out |
+| Such pictures make up 20% or more | its other pictures go into new packs |
+| Any other, records and packs the image map does not know included | copied whole |
+
+`scripts/atlas3/copy-plan/waiting-packs.txt.gz` names packs of books not yet published, which are always copied
+whole. `dropped-packs.txt.gz` names packs the image map does not know that are left out. The run ends with an
+error when its plan leaves out anything on a list.
+
+`glyph-atlas/pack-moves/` in B2 says where each picture of a new pack came from. The image map still names the
+old packs in R2, so they must stay until it names the new ones. `-f everything=true` copies every pack whole.
