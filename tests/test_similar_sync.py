@@ -301,6 +301,58 @@ def _scores(store: Path, k: int) -> list[np.ndarray]:
     return [np.fromfile(paths[name], dtype=np.int16).reshape(-1, k) for name in ("sim_scores", "diff_scores")]
 
 
+def test_a_backlog_publishes_once_in_twenty_hours_and_at_once_when_done(tmp_path, monkeypatch):
+    store, hour = tmp_path / "store", 3600.0
+    vectors = np.random.default_rng(1).normal(size=(100, 4)).astype(np.float16)
+    modes = []
+    monkeypatch.setattr(similar_sync, "_rclone_upload", lambda *args: None)
+    monkeypatch.setattr(similar_sync, "_rclone_put_json", lambda pointer, *args: modes.append("delta" if "delta" in pointer else "base"))
+
+    def embed(first: int, count: int) -> None:
+        _embed(store, vectors[first:first + count], ["字"] * count, first)
+        similar_sync.update_neighbours(store, k=2, device="cpu")
+
+    def change(sql: str) -> None:
+        db = similar_sync.open_inventory(store)
+        db.execute(sql)
+        db.commit()
+        db.close()
+
+    def publish(at: float, **options) -> str | None:
+        return similar_sync.publish(store, k=2, now=at * hour, **options).get("reason")
+
+    embed(0, 60)
+    change("INSERT INTO crops(crop_id, page_id, kind, updated_at) VALUES(1, 1, 0, 0)")
+    assert publish(1000) is None and modes == ["base"]
+
+    # A tenth of the crops is new, which alone would call for a new base.
+    embed(60, 10)
+    assert publish(1006) == "backlog" and publish(1019.9) == "backlog"
+    assert publish(1020) is None and modes == ["base", "base"]
+    embed(70, 1)
+    assert publish(1026) == "backlog"
+    assert publish(1026, force=True) is None and modes[2:] == ["delta"]
+    embed(71, 1)
+    assert publish(1027, dry_run=True) == "backlog"
+    db = similar_sync.open_inventory(store)
+    assert not similar_sync._get_meta(db, "held_back")
+    db.close()
+    assert publish(1027) == "backlog"
+
+    # A crop whose image could not be read keeps waiting, but is no backlog; the rest goes out at once.
+    change("UPDATE crops SET tried_at=5 WHERE crop_id=1")
+    assert publish(1028) is None and modes[3:] == ["delta"]
+
+    # After that the usual rules hold again: a few changes of the day wait for more.
+    embed(72, 1)
+    change(f"UPDATE crops SET updated_at={1030 * hour}")
+    assert publish(1034) == "debounced"
+
+    # With the clock set back the usual rules decide, or nothing would go out until it caught up.
+    change("UPDATE crops SET tried_at=NULL WHERE crop_id=1")
+    assert publish(1040) == "backlog" and publish(900) == "debounced"
+
+
 def test_neighbours_saved_in_parts_equal_one_full_pass(tmp_path, monkeypatch):
     rng = np.random.default_rng(7)
     vectors = rng.normal(size=(300, 8))

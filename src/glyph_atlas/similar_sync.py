@@ -1293,12 +1293,17 @@ def _prune_old_prefixes(db: sqlite3.Connection, r2_bucket: str, *, keep: set[str
 
 def publish(store: Path, *, k: int = NEIGHBOURS, min_delta: int = 500, max_delta_age_hours: float = 24.0,
             rebase_days: float = 7.0, rebase_fraction: float = 0.05, grace_hours: float = 48.0,
-            min_coverage: float = 0.4,
+            min_coverage: float = 0.4, backlog_hours: float = 20.0,
             r2_bucket: str = "r2:glyph-atlas", new_bucket: str = "b2:glyph-atlas",
             both_buckets: str = "atlasfiles:glyph-atlas", force: bool = False, force_rebase: bool = False,
             dry_run: bool = False, now: float | None = None, prune: bool = False) -> dict:
     """Publish debounced delta shards or a weekly base rebase to R2, then name the expired prefixes, or
-    delete them with `prune`."""
+    delete them with `prune`.
+
+    While crops wait for their first embedding, every run changes enough for a full base. Then one is
+    published at most every `backlog_hours`, and once more as soon as none waits. A list may be that much
+    older; a crop withdrawn or relabelled meanwhile does not show, since the site looks up each crop of a
+    list when it is asked for."""
     clock = time.time() if now is None else now
     db = open_inventory(store)
     try:
@@ -1331,8 +1336,20 @@ def publish(store: Path, *, k: int = NEIGHBOURS, min_delta: int = 500, max_delta
             or (clock - last_rebase) >= rebase_days * 86400.0
         )
 
-        if not need_rebase and not force:
+        backlog = db.execute("SELECT count(*) FROM crops WHERE status='active' AND dirty_vec=1 AND tried_at IS NULL").fetchone()[0]
+        since = clock - float(_get_meta(db, "last_publish_at") or "-inf")
+        if backlog and not force and not force_rebase and 0 <= since < backlog_hours * 3600.0:
+            if dirty and not dry_run:
+                _set_meta(db, "held_back", "1")
+                db.commit()
+            return {"published": False, "reason": "backlog", "waiting": backlog, "dirty": len(dirty)}
+        caught_up = not backlog and _get_meta(db, "held_back") == "1"
+
+        if not need_rebase and not force and not (caught_up and dirty):
             if not dirty:
+                if not dry_run:
+                    _set_meta(db, "held_back", "")
+                    db.commit()
                 return {"published": False, "reason": "clean"}
             oldest_dirty = min(ts for _, _, ts in dirty)
             if len(dirty) < min_delta and (clock - oldest_dirty) < max_delta_age_hours * 3600.0:
@@ -1356,6 +1373,7 @@ def publish(store: Path, *, k: int = NEIGHBOURS, min_delta: int = 500, max_delta
                 _set_meta(db, "delta_revision", "")
                 _set_meta(db, "last_rebase_at", str(clock))
                 _set_meta(db, "last_publish_at", str(clock))
+                _set_meta(db, "held_back", "")
                 _set_meta(db, "gallery_count", str(n_active))
                 db.execute("INSERT OR REPLACE INTO published(prefix, kind, published_at) VALUES(?, 'base', ?)", (new_rev, clock))
                 db.execute("UPDATE crops SET dirty_pub=0 WHERE dirty_pub=1")
@@ -1378,6 +1396,7 @@ def publish(store: Path, *, k: int = NEIGHBOURS, min_delta: int = 500, max_delta
                 _rclone_put_json(pointer, f"{r2_bucket}/similar/current.json", staging / "current.json")
                 _set_meta(db, "delta_revision", new_delta)
                 _set_meta(db, "last_publish_at", str(clock))
+                _set_meta(db, "held_back", "")
                 _set_meta(db, "gallery_count", str(n_active))
                 db.execute("INSERT OR REPLACE INTO published(prefix, kind, published_at) VALUES(?, 'delta', ?)", (new_delta, clock))
                 db.commit()
