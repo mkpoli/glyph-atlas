@@ -61,8 +61,8 @@ CATEGORIES = {Script.HAN: "kanji", Script.HIRAGANA: "kana", Script.KATAKANA: "ka
 
 
 def script_of(character):
-    """The script of a character, that of its base whatever marks it carries (ツ゚)."""
-    return Script(script_of_identity(character))
+    """The script of a character, that of its base whatever marks it carries (ツ゚), a description read in its one spelling."""
+    return Script(script_of_identity(spelling(character) or character))
 
 
 _PAGE_BUNDLE_CACHE: dict[tuple[int, int], dict[int, dict]] = {}
@@ -162,23 +162,44 @@ def grapheme_writable(atlas, cid):
     return bool(row and row[0])
 
 
+def spelling(text):
+    """The one spelling the site gives the description `text`, None for anything else."""
+    if not text or not is_sequence(text):
+        return None
+    try:
+        spelt = typed(text).value
+    except (ValueError, RecursionError):
+        return None
+    return spelt if described(spelt) else None
+
+
+def spellings(atlas):
+    """The text the site holds for each description, by its one spelling: that spelling itself where a
+    character has it, else the first an older publish wrote."""
+    found = {}
+    for (text,) in atlas.execute("SELECT text FROM graphemes WHERE length(text)>1 ORDER BY id"):
+        spelt = spelling(text)
+        if spelt is not None and (text == spelt or spelt not in found):
+            found[spelt] = text
+    return found
+
+
 def units(relabels, mirror, atlas, *, force_override_human=False):
     """The relabelled `units` and `corpus_units` rows, each crop's new character and family by its number, and the
     crops left out."""
     rows, corpus, moved, left = [], [], {}, {}
+    written = None
     for item in relabels:
         text, expected, other = item["id"], item["label"] or None, item["other"]
         found = mirror.execute("SELECT id FROM ids WHERE text=?", (text,)).fetchone()
         crop = found and crop_of(atlas, found[0])
         held = "SELECT g.text, h.text FROM graphemes g JOIN graphemes h ON h.id=coalesce(g.head, g.id) WHERE g.text=?"
         to = atlas.execute(held, (other,)).fetchone()
-        if to is None and is_sequence(other):
-            try:
-                spelt = typed(other).value
-            except (ValueError, RecursionError):
-                spelt = None
-            if spelt is not None and described(spelt):
-                to = atlas.execute(held, (spelt,)).fetchone() or (spelt, spelt)
+        if to is None and (spelt := spelling(other)) is not None:
+            written = spellings(atlas) if written is None else written
+            to = atlas.execute(held, (written.get(spelt, spelt),)).fetchone() or (spelt, spelt)
+        if crop and crop["character"] != expected and spelling(expected) is not None and spelling(crop["character"]) == spelling(expected):
+            expected = crop["character"]
         if not crop or crop["kind"] not in (0, 1):
             left[text] = "not a crop or corpus glyph on the site"
         elif (crop["character"] or None) != expected:
