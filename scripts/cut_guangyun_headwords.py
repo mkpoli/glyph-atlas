@@ -32,6 +32,10 @@ scan shows twice is cut from the first opening that shows it.
 `OUTPUT` becomes a dataset: one document per volume, a page per opening with a kept headword, a
 line and a unit per headword, their boxes on the opening's image at its own size. `--volumes` and
 `--openings` bound a run.
+
+Before assigning labels, compare each placement with nearby table heads using the classifier's
+visual features. A strong rival puts the whole printed column in review. Every affected unit keeps
+its cut, with proposed text and witness in metadata. The report counts crops without usable comparisons.
 """
 from __future__ import annotations
 
@@ -52,6 +56,7 @@ from glyph_atlas.classify import Classifier
 from glyph_atlas.detect import Detector
 from glyph_atlas.glossary import Glyph, agrees
 from glyph_atlas.importers.honkoku_data import canvas_page, canvases, clone_revision, fetch_manifest
+from glyph_atlas.neighbour_check import HanReader
 from glyph_atlas.net import DownloadError
 from glyph_atlas.registry import SOURCES, copy_image_rights
 from glyph_atlas.review.suggestions import Recognizer, classifier_path, decode, preprocess
@@ -242,6 +247,7 @@ def classify_cell_cut(
     anchored: bool,
     column_anchored: bool,
     side_confirmed: bool,
+    neighbour_conflict: bool = False,
 ) -> tuple[bool, str | None]:
     """Decide whether a detected headword cut carries the table label or stays unlabelled.
 
@@ -249,6 +255,8 @@ def classify_cell_cut(
     detected cut: doubtful cuts are kept with a blank label and their reason recorded in
     metadata for human review.
     """
+    if neighbour_conflict:
+        return False, "neighbour_conflict"
     if not side_confirmed:
         return False, "half_leaf_unconfirmed"
     if anchored and not column_anchored:
@@ -285,6 +293,7 @@ def main() -> int:
     parser.add_argument("--layout", action=argparse.BooleanOptionalAction, default=True,
                         help="use glyph-cutter kyokaku border and gutter layout gating (default: on)")
     parser.add_argument("--report", type=Path)
+    parser.add_argument("--reference-dir", type=Path, help="fallback shape references named SHA256(UTF-8 text).png")
     args = parser.parse_args()
 
     source = yaml.safe_load((SOURCES / f"{SOURCE}.yaml").read_text(encoding="utf-8"))
@@ -305,6 +314,11 @@ def main() -> int:
     run = align.load_run(RUN)
     detector = Detector(run.detector, score=run.score, nms=run.nms, providers=["CUDAExecutionProvider"])
     classifier = Classifier(classifier_path(), providers=["CUDAExecutionProvider"])
+    guard = HanReader(
+        ((entry.entry_id, (leaf, col), entry.head.char) for leaf, group in sorted(entries.items())
+         for col, column in sorted(group.items()) for entry in column),
+        classifier.features, sparse=True, references=args.reference_dir,
+    )
     second = Recognizer()
     if second.sequence is None:
         raise SystemExit("NDLkotenOCR is not installed under cache/models/ndlkotenocr-lite")
@@ -424,6 +438,12 @@ def main() -> int:
                 if placed is not None:
                     for column, (cells, _) in sorted(placed.items()):
                         column_anchored = any(verdicts.get((column, k)) for k in range(len(cells)))
+                        holds = guard.check(raw_image, (
+                            (entry.entry_id, column, shrunk(cell.box, enlarge))
+                            for entry, cell in zip(entries[key][column], cells, strict=True) if cell.detected
+                        ))
+                        if holds:
+                            counts["held_columns"] = counts.get("held_columns", 0) + 1
                         for entry, (k, cell) in zip(entries[key][column], enumerate(cells), strict=True):
                             if not cell.detected:
                                 continue
@@ -435,6 +455,7 @@ def main() -> int:
                                 anchored=anchored,
                                 column_anchored=column_anchored,
                                 side_confirmed=side_confirmed,
+                                neighbour_conflict=bool(holds),
                             )
                             box = shrunk(cell.box, enlarge)
                             if labelled:
@@ -466,6 +487,8 @@ def main() -> int:
                                     meta["standard_form"] = entry.corrected
                                 upstream = {"source": SOURCE, "entry_id": entry.entry_id, "copy": copy["id"]}
                             else:
+                                if holds:
+                                    meta["neighbour_conflict"] = holds[column]
                                 meta["candidate_char"] = cell.head.char
                                 meta["candidate_entry_id"] = entry.entry_id
                                 meta["unlabelled_reason"] = reason
@@ -511,8 +534,8 @@ def main() -> int:
     tables.write(args.output / "lines.parquet", lines, Line)
     tables.write(args.output / "units.parquet", units, Unit, command=command)
     if args.report:
-        args.report.write_text(json.dumps({"totals": dict(totals), "pages": report}, ensure_ascii=False, indent=1))
-    print(json.dumps({"pages": len(pages), "units": len(units), **totals}, ensure_ascii=False))
+        args.report.write_text(json.dumps({"neighbours": guard.report(), "totals": dict(totals), "pages": report}, ensure_ascii=False, indent=1))
+    print(json.dumps({"neighbours": guard.report(), "pages": len(pages), "units": len(units), **totals}, ensure_ascii=False))
     return 0
 
 
