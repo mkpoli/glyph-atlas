@@ -8,6 +8,9 @@ at a lower score that only fills the gaps and marks its cuts `detection_pass: 2`
 each crop via `glyph_atlas.classify.Classifier`, and aligns the column-ordered detections to the
 page's `label.csv` transcription via dynamic programming with `align-v1` character equivalence.
 
+For a fresh corpus, --native-frame takes the page cutter’s frame.json and fills remaining column gaps
+using native layout and adaptive scaling. Pass 3 leaves page text to the two earlier passes.
+
 Every detected box is preserved under the keep-all-cuts policy (寧濫毋缺):
 - Boxes that align cleanly to `label.csv` (or high-confidence classifier top-1 on simplified-OCR
   pages so Traditional woodblock glyphs are not mislabelled as Simplified) are emitted as
@@ -26,7 +29,7 @@ import urllib.parse
 import urllib.request
 from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -36,7 +39,9 @@ from PIL import Image
 
 from .. import images, refs, tables
 from ..classify import Classifier
-from ..detect import Detector, fill_empty
+from ..context import reach
+from ..detect import THIN, Detector, fill_empty, written
+from ..page_cut import MARGIN
 from ..schema import (
     Box,
     Classification,
@@ -84,7 +89,7 @@ Reading = Sequence[tuple[str, float]]
 @dataclass(frozen=True)
 class AlignedBox:
     box: Box
-    det_score: float
+    box_score: float
     unicode: str | None
     #: The page text's character for this cut, set only when an image reading confirms it.
     text_source: str | None
@@ -98,7 +103,7 @@ class AlignedBox:
     #: and the reading agree with no text to confirm), or None.
     basis: str | None = None
     reading: str | None = None
-    #: The pass that found the cut: 1 at the score `DETECT`, 2 at `DETECT_AGAIN`.
+    #: 1 at DETECT, 2 at DETECT_AGAIN, 3 from native layout with a framing score.
     detection_pass: int = 1
 
 
@@ -168,6 +173,69 @@ def page_boxes(
         for found in detector.boxes_twice(enlarged, DETECT_AGAIN)
     )
     return first, fill_empty(page, first, lower)
+
+
+def native_boxes(page: Image.Image, detector: Any, classifier: Any, framing: Any) -> list[tuple[Box, float]]:
+    """Run the page cutter on native inner areas, sharing both loaded ONNX sessions.
+
+    The score here is the probability of framing one character, not a detector score.
+    """
+    from glyph_cutter import layout, segment
+    from glyph_cutter.bounds import snap_boxes
+    from glyph_cutter.ink import ink_map
+
+    pieces = segment.cut_inner_areas(page, detector, classifier, framing, layout.analyze(page))
+    boxes = snap_boxes(ink_map(page, include_faint=True), [piece.box for piece in pieces])
+    return [
+        (Box(x=round(b.x), y=round(b.y), w=round(b.w), h=round(b.h)), piece.probability)
+        for b, piece in zip(boxes, pieces, strict=True)
+    ]
+
+
+def native_gaps(
+    page: Image.Image, standing: Sequence[Box], native: Sequence[tuple[Box, float]]
+) -> list[tuple[Box, float]]:
+    """Fill free places in established columns, including the margins in the overlap check."""
+    if not standing or not native:
+        return []
+
+    occupied = np.zeros((page.height, page.width), dtype=bool)
+
+    def window(b: Box) -> np.ndarray:
+        left, top, right, bottom = reach(b.x, b.y, b.w, b.h, *page.size, MARGIN)
+        return occupied[top:bottom, left:right]
+
+    for box in standing:
+        window(box)[:] = True
+
+    def in_column(b: Box) -> bool:
+        # Two nearby cells of similar width establish a column. Allow a short 一
+        # between cells, but avoid horizontal rules beyond either end of the text.
+        x, y = b.x + b.w / 2, b.y + b.h / 2
+        centres = [
+            s.y + s.h / 2
+            for s in standing
+            if s.x <= x <= s.x + s.w
+            and s.w / 2 <= b.w <= 2 * s.w
+            and b.h <= 1.5 * max(s.w, s.h)
+            and abs(y - (s.y + s.h / 2)) <= 4 * max(s.w, s.h)
+        ]
+        return len(centres) >= 2 and (3 * b.h >= b.w or min(centres) < y < max(centres))
+
+    candidates = [
+        (b, score)
+        for b, score in native
+        if min(b.w, b.h) >= 4 and b.h <= THIN * b.w and not window(b).any() and in_column(b)
+    ]
+    candidates.sort(key=lambda item: item[1], reverse=True)
+    ink = written(page, standing, [b for b, _ in candidates])
+    taken = []
+    for (box, score), holds in zip(candidates, ink, strict=True):
+        area = window(box)
+        if holds and not area.any():
+            area[:] = True
+            taken.append((box, score))
+    return taken
 
 
 def _grapheme(char: str | None) -> str | None:
@@ -297,6 +365,7 @@ def align_boxes_to_ocr(
     *,
     readings: Sequence[Reading | None] | None = None,
     earlier: Sequence[str | None] | None = None,
+    detection_passes: Sequence[int] | None = None,
     gap: float = -3.8,
     prob_floor: float = 1e-3,
     simp_clf_threshold: float = 0.65,
@@ -342,7 +411,11 @@ def align_boxes_to_ocr(
         g = graphemes.get(ch) or _grapheme(ch)
         return max((s for c, s in reading if _grapheme(c) == g), default=0.0)
 
-    order = reading_order([b for b, _ in ordered_boxes])
+    # A native gap may be a fragment or a rule. Keep it out of both the column
+    # geometry and the page-text alignment. A later pair of image readings can label it.
+    passes = list(detection_passes) if detection_passes is not None else [1] * n
+    indices = [i for i, stage in enumerate(passes) if stage != 3]
+    order = [indices[i] for i in reading_order([ordered_boxes[j][0] for j in indices])]
     clf_p = np.zeros((n, len(chars)), dtype=np.float32)
     for j, ch in enumerate(chars):
         idxs = [cls_to_idx[e] for e in equivalents[ch] if e in cls_to_idx]
@@ -396,7 +469,8 @@ def align_boxes_to_ocr(
         results.append(
             AlignedBox(
                 box=box,
-                det_score=det,
+                box_score=det,
+                detection_pass=passes[i],
                 unicode=f"U+{ord(label):04X}" if label and len(label) == 1 else None,
                 text_source=source,
                 match_prob=prob,
@@ -449,7 +523,7 @@ def _unit(
     meta: dict[str, Any] = {
         "ancientdoc_book": book_name,
         "ancientdoc_page": page_no,
-        "det_score": round(a.det_score, 4),
+        "frame_score" if a.detection_pass == 3 else "det_score": round(a.box_score, 4),
     }
     if a.detection_pass > 1:
         meta["detection_pass"] = a.detection_pass
@@ -486,8 +560,8 @@ def _unit(
         script=script,
         method="detect-align",
         confidence=Confidence(
-            score=a.match_prob if a.match_prob is not None else a.det_score,
-            detection=a.det_score,
+            detection=None if a.detection_pass == 3 else a.box_score,
+            segmentation=a.box_score if a.detection_pass == 3 else None,
             text=a.match_prob,
             model="detector+classifier+han2ids+ancientdoc-ocr"
             if a.basis == "readers" or a.reading
@@ -510,6 +584,7 @@ def import_ancientdoc(
     detector_onnx: Path = Path("models/detector/artifacts/detector.onnx"),
     classifier_onnx: Path = Path("models/classifier/artifacts/classifier.onnx"),
     scale: float = 1.5,
+    native_frame: Path | None = None,
     cache_root: Path | None = None,
     register_images: bool = True,
     file_map: dict[tuple[str, str], str] | None = None,
@@ -518,6 +593,16 @@ def import_ancientdoc(
     limit: int | None = None,
 ) -> dict[str, int]:
     """Download, detect, classify, align, and write a ByteDance/AncientDoc category corpus."""
+    framing = None
+    if native_frame is not None:
+        # Unit ids include column and character indices. Adding a cut can shift both.
+        if (output_dir / "units.parquet").exists():
+            raise FileExistsError(
+                "Native layout requires a fresh output directory. Use --relabel for existing cuts."
+            )
+        from glyph_cutter.cut import Logistic
+
+        framing = Logistic(native_frame)
     source = yaml.safe_load(source_yaml.read_text(encoding="utf-8"))
     source_id = str(source["id"])
     unit_prefix = str(source.get("prefix") or source_id)
@@ -638,8 +723,13 @@ def import_ancientdoc(
             )
 
             first, added = page_boxes(det, im, scale)
-            again = {(b.x, b.y, b.w, b.h) for b, _ in added}
             kept = first + added
+            passes = {b.iiif_region(): 2 for b, _ in added}
+            if framing is not None and kept:
+                native = native_boxes(im, det, clf, framing)
+                gaps = native_gaps(im, [b for b, _ in kept], native)
+                passes.update({b.iiif_region(): 3 for b, _ in gaps})
+                kept.extend(gaps)
             if not kept:
                 continue
 
@@ -652,11 +742,8 @@ def import_ancientdoc(
                 probs,
                 clf.classes,
                 str(row.get("OCR") or ""),
+                detection_passes=[passes.get(b.iiif_region(), 1) for b, _ in ordered_boxes],
             )
-            aligned = [
-                replace(a, detection_pass=2) if (a.box.x, a.box.y, a.box.w, a.box.h) in again else a
-                for a in aligned
-            ]
 
             # Re-slice aligned results back into their original columns
             cursor = 0
@@ -784,7 +871,10 @@ def relabel_ancientdoc(
         short_id = (page_units[0].document_id or "").split(":", 1)[1]
         with Image.open(image_dir / short_id / f"p{page_no:04d}.jpg") as im_raw:
             im = im_raw.convert("RGB")
-        boxes = [(u.box, float(u.meta.get("det_score", u.confidence.detection or 0.0))) for u in page_units]
+        boxes = [
+            (u.box, float(u.meta.get("frame_score", u.meta.get("det_score", u.confidence.detection or 0.0))))
+            for u in page_units
+        ]
         probs = clf.probabilities_many([im.crop((b.x, b.y, b.x + b.w, b.y + b.h)) for b, _ in boxes])
         aligned = align_boxes_to_ocr(
             boxes,
@@ -793,10 +883,11 @@ def relabel_ancientdoc(
             text_by_name.get(f"{book_name}page_{page_no}.png", ""),
             readings=[readings.get(u.id) for u in page_units],
             earlier=[_earlier_text(u) for u in page_units],
+            detection_passes=[int(u.meta.get("detection_pass", 1)) for u in page_units],
         )
         for u, a in zip(page_units, aligned, strict=True):
             new = _unit(
-                replace(a, detection_pass=int(u.meta.get("detection_pass", 1))),
+                a,
                 unit_id=u.id,
                 document_id=u.document_id or "",
                 page_id=u.page_id or "",
@@ -828,6 +919,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--category", type=str, default=None)
     parser.add_argument("--scale", type=float, default=1.5)
+    parser.add_argument(
+        "--native-frame",
+        type=Path,
+        metavar="FRAME_JSON",
+        help="new imports only: fill clear column gaps with the native page cutter using its frame.json",
+    )
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--no-register", action="store_true")
     parser.add_argument(
@@ -842,6 +939,8 @@ def main(argv: list[str] | None = None) -> int:
         help='JSONL of {"id", "reads": [[character, score], ...]}: a second image reading per cut',
     )
     args = parser.parse_args(argv)
+    if args.relabel and args.native_frame is not None:
+        parser.error("--native-frame cannot be used with --relabel")
     if args.relabel:
         stats = relabel_ancientdoc(
             args.output_dir,
@@ -858,6 +957,7 @@ def main(argv: list[str] | None = None) -> int:
             output_dir=args.output_dir,
             category=args.category,
             scale=args.scale,
+            native_frame=args.native_frame,
             register_images=not args.no_register,
             limit=args.limit,
         )
