@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { divide, insert, join, lettersOf, makeUnit, nameAll } from '../src/lib/cutter/boxes.js'
 import { bring, onText, whole } from '../src/lib/cutter/view.js'
+import { nameOf } from '../src/lib/cutter/names.js'
 import { foldersOf } from '../src/lib/cutter/export.js'
 
 const unit = (id, x, y, w, h, text = '') => ({ ...makeUnit({ x, y, w, h }, { text }), id })
@@ -62,4 +63,13 @@ test('choosing a small or hidden box brings it into sight, and a good view stays
 test('two files of one name get a folder each, and the pages of one file share theirs', () => {
   const book = {}, folders = foldersOf([{ source: '001.png', origin: 1 }, { source: '001.JPG', origin: 2 }, { source: 'a/B.pdf', origin: book }, { source: 'a/B.pdf', origin: book }, { source: 'A_b.png', origin: 3 }])
   expect([...folders.values()]).toEqual(['001', '001-2', 'a_B', 'A_b-2'])
+})
+
+test('a kept book is called by its folder, or by its first file', () => {
+  expect([nameOf('古今韻會/卷一/001.jpg'), nameOf('母子草.webp'), nameOf('scan')]).toEqual(['卷一', '母子草', 'scan'])
+})
+
+test('a page with a box or two still opens on its writing', () => {
+  const frame = { w: 800, h: 800 }, page = { width: 1000, height: 1000 }, areas = [{ x: 100, y: 100, w: 800, h: 800 }]
+  expect(onText(frame, page, { boxes: [{ x: 10, y: 10, w: 20, h: 20 }], areas, rtl: true })).toEqual(onText(frame, page, { boxes: [], areas, rtl: true }))
 })
