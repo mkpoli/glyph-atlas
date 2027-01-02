@@ -64,7 +64,7 @@ names:
 | Pack | In B2 |
 | --- | --- |
 | Holds only such pictures | left out |
-| Such pictures make up 20% or more | its other pictures go into new packs |
+| Such pictures, and bytes the image map names no more, make up 20% or more | its other pictures go into new packs |
 | Any other, records and packs the image map does not know included | copied whole |
 
 `scripts/atlas3/copy-plan/waiting-packs.txt.gz` names packs of books not yet published, which are always copied

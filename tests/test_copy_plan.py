@@ -94,6 +94,15 @@ def test_little_waste_is_copied_along(run, tmp_path):
     assert run(site, "--share", "0.1")[1][pack("nearly")] == "anew"
 
 
+def test_bytes_the_map_names_no_more_are_waste(run, tmp_path):
+    site = Site(tmp_path / "site", {"pruned": ["a"]}, ["a"])
+    sizes = json.loads((site.root / "packs.json").read_text())
+    site.write("packs.json", sizes | {pack("pruned"): 100}, packed=False)
+    report, becomes, entries = run(site)
+    assert becomes[pack("pruned")] == "anew" and entries == {key("a")}
+    assert report["left_out_bytes"] == 90
+
+
 def test_lists_keep_pictures_and_hold_packs(run, tmp_path):
     site = Site(tmp_path / "site", {"gone": ["a", "b"], "waits": ["c"]}, ["x"])
     site.raw[pack("unknown")] = site.raw[pack("old")] = b"?"

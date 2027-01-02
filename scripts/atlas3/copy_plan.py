@@ -10,7 +10,8 @@ files, in a corpus record, in the checkout's text files, in a `--keep` list or i
 over (`outside_uses.SITES`). The rest of the image map is shown by nothing.
 
 - A pack all of whose pictures are shown by nothing is left out.
-- A pack where such pictures make up `--share` of the mapped bytes or more is written anew with the others.
+- A pack where such pictures, and bytes the image map names no more, make up `--share` or more is written anew
+  with the others.
 - Every other pack is copied whole. So is one that holds records, one a `--hold` list names, and one the image
   map does not know: it may wait for a publication. `--drop` names such packs that are left out all the same.
 
@@ -148,15 +149,15 @@ def among(asked: np.ndarray, held: np.ndarray) -> np.ndarray:
     return held[at] == asked
 
 
-def decide(live: int, dead: int, *, mapped: bool, pinned: bool, dropped: bool, share: float) -> str:
-    """`whole`, `anew` or `left` for a pack with this many shown and unshown bytes."""
+def decide(live: int, size: int, *, mapped: bool, pinned: bool, dropped: bool, share: float) -> str:
+    """`whole`, `anew` or `left` for a pack of this size with this many shown bytes."""
     if pinned:
         return "whole"
     if not mapped:
         return "left" if dropped else "whole"
     if not live:
         return "left"
-    return "anew" if dead and dead / (live + dead) >= share else "whole"
+    return "anew" if size > live and (size - live) / size >= share else "whole"
 
 
 def plan(media: Path, out: Path, shown: np.ndarray, sizes: dict[str, int], records: set[str], hold: set[str],
@@ -182,7 +183,7 @@ def plan(media: Path, out: Path, shown: np.ndarray, sizes: dict[str, int], recor
         shown_n, shown_b, dead_n, dead_b = count.get(pack, (0, 0, 0, 0))
         mapped = pack in count
         pinned = pack in records or pack in hold
-        becomes[pack] = decide(shown_b, dead_b, mapped=mapped, pinned=pinned, dropped=pack in drop, share=share)
+        becomes[pack] = decide(shown_b, max(shown_b + dead_b, sizes.get(pack, 0)), mapped=mapped, pinned=pinned, dropped=pack in drop, share=share)
         why = "records" if pack in records else "held" if pack in hold else "mapped" if mapped else "dropped" if pack in drop else "unknown"
         db.execute("INSERT INTO packs VALUES(?,?,?,?,?,?,?,?)", (pack, becomes[pack], why, sizes.get(pack), shown_n, shown_b, dead_n, dead_b))
     pick, seen, taken = random.Random(1), 0, []
